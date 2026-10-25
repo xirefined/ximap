@@ -3,6 +3,7 @@
  * screen as minimapnative would draw it, without the game. Optionally hdui is installed first, as in game.
  *   replay.exe capture.txt out.bmp <minimapnative.dll|-> [hdui=<dll>,<sheet>,<glyphs>,<textures>] [shape=square|circle]
  *              [pad=<texels>] [title=<word>] [alpha=<0..1>] [forcemap] [squaremask]
+ *              [x=<texels> y=<texels> size=<texels>] [radius=<texels>] [border=<AARRGGBB>] [bw=<texels>] [vignette=<0..1>]
  * The frame is played three times (the map is held from one frame and drawn in the next); the third is saved. */
 #define COBJMACROS
 #include <windows.h>
@@ -11,6 +12,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
 
 #define BW 3840
 #define BH 2160
@@ -168,13 +170,30 @@ int main(int argc, char **argv) {
             if (!strcmp(k, "title")) snprintf(title, sizeof title, "%s", strcmp(v, "-") ? v : "");
         }
         config(1, shape, pad, alpha, title);
+        void (*layout)(float, float, float) = (void *)GetProcAddress(m, "mmn_layout");
+        void (*style)(float, DWORD, float, float) = (void *)GetProcAddress(m, "mmn_style");
+        float lx = 0, ly = 0, ls = 0, rad = 0, bw = 1, vig = 0; DWORD bc = 0;
+        for (int a = 4; a < argc; a++) {
+            char k[32], v[64];
+            if (sscanf(argv[a], "%31[^=]=%63s", k, v) != 2) continue;
+            if (!strcmp(k, "x")) lx = (float)atof(v);
+            if (!strcmp(k, "y")) ly = (float)atof(v);
+            if (!strcmp(k, "size")) ls = (float)atof(v);
+            if (!strcmp(k, "radius")) rad = (float)atof(v);
+            if (!strcmp(k, "border")) bc = strtoul(v, NULL, 16);
+            if (!strcmp(k, "bw")) bw = (float)atof(v);
+            if (!strcmp(k, "vignette")) vig = (float)atof(v);
+        }
+        if (layout) layout(lx, ly, ls);
+        if (style) style(rad, bc, bw, vig);
     }
 
     IDirect3DSurface8 *bb = NULL, *zs = NULL;
     IDirect3DDevice8_GetRenderTarget(dev, &bb); IDirect3DDevice8_GetDepthStencilSurface(dev, &zs);
     struct { UINT w, h; IDirect3DTexture8 *t; IDirect3DSurface8 *s; } rts[8]; int nrt = 0;
     static uint8_t vbuf[1 << 20];
-    int shader = 0, plugin = 0, forcemap = 0;
+    int shader = 0, plugin = 0, forcemap = 0; float turn = 0;
+    for (int a = 4; a < argc; a++) if (!strncmp(argv[a], "turn=", 5)) turn = (float)atof(argv[a] + 5);   /* the plugin's map turned (degrees) */
     for (int a = 4; a < argc; a++) if (!strcmp(argv[a], "forcemap")) forcemap = 1;
     int squaremask = 0; IDirect3DTexture8 *white = NULL;
     for (int a = 4; a < argc; a++) if (!strcmp(argv[a], "squaremask")) squaremask = 1;   /* the plugin's mask made square */
@@ -242,7 +261,15 @@ int main(int argc, char **argv) {
                     char *q = p + 2 + used;
                     DWORD *wds = (DWORD *)vbuf;
                     for (unsigned i = 0; i < nv * stride / 4; i++) wds[i] = strtoul(q, &q, 16);
-                    if (stride == 36 && cnt == 2) plugin = 1;       /* the plugin's map, then its dots and arrow */
+                    if (stride == 36 && cnt == 2) {                 /* the plugin's map, then its dots and arrow */
+                        plugin = 1;
+                        if (turn != 0) {                             /* turned about its middle, as the plugin turns it */
+                            float *v = (float *)vbuf, cx = 0, cy = 0, a = turn * 0.01745329f;
+                            for (unsigned i = 0; i < nv; i++) { cx += v[i * 9] / nv; cy += v[i * 9 + 1] / nv; }
+                            for (unsigned i = 0; i < nv; i++) { float dx = v[i * 9] - cx, dy = v[i * 9 + 1] - cy;
+                                v[i * 9] = cx + dx * cosf(a) - dy * sinf(a); v[i * 9 + 1] = cy + dx * sinf(a) + dy * cosf(a); }
+                        }
+                    }
                     if (forcemap && plugin && stride >= 20) for (unsigned i = 0; i < nv; i++) wds[i * stride / 4 + 4] |= 0xff000000;
                     if (!shader && !(fvf & 1) && (fvf & D3DFVF_POSITION_MASK) == D3DFVF_XYZRHW && nv) IDirect3DDevice8_DrawPrimitiveUP(dev, pt, cnt, vbuf, stride);
                 }

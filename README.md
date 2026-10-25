@@ -23,8 +23,12 @@ afterwards, straight onto the screen. minimapnative's DLL (`dll\minimapnative.c`
 
 1. It holds the plugin's draws (from its map, a strip of two textures, to the end of that scene) instead of letting
    them reach the screen.
-2. In the next frame, right after the game copies the scene into its canvas, it draws the window there, the held
-   map draws in it (moved from screen pixels to canvas units), and the window's lines and title over its edge.
+2. From the plugin's map draw it knows which part of the map the plugin shows (a mapping from the screen to the map
+   texture, through any turn or scale the plugin applied). In the next frame, right after the game copies the scene
+   into its canvas, it draws the window, then that map again in its own place and size, cropped to its own shape (a
+   square with optional rounded corners, or a circle) that never turns: with "turn the map with me" on, the map
+   turns behind the crop and fills it. Then the vignette and border, the plugin's dots and arrow (moved with the
+   map, keeping their size), and the window's lines and title over its edge.
 3. It finds the game's window textures by a hash of their pixels when the game binds them, so a window has to have
    been drawn once (any menu, the chat log) before the map gets its window.
 
@@ -45,17 +49,19 @@ its own). Then, in game (your steps):
 1. `/addon unload minimapcontrol` (minimapnative replaces it), and `/addon load minimapnative` **after hdui** if you
    use hdui (so it sees the game's own drawing). To load it every time, put that line after hdui's in your Ashita
    script, in place of minimapcontrol's.
-2. `/mmn` opens the settings window. The first time, it offers to switch the Minimap plugin to the
-   `minimapnative_square` (or `_circle`) theme: those are the plugin's masks for each shape, with an empty frame.
-   (The button unloads the plugin, sets its theme in `minimap.ini`, and loads it again.)
-3. Set the map's size, the padding, the title and where it sits; tick "Drag the map to move it" to move it with the
-   mouse. The plugin's own settings (zoom, wheel step, turning the map, which dots, their colours) are there too.
+2. `/mmn` opens the settings window: the window's shape, the map's size, the padding and where it sits (or tick
+   "Drag the map to move it"); the map's edge (corner radius for the square, a border with its colour in hex, a
+   vignette); the title; and the plugin's own settings (zoom, wheel step, turning the map, which dots, their colours).
+   The plugin's theme does not matter: minimapnative crops the map itself and draws its own window.
 
 Commands: `/mmn`, `/mmn status`, `/mmn on | off`, `/mmn shape square | circle`, `/mmn size <n>`, `/mmn pad <n>`,
-`/mmn title <word> | none`. Sizes are in the game's interface units (a 95-unit map is about 360 pixels at 4K).
+`/mmn title <word> | none`, `/mmn radius <n>`, `/mmn vignette <0..1>`, `/mmn border <RRGGBB | AARRGGBB | off>`.
+Sizes are in the game's interface units (a 95-unit map is about 360 pixels at 4K).
 
-The plugin's own scale setting is driven by minimapnative (it sets it from the map size); its arrow and dots grow
-with the map, as the plugin draws them.
+The map's size is minimapnative's: a larger map shows the same part of the map larger (the zoom shows more or less of
+it). The plugin is still told the size and place (`/minimap scale`, `/minimap pos`) so its mouse-wheel zoom covers the
+map, but it only takes a new scale when it loads, so after a large change the wheel works over the old area until
+the plugin is next loaded.
 
 ## Testing without the game
 
@@ -67,7 +73,8 @@ dll\replay.exe <capture.txt> out.bmp dll\minimapnative-0.1.0.dll shape=circle fo
 ```
 
 `forcemap` makes the plugin's draws opaque (captures are often taken with a menu open, when the map is faded out);
-`squaremask` gives the plugin's mask a square shape. `tests\test_addon.lua` runs the addon under LuaJIT with a
+`turn=<degrees>` turns the plugin's map draw as "turn the map with me" does; `x= y= size= radius= border= bw=
+vignette=` set the map's place and look. `tests\test_addon.lua` runs the addon under LuaJIT with a
 stand-in Ashita.
 
 ## Layout
@@ -77,8 +84,7 @@ stand-in Ashita.
 | `dll\minimapnative.c` | the DLL: holding the plugin's draws, drawing the window and the map in the canvas |
 | `dll\letters.h` | where each title letter is on the game's title sheet (coordinates measured from captures) |
 | `dll\replay.c`, `dll\build.sh` | the capture replay tool; the build |
-| `addon\minimapnative\` | the addon: `minimapnative.lua` (loading, commands), `mmn_ui.lua` (settings window), `mmn_plugin.lua` (the plugin's settings and themes), `mmn_control.lua` (minimapcontrol's rules) |
-| `addon\minimapnative\themes\` | the themes' masks and empty frame (drawn by `tools\make_masks.py`) |
+| `addon\minimapnative\` | the addon: `minimapnative.lua` (loading, commands), `mmn_ui.lua` (settings window), `mmn_plugin.lua` (the plugin's settings and commands), `mmn_control.lua` (minimapcontrol's rules) |
 | `tools\install.ps1` | build, test, install |
 | `tests\test_addon.lua` | the addon under a stand-in Ashita |
 

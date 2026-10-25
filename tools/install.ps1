@@ -19,8 +19,7 @@ try {
     if ($LASTEXITCODE) { throw 'addon test failed (tests\test_addon.lua)' }
 } finally { Pop-Location }
 $dest = Join-Path $Ashita 'addons\minimapnative'
-New-Item -ItemType Directory -Force -Path $dest, "$dest\themes" | Out-Null
+New-Item -ItemType Directory -Force -Path $dest | Out-Null
 Copy-Item "$root\addon\minimapnative\*.lua", "$root\addon\minimapnative\LICENSE-minimapcontrol.txt" $dest -Force
-Copy-Item "$root\addon\minimapnative\themes\*.png" "$dest\themes" -Force
 Copy-Item "$root\dll\minimapnative-$version.dll" $dest -Force
 "minimapnative $version installed in $dest"

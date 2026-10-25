@@ -6,7 +6,7 @@ Every picture minimapnative puts on screen, how it is made, and who or what made
 
 - **Human-made asset**: made by people. Square Enix's game art (the game's own textures, drawn from the game's
   memory as the game has them; nothing of it is shipped), and the Minimap plugin's arrow and dots (by atom0s,
-  shipped with Ashita; copied from its own theme on your PC when the addon installs its themes).
+  shipped with Ashita, drawn by the plugin).
 - **Made programmatically by AI**: made by code that an AI wrote. All of minimapnative's code (the DLL, the addon,
   the tools and tests) was written by Claude (Anthropic's Claude Code), directed and checked by the project's
   author. "Programmatic" means the picture is computed: shapes drawn by that code, or the game's pictures placed by it.
@@ -22,9 +22,9 @@ Every picture minimapnative puts on screen, how it is made, and who or what made
 | Silver lines, corners, side lines | game's | the game's line, corner and side textures, placed as the game places them on its windows (24-unit corners, 5-unit lines, the same UVs and vertex colours); for the circle, the line texture bent round the ring |
 | Title letters | game's | the game's own title letters, drawn from its title sheet. Where each letter is on the sheet (`dll\letters.h`) was measured from how the game draws its own window titles in frame captures: coordinates only, no pixels |
 | The line under the title | game's | the game's three short pieces of the line, faded in and out as the game draws them under its titles |
-| The map, dots and arrow | plugin's | drawn by the Minimap plugin as always; minimapnative only moves where they land (into the game's interface layer) |
-| Map masks (square, circle) and the empty frame | drawn | white square / anti-aliased disc and a transparent frame, `tools\make_masks.py` |
-| Arrow and dot pictures in the minimapnative themes | plugin's | copied from the plugin's own `circle` theme at install |
+| The map | plugin's | the map texture the plugin draws (the game's map, or a map pack), drawn again by minimapnative: the part the plugin shows, in minimapnative's place and size, cropped to its shape with a soft three-quarter-texel edge |
+| Dots and arrow | plugin's | drawn by the plugin; moved with the map into the interface layer |
+| Rounded corners, border, vignette | drawn | plain shapes: the crop's outline (corner arcs), a band of the chosen colour along it, and darkening bands toward the edge inside it |
 
 ## Provenance
 
@@ -32,9 +32,9 @@ Every picture minimapnative puts on screen, how it is made, and who or what made
 |---|---|---|---|---|
 | Window background, lines, corners, sides | yes: Square Enix's window textures (the game's, at run time) | yes: placed and coloured by the DLL as the game does | no | no |
 | Title letters | yes: Square Enix's title letters (the game's, at run time) | yes: placed by the DLL; their positions measured from captures by code | no | no |
-| Map, dots, arrow | yes: the game's maps (or a map pack), atom0s's plugin art | yes: moved into the interface layer by the DLL | no | no |
-| Map masks and empty frame | no | yes: drawn by `tools\make_masks.py` | no | no |
+| Map, dots, arrow | yes: the game's maps (or a map pack), atom0s's plugin art | yes: redrawn, cropped and moved into the interface layer by the DLL | no | no |
+| Rounded corners, border, vignette | no | yes: drawn by the DLL | no | no |
 | Code (DLL, addon, tools, tests) and these notes | design decisions and checks: the project's author; the visibility rules and the game's menu names and memory patterns: minimapcontrol (onimitch, MIT, see `addon\minimapnative\LICENSE-minimapcontrol.txt`) | yes: written by Claude | no | no |
 
 Nothing derived from the game's pictures or from licensed fonts is in this repository: the DLL and replay builds,
-captures and previews are ignored (`.gitignore`). The masks are the only pictures committed; they are plain shapes.
+captures and previews are ignored (`.gitignore`). No picture is committed.

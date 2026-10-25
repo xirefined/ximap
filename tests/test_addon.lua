@@ -62,6 +62,8 @@ local cfg = {}
 ffi.load = function () return {
     mmn_install = function () return 0 end, mmn_uninstall = function () return 1 end,
     mmn_config = function (on, shape, pad, alpha, title) cfg = { on = on, shape = shape, pad = pad, alpha = alpha, title = ffi.string(title) } end,
+    mmn_layout = function (x, y, size) cfg.layout = { x, y, size } end,
+    mmn_style = function (r, b, bw, v) cfg.style = { r, b, bw, v } end,
     mmn_status = function (o) o[0] = 31; o[1] = 3394; o[2] = 988; o[3] = 3754; o[4] = 1348; o[5] = 1010; o[6] = 568; o[11] = 3840; o[12] = 2160 end,
 } end
 
@@ -70,7 +72,6 @@ local function check(what, ok) if not ok then fails = fails + 1; print('FAIL ' .
 
 dofile('../addon/minimapnative/minimapnative.lua')
 events.load()
-check('themes written', io.open(install .. '/config/minimap/themes/minimapnative_square/theme.ini', 'r') ~= nil)
 check('minimapcontrol settings read', true)
 for _ = 1, 3 do events.d3d_present() end
 local scale, pos = false, false
@@ -85,14 +86,14 @@ events.command({ command = '/mmn shape circle', blocked = false }); events.d3d_p
 check('shape circle', cfg.shape == 1)
 events.command({ command = '/mmn title Area Map', blocked = false }); events.d3d_present()
 check('title with a space', cfg.title == 'Area Map')
+events.command({ command = '/mmn border c0a080', blocked = false }); events.command({ command = '/mmn vignette 0.5', blocked = false })
+events.command({ command = '/mmn shape square', blocked = false }); events.command({ command = '/mmn radius 9', blocked = false }); events.d3d_present()
+check('border, vignette and radius sent', cfg.style and cfg.style[1] == 9 and cfg.style[2] == 0xFFC0A080 and cfg.style[4] == 0.5)
+check('the map placed by minimapnative', cfg.layout and cfg.layout[3] == 95)
+events.command({ command = '/mmn size 130', blocked = false }); events.d3d_present()
+check('a new size is the map\'s at once', cfg.layout[3] == 130)
 events.command({ command = '/mmn status', blocked = false })
 events.packet_in({ id = 0x00B }); events.packet_in({ id = 0x00A, data = '' })
-local mm = require('mmn_plugin')
-mm.switch_theme('minimapnative_circle')
-for _ = 1, 4 do events.d3d_present() end
-local f = io.open(install .. '/config/minimap/minimap.ini', 'r'); local text = f:read('*a'); f:close()
-check('theme switched in minimap.ini', text:match('name =minimapnative_circle') ~= nil)
-check('plugin loaded again', plugin_loaded)
 events.unload()
 check('unloaded', true)
 ffi.load = real_load

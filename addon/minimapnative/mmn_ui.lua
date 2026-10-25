@@ -37,13 +37,6 @@ function ui.draw(env)
             if (i > 1) then imgui.SameLine(); end
             if (imgui.RadioButton(shape:gsub('^%l', string.upper) .. '##mmn_shape', s.shape == shape)) then s.shape = shape; env.save(); end
         end
-        local theme = plugin.theme();
-        local want = 'minimapnative_' .. s.shape;
-        if (theme ~= want) then
-            imgui.TextWrapped(('The Minimap plugin draws its map through its %s theme; for a %s map it needs %s.'):fmt(tostring(theme), s.shape, want));
-            if (plugin.switching == nil and imgui.Button(('Switch the plugin to %s##mmn_switch'):fmt(want))) then plugin.switch_theme(want); end
-            tip('Unloads the Minimap plugin, sets its theme, and loads it again.');
-        end
         local ch, v = int_slider('Map size##mmn_size', s.size, 40, 260, '%d');
         if (ch) then s.size = v; env.save(); end
         tip('In the game\'s interface units (the window grows around the map; its lines and title stay the game\'s size).');
@@ -61,6 +54,30 @@ function ui.draw(env)
             if (imgui.SliderInt('Top##mmn_y', cy, 0, math.max(0, ch2 - s.size), '%d')) then s.y = cy[1]; env.save(); end
             imgui.Checkbox('Drag the map to move it##mmn_move', ui.move);
         end
+
+        section('The map\'s edge');
+        if (s.shape == 'square') then
+            ch, v = int_slider('Corner radius##mmn_radius', s.radius, 0, math.floor(s.size / 2), '%d');
+            if (ch) then s.radius = v; env.save(); end
+        end
+        local bb = { s.border };
+        if (imgui.Checkbox('Border##mmn_border', bb)) then s.border = bb[1]; env.save(); end
+        if (s.border) then
+            imgui.SameLine();
+            local hx = { s.border_color };
+            imgui.PushItemWidth(110);
+            if (imgui.InputText('Colour (hex)##mmn_bcol', hx, 10)) then
+                s.border_color = hx[1]:gsub('^#', ''):upper();
+                if (env.hex_color(s.border_color)) then env.save(); end
+            end
+            imgui.PopItemWidth();
+            tip('RRGGBB, or AARRGGBB with its opacity first.');
+            local bw = { s.border_width };
+            if (imgui.SliderFloat('Border width##mmn_bw', bw, 0.25, 4, '%.2f')) then s.border_width = bw[1]; env.save(); end
+        end
+        local vg = { s.vignette };
+        if (imgui.SliderFloat('Vignette##mmn_vig', vg, 0, 1, '%.2f')) then s.vignette = vg[1]; env.save(); end
+        tip('Darker toward the map\'s edge, inside it.');
 
         section('The map (the Minimap plugin\'s settings)');
         if (not plugin.loaded()) then imgui.TextWrapped('The Minimap plugin is not loaded (/load minimap).'); end

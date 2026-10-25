@@ -128,7 +128,7 @@ typedef struct { DWORD rs[NRS], tss[2][NTSS], s2op, fvf; IDirect3DBaseTexture8 *
 typedef struct { D3DPRIMITIVETYPE pt; UINT count, stride, off, bytes; states_t st; } rec_t;
 #define MAXREC 768
 #define RECBYTES (MAXREC * 4 * 40)
-typedef struct { rec_t r[MAXREC]; uint8_t v[RECBYTES]; int n; UINT used; float map[4]; int have_map; } frame_t;
+typedef struct { rec_t r[MAXREC]; uint8_t v[RECBYTES]; int n; UINT used; float map[4]; int have_map, map_rec; } frame_t;
 static frame_t g_fr[2];
 static int g_cur;                            /* g_fr[g_cur] is being recorded; the other is drawn */
 
@@ -153,7 +153,7 @@ static void states_release(states_t *s) {
 }
 static void frame_clear(frame_t *f) {
     for (int i = 0; i < f->n; i++) states_release(&f->r[i].st);
-    f->n = 0; f->used = 0; f->have_map = 0;
+    f->n = 0; f->used = 0; f->have_map = 0; f->map_rec = -1;
 }
 
 /* --- per frame -------------------------------------------------------------------------------------------------- */
@@ -351,14 +351,134 @@ static void trim_circle(float cx, float cy, float R) {
     }
 }
 
-/* the plugin's held draws, in canvas texels */
-static void replay(const frame_t *f, float sx, float sy) {
+/* --- the map, drawn again here -----------------------------------------------------------------------------------
+ * The plugin's map draw is a quad of two textures: the map (uv0) and the mask (uv1, 0..1 over the mask). From it the
+ * part of the map the plugin shows is known as a mapping from the screen to the map texture, whatever the plugin
+ * turned or scaled; minimapnative draws that map again, in its own place and size, cropped to its own shape (a
+ * square with rounded corners, or a circle) that never turns: turning the map turns it behind the crop. */
+static float g_lx, g_ly, g_lsize;           /* where the map goes, canvas texels (size 0: where the plugin has it) */
+static float g_radius, g_border_w, g_vignette;
+static DWORD g_border;                       /* ARGB; alpha 0: no border */
+
+typedef struct { float x, y, z, rhw; DWORD c; float u0, v0, u1, v1; } mvtx_t;   /* the plugin's map vertices */
+typedef struct { float px, py, g[4][3]; } maff_t;   /* u0, v0, u1, v1 = base + gx * (x - px) + gy * (y - py) */
+static int map_affine(const uint8_t *v, UINT stride, float sx, float sy, maff_t *m) {
+    const mvtx_t *a = (const mvtx_t *)v, *b = (const mvtx_t *)(v + stride), *c = (const mvtx_t *)(v + 2 * stride);
+    float e1x = (b->x - a->x) / sx, e1y = (b->y - a->y) / sy, e2x = (c->x - a->x) / sx, e2y = (c->y - a->y) / sy;
+    float det = e1x * e2y - e1y * e2x;
+    if (fabsf(det) < 1e-6f) return 0;
+    const float o0[4] = { a->u0, a->v0, a->u1, a->v1 }, o1[4] = { b->u0, b->v0, b->u1, b->v1 }, o2[4] = { c->u0, c->v0, c->u1, c->v1 };
+    m->px = a->x / sx; m->py = a->y / sy;
+    for (int k = 0; k < 4; k++) {
+        float d1 = o1[k] - o0[k], d2 = o2[k] - o0[k];
+        m->g[k][0] = o0[k]; m->g[k][1] = (d1 * e2y - d2 * e1y) / det; m->g[k][2] = (e1x * d2 - e2x * d1) / det;
+    }
+    return 1;
+}
+static float maff(const maff_t *m, int k, float x, float y) { return m->g[k][0] + m->g[k][1] * (x - m->px) + m->g[k][2] * (y - m->py); }
+/* the plugin's mask: its middle and its size, in canvas texels */
+static int mask_place(const maff_t *m, float *cx, float *cy, float *size) {
+    float a = m->g[2][1], b = m->g[2][2], c = m->g[3][1], d = m->g[3][2], det = a * d - b * c;
+    if (fabsf(det) < 1e-9f) return 0;
+    float du = 0.5f - m->g[2][0], dv = 0.5f - m->g[3][0];
+    *cx = m->px + (d * du - b * dv) / det; *cy = m->py + (-c * du + a * dv) / det;
+    *size = hypotf(d / det, -c / det);              /* how far one whole mask width is on screen */
+    return 1;
+}
+
+/* the crop's outline, inset by d (negative: outside), as points around it: a square of half size h with corners of
+ * radius rr (rr = h: a circle) */
+#define KC 12
+#define NOUT (4 * (KC + 1))
+static void outline(float cx, float cy, float h, float rr, float d, float o[NOUT][2]) {
+    static const float SX[4] = { 1, -1, -1, 1 }, SY[4] = { 1, 1, -1, -1 };
+    float rad = fmaxf(rr - d, 0), off = h - d - rad;
+    int n = 0;
+    for (int c = 0; c < 4; c++) for (int k = 0; k <= KC; k++) {
+        float a = (c * 90 + k * 90.0f / KC) * 0.01745329f;
+        o[n][0] = cx + SX[c] * off + rad * cosf(a); o[n][1] = cy + SY[c] * off + rad * sinf(a); n++;
+    }
+}
+/* how far a point is outside the crop (negative inside) */
+static float crop_dist(float x, float y, float cx, float cy, float h, float rr) {
+    float qx = fabsf(x - cx) - (h - rr), qy = fabsf(y - cy) - (h - rr);
+    return hypotf(fmaxf(qx, 0), fmaxf(qy, 0)) + fminf(fmaxf(qx, qy), 0) - rr;
+}
+
+typedef struct { float cx, cy, h, rr; float pcx, pcy, k; } place_t;   /* ours; the plugin's middle; plugin per ours */
+static void map_vertex(mvtx_t *o, float x, float y, const maff_t *m, const place_t *p, DWORD c) {
+    float px = p->pcx + (x - p->cx) * p->k, py = p->pcy + (y - p->cy) * p->k;   /* the same spot on the plugin's map */
+    *o = (mvtx_t){ x, y, 0, 1, c, maff(m, 0, px, py), maff(m, 1, px, py), 0.5f, 0.5f };   /* (the mask's white middle) */
+}
+static DWORD with_alpha(DWORD c, float a) { DWORD x = (DWORD)((c >> 24) * a + 0.5f); return (x > 255 ? 255 : x) << 24 | (c & 0xffffff); }
+static void draw_map(const rec_t *r, const uint8_t *v, const maff_t *m, const place_t *p) {
+    DWORD c = ((const mvtx_t *)v)->c;
+    float o[NOUT][2], e[NOUT][2];
+    outline(p->cx, p->cy, p->h, p->rr, 0, o);
+    outline(p->cx, p->cy, p->h, p->rr, -0.75f, e);             /* (a soft edge, three quarters of a texel) */
+    states_set(&r->st);
+    mvtx_t fan[NOUT + 2], ring[2 * NOUT + 2];
+    map_vertex(&fan[0], p->cx, p->cy, m, p, c);
+    for (int i = 0; i <= NOUT; i++) map_vertex(&fan[1 + i], o[i % NOUT][0], o[i % NOUT][1], m, p, c);
+    IDirect3DDevice8_DrawPrimitiveUP(g_dev, D3DPT_TRIANGLEFAN, NOUT, fan, sizeof(mvtx_t));
+    for (int i = 0; i <= NOUT; i++) {
+        map_vertex(&ring[2 * i], o[i % NOUT][0], o[i % NOUT][1], m, p, c);
+        map_vertex(&ring[2 * i + 1], e[i % NOUT][0], e[i % NOUT][1], m, p, with_alpha(c, 0));
+    }
+    IDirect3DDevice8_DrawPrimitiveUP(g_dev, D3DPT_TRIANGLESTRIP, 2 * NOUT, ring, sizeof(mvtx_t));
+}
+/* plain colour between two insets of the crop's outline (alpha from a at d0 to b at d1) */
+static void flat_states(void) {
+    ui_states(0);
+    IDirect3DDevice8 *d = g_dev;
+    IDirect3DDevice8_SetTexture(d, 0, NULL);
+    IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
+    IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_COLORARG1, D3DTA_DIFFUSE);
+    IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
+    IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_ALPHAARG1, D3DTA_DIFFUSE);
+}
+static void band(const place_t *p, float d0, float d1, DWORD c0, DWORD c1) {
+    float a[NOUT][2], b[NOUT][2];
+    outline(p->cx, p->cy, p->h, p->rr, d0, a); outline(p->cx, p->cy, p->h, p->rr, d1, b);
+    vtx_t s[2 * NOUT + 2];
+    for (int i = 0; i <= NOUT; i++) {
+        s[2 * i] = (vtx_t){ a[i % NOUT][0], a[i % NOUT][1], 0, 1, col(c0), 0, 0 };
+        s[2 * i + 1] = (vtx_t){ b[i % NOUT][0], b[i % NOUT][1], 0, 1, col(c1), 0, 0 };
+    }
+    strip(s, 2 * NOUT + 2);
+}
+/* the vignette: darker toward the crop's edge, over a third of the way in */
+static void vignette(const place_t *p) {
+    float w = p->h * 0.35f;
+    enum { N = 6 };
+    for (int i = 0; i < N; i++) {
+        float t0 = i / (float)N, t1 = (i + 1) / (float)N;
+        float a0 = g_vignette * (1 - t0) * (1 - t0), a1 = g_vignette * (1 - t1) * (1 - t1);
+        band(p, t0 * w, t1 * w, (DWORD)(a0 * 255 + 0.5f) << 24, (DWORD)(a1 * 255 + 0.5f) << 24);
+    }
+}
+static void border(const place_t *p) {
+    band(p, 0.25f, -g_border_w, g_border, g_border);
+    band(p, -g_border_w, -g_border_w - 0.75f, g_border, g_border & 0xffffff);
+}
+
+/* the dots and the arrow: moved with the map (the plugin's middle to ours, the plugin's scale to ours), each keeping
+ * its size; one whose middle is outside the crop is not drawn, nor the plugin's frame (ours is drawn instead) */
+static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
     static uint8_t buf[4 * 64 * 40];
     for (int i = 0; i < f->n; i++) {
         const rec_t *r = &f->r[i];
-        if (r->bytes > sizeof buf) continue;
+        if (i == f->map_rec || r->bytes > sizeof buf || r->stride < 8) continue;
         memcpy(buf, f->v + r->off, r->bytes);
-        for (UINT o = 0; o + 8 <= r->bytes; o += r->stride) { float *p = (float *)(buf + o); p[0] /= sx; p[1] /= sy; }
+        UINT nv = r->bytes / r->stride;
+        float mx = 0, my = 0, x0 = 1e9f, x1 = -1e9f;
+        for (UINT o = 0; o < r->bytes; o += r->stride) { float *q = (float *)(buf + o); q[0] /= sx; q[1] /= sy; mx += q[0]; my += q[1];
+            x0 = fminf(x0, q[0]); x1 = fmaxf(x1, q[0]); }
+        mx /= nv; my /= nv;
+        if (x1 - x0 > p->k * p->h) continue;               /* (larger than half the map: the plugin's frame, not a mark) */
+        float nx = p->cx + (mx - p->pcx) / p->k, ny = p->cy + (my - p->pcy) / p->k;
+        if (crop_dist(nx, ny, p->cx, p->cy, p->h, p->rr) > 0) continue;
+        for (UINT o = 0; o < r->bytes; o += r->stride) { float *q = (float *)(buf + o); q[0] += nx - mx; q[1] += ny - my; }
         states_set(&r->st);
         IDirect3DDevice8_DrawPrimitiveUP(g_dev, r->pt, r->count, buf, r->stride);
         g_stats[1]++;
@@ -368,18 +488,29 @@ static void replay(const frame_t *f, float sx, float sy) {
 /* our draws in the canvas: the window, the map in it, the window's lines and title over its edge */
 static void draw_ours(void) {
     const frame_t *f = &g_fr[g_cur ^ 1];
-    if (!g_on || !f->have_map || !g_cw || !g_bbw) return;
+    if (!g_on || !f->have_map || f->map_rec < 0 || !g_cw || !g_bbw) return;
+    float sx = g_bbw / (float)g_cw, sy = g_bbh / (float)g_ch;
+    const rec_t *mr = &f->r[f->map_rec];
+    const uint8_t *mv = f->v + mr->off;
+    maff_t m; place_t p; float psize;
+    if (mr->stride != sizeof(mvtx_t) || !map_affine(mv, mr->stride, sx, sy, &m) || !mask_place(&m, &p.pcx, &p.pcy, &psize) || psize < 1) return;
+    float size = g_lsize > 0 ? g_lsize : psize;
+    p.cx = g_lsize > 0 ? g_lx + size / 2 : p.pcx; p.cy = g_lsize > 0 ? g_ly + size / 2 : p.pcy;
+    p.h = size / 2; p.k = psize / size;
+    p.rr = g_shape ? p.h : fminf(fmaxf(g_radius, 0), p.h);
     g_self++;
     states_t keep; states_get(&keep);
-    float sx = g_bbw / (float)g_cw, sy = g_bbh / (float)g_ch;
-    float mx0 = f->map[0] / sx, my0 = f->map[1] / sy, mx1 = f->map[2] / sx, my1 = f->map[3] / sy;
     int win = g_alpha > 0.004f;
     for (int i = 0; i < NT && win; i++) if (!g_t[i]) win = 0;
+    float mx0 = p.cx - p.h, my0 = p.cy - p.h, mx1 = p.cx + p.h, my1 = p.cy + p.h;
     float X0 = floorf(mx0 - g_pad) + 0.5f, Y0 = floorf(my0 - g_pad) + 0.5f, X1 = ceilf(mx1 + g_pad) - 0.5f, Y1 = ceilf(my1 + g_pad) - 0.5f;
-    float cx = (mx0 + mx1) / 2, cy = (my0 + my1) / 2, r = (mx1 - mx0) / 2, R = r + g_pad;
-    if (win) { if (g_shape) window_circle(cx, cy, r - 0.5f, R); else window_square(X0, Y0, X1, Y1); }
-    replay(f, sx, sy);
-    if (win) { if (g_shape) trim_circle(cx, cy, R); else trim_square(X0, Y0, X1, Y1); g_stats[3]++; }
+    float R = p.h + g_pad;
+    if (win) { if (g_shape) window_circle(p.cx, p.cy, p.h - 0.5f, R); else window_square(X0, Y0, X1, Y1); }
+    draw_map(mr, mv, &m, &p);
+    if (g_vignette > 0.004f) { flat_states(); vignette(&p); }
+    if ((g_border >> 24) && g_border_w > 0) { flat_states(); border(&p); }
+    draw_marks(f, sx, sy, &p);
+    if (win) { if (g_shape) trim_circle(p.cx, p.cy, R); else trim_square(X0, Y0, X1, Y1); g_stats[3]++; }
     states_set(&keep); states_release(&keep);
     g_stats[0]++;
     g_self--;
@@ -438,6 +569,7 @@ static HRESULT __stdcall hk_DrawPrimitiveUP(IDirect3DDevice8 *self, D3DPRIMITIVE
         const float m = 24;                       /* (the plugin's frame, larger than the map, is not kept: ours is drawn) */
         int inside = x0 >= f->map[0] - m && y0 >= f->map[1] - m && x1 <= f->map[2] + m && y1 <= f->map[3] + m;
         if (inside && f->n < MAXREC && f->used + nv * stride <= RECBYTES) {
+            if (f->map_rec < 0 && stride == 36 && pt == D3DPT_TRIANGLESTRIP && count == 2) f->map_rec = f->n;
             rec_t *r = &f->r[f->n++];
             r->pt = pt; r->count = count; r->stride = stride; r->off = f->used; r->bytes = nv * stride;
             memcpy(f->v + f->used, v, r->bytes); f->used += r->bytes;
@@ -485,6 +617,7 @@ EXPORT int mmn_install(void *dev) {
     g_hookfn[H_ENDSCENE] = hk_EndScene; g_hookfn[H_SETTEX] = hk_SetTexture; g_hookfn[H_DPUP] = hk_DrawPrimitiveUP;
     for (int h = 0; h < NH; h++) if (g_top[h] >= MAXI) return 2;
     for (int h = 0; h < NH; h++) { g_stack[h][g_top[h]++] = g_vtbl[g_vi[h]]; put(h, g_hookfn[h]); }
+    g_fr[0].map_rec = g_fr[1].map_rec = -1;
     g_active = 1;
     read_bb();
     return 0;
@@ -508,6 +641,14 @@ EXPORT int mmn_uninstall(void) {
 EXPORT void mmn_config(int on, int shape, float pad, float alpha, const char *title) {
     g_on = on; g_shape = shape; g_pad = pad < 0 ? 0 : pad; g_alpha = alpha < 0 ? 0 : alpha > 1 ? 1 : alpha;
     snprintf(g_title, sizeof g_title, "%s", title ? title : "");
+}
+/* where the map goes, in canvas texels (the game's interface units): its left, top and size (size 0: where and as
+ * large as the plugin draws it) */
+EXPORT void mmn_layout(float x, float y, float size) { g_lx = x; g_ly = y; g_lsize = size; }
+/* the map's look: corner radius (square; texels), a border (ARGB, alpha 0 for none; width in texels), and the
+ * vignette's strength (0..1) */
+EXPORT void mmn_style(float radius, DWORD border, float border_w, float vignette) {
+    g_radius = radius; g_border = border; g_border_w = border_w; g_vignette = vignette < 0 ? 0 : vignette > 1 ? 1 : vignette;
 }
 /* [0] the game's textures found (bits: background, line, corner, side, title sheet), [1..4] the map on screen
  * (x0, y0, x1, y1), [5..6] the canvas, [7] frames drawn, [8] draws replayed, [9] draws held, [10] windows drawn,

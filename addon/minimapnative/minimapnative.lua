@@ -12,14 +12,15 @@
 *   /mmn shape square|circle   the window's shape
 *   /mmn size <n> | pad <n>    the map's size and the room around it, in the game's interface units
 *   /mmn title <word>          the window's title ("none" for none)
+*   /mmn radius <n> | vignette <0..1> | border <RRGGBB | off>   the map's corners, darkening and border
 *   /mmn on | off              minimapnative on or off (off: the plugin draws its map itself again)
 *
-* Files: minimapnative-<version>.dll, themes\ (the plugin themes' masks), mmn_*.lua.
+* Files: minimapnative-<version>.dll, mmn_*.lua.
 --]]
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.1.0';
+addon.version   = '0.2.0';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -37,6 +38,8 @@ ffi.cdef[[
     int mmn_uninstall(void);
     void mmn_config(int on, int shape, float pad, float alpha, const char* title);
     void mmn_status(double* o);
+    void mmn_layout(float x, float y, float size);
+    void mmn_style(float radius, uint32_t border, float border_w, float vignette);
 ]]
 
 local defaults = T{
@@ -45,6 +48,9 @@ local defaults = T{
     size = 95,                                -- the map, in the game's interface units (about 360 px at 4K)
     pad = 8,
     title = 'Map',
+    radius = 0,                               -- the square map's corners (interface units)
+    border = false, border_color = 'E8DCC0', border_width = 1,
+    vignette = 0,                             -- darker toward the map's edge (0..1)
     x = -1, y = -1,                           -- where the map is (interface units); -1: where the plugin has it
     opacity = T{ map = 1, arrow = 1, monsters = 1, npcs = 1, players = 1 },
     show_when = T{ moving = true, during_events = false, in_combat = false, any_menu_open = false, window_open = false,
@@ -85,9 +91,20 @@ local function read_status()
 end
 local function k() return (st.cw > 0 and st.bw > 0) and st.bw / st.cw or 3.8; end
 
+-- 'RRGGBB' or 'AARRGGBB' as ARGB (opaque when no alpha is given), or nil
+local function hex_color(h)
+    h = tostring(h or ''):gsub('^#', '');
+    if (not h:match('^%x+$') or (#h ~= 6 and #h ~= 8)) then return nil; end
+    local v = tonumber(h, 16);
+    return #h == 6 and v + 0xFF000000 or v;
+end
+
 local function apply_config(alpha)
     if (lib == nil) then return; end
     lib.mmn_config(s.on and 1 or 0, s.shape == 'circle' and 1 or 0, s.pad, alpha, s.title);
+    lib.mmn_layout(s.x >= 0 and s.x or 0, s.y >= 0 and s.y or 0, (s.x >= 0 and s.y >= 0) and s.size or 0);
+    local bc = s.border and hex_color(s.border_color) or 0;
+    lib.mmn_style(s.radius, bc or 0, s.border_width, s.vignette);
 end
 
 -- the plugin told where the map is and how large (in screen pixels), when that changed
@@ -123,10 +140,6 @@ local function status_lines()
     end
     out[#out + 1] = st.map and ('The map is in the game\'s interface (%dx%d interface units, %d x %d on screen).'):fmt(st.cw, st.ch, st.bw, st.bh)
         or 'No map drawn by the plugin yet (hidden, loading, or the plugin is off).';
-    local theme = plugin.theme();
-    if (theme ~= 'minimapnative_' .. s.shape) then
-        out[#out + 1] = ('The plugin\'s theme is %s; minimapnative_%s fits this shape (switch it in the settings window).'):fmt(tostring(theme), s.shape);
-    end
     return out;
 end
 
@@ -146,9 +159,6 @@ ashita.events.register('load', 'mmn_load', function ()
         end
         s.imported = true; save();
     end
-    local err = plugin.install_themes(dir);
-    if (err ~= nil) then warn('The Minimap plugin themes could not be written: ' .. err); end
-
     remove_old_dlls();
     local ok, l = pcall(ffi.load, dir .. '\\' .. dllname);
     if (not ok) then warn(('minimapnative could not start: %s could not be loaded (%s).'):fmt(dllname, tostring(l))); return; end
@@ -161,9 +171,6 @@ ashita.events.register('load', 'mmn_load', function ()
     local mc = false;
     pcall(function () mc = AddonManager ~= nil and AddonManager:IsLoaded('minimapcontrol'); end);
     if (mc) then warn('minimapcontrol is loaded too: both would hide and show the map. Unload it (/addon unload minimapcontrol); minimapnative does what it did.'); end
-    if (plugin.theme() ~= 'minimapnative_' .. s.shape) then
-        say(('Type /mmn and switch the Minimap plugin to the minimapnative_%s theme for a %s map.'):fmt(s.shape, s.shape));
-    end
     say(('minimapnative %s is on. Type /mmn for its settings.'):fmt(addon.version));
 end);
 
@@ -191,13 +198,11 @@ end);
 ashita.events.register('d3d_present', 'mmn_present', function ()
     if (lib == nil or s == nil) then return; end
     read_status();
-    local msg = plugin.update();
-    if (msg ~= nil) then say(msg); sent = {}; control.resend(); end
-    if (plugin.switching == nil) then place(); end
+    place();
     local fade = control.update(s, ui.open[1]);
     apply_config(fade);
     ui.draw({ s = s, save = save, status = st, k = k(), zone = zone, plugin = plugin, version = addon.version,
-              rules = control.RULES, resend = control.resend, status_lines = status_lines });
+              rules = control.RULES, resend = control.resend, status_lines = status_lines, hex_color = hex_color });
 end);
 
 ashita.events.register('command', 'mmn_command', function (e)
@@ -210,6 +215,11 @@ ashita.events.register('command', 'mmn_command', function (e)
     elseif (c == 'on' or c == 'off') then s.on = c == 'on'; save(); say(s.on and 'On.' or 'Off: the plugin draws its map itself.');
     elseif (c == 'shape' and (v == 'square' or v == 'circle')) then s.shape = v; save();
     elseif ((c == 'size' or c == 'pad') and tonumber(v)) then s[c] = math.max(c == 'size' and 40 or 0, math.floor(tonumber(v))); save();
+    elseif (c == 'radius' and tonumber(v)) then s.radius = math.max(0, tonumber(v)); save();
+    elseif (c == 'vignette' and tonumber(v)) then s.vignette = math.max(0, math.min(1, tonumber(v))); save();
+    elseif (c == 'border' and v ~= nil) then
+        if (v == 'off') then s.border = false; elseif (hex_color(v)) then s.border = true; s.border_color = v:gsub('^#', ''):upper(); end
+        save();
     elseif (c == 'title' and v ~= nil) then s.title = v == 'none' and '' or table.concat(args, ' ', 3):gsub('[^%a ]', ''); save();
-    else say('/mmn, /mmn status, /mmn on | off, /mmn shape square | circle, /mmn size <n>, /mmn pad <n>, /mmn title <word> | none'); end
+    else say('/mmn, /mmn status, /mmn on | off, /mmn shape square | circle, /mmn size <n>, /mmn pad <n>, /mmn title <word> | none, /mmn radius <n>, /mmn vignette <0..1>, /mmn border <RRGGBB> | off'); end
 end);
