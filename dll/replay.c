@@ -184,6 +184,8 @@ int main(int argc, char **argv) {
             if (!strcmp(k, "bw")) bw = (float)atof(v);
             if (!strcmp(k, "vignette")) vig = (float)atof(v);
         }
+        void (*cache)(const char *) = (void *)GetProcAddress(m, "mmn_cache");
+        for (int a = 4; a < argc; a++) if (!strncmp(argv[a], "cache=", 6) && cache) cache(argv[a] + 6);   /* the window pieces' folder */
         if (layout) layout(lx, ly, ls);
         if (style) style(rad, bc, bw, vig);
     }

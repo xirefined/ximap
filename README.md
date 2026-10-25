@@ -29,8 +29,10 @@ afterwards, straight onto the screen. minimapnative's DLL (`dll\minimapnative.c`
    square with optional rounded corners, or a circle) that never turns: with "turn the map with me" on, the map
    turns behind the crop and fills it. Then the vignette and border, the plugin's dots and arrow (moved with the
    map, keeping their size), and the window's lines and title over its edge.
-3. It finds the game's window textures by a hash of their pixels when the game binds them, so a window has to have
-   been drawn once (any menu, the chat log) before the map gets its window.
+3. It finds the game's window textures by a hash of their pixels when the game binds them, and keeps a copy of each
+   in its addon folder (`window*.bin`, the game's own pictures, staying on your PC), so after a reload the window is
+   drawn at once. The very first time, a game window has to be drawn once (open any menu) before the map gets its
+   window. hdui recognises the copies by their pixels as it does the game's, so they are in HD too.
 
 The window is drawn the way the game draws its own (measured from frame captures of the game's windows): the
 background tiled 1:1 with the game's top-to-bottom fade, the corner pieces faded along the line, the top and bottom

@@ -62,6 +62,7 @@ local cfg = {}
 ffi.load = function () return {
     mmn_install = function () return 0 end, mmn_uninstall = function () return 1 end,
     mmn_config = function (on, shape, pad, alpha, title) cfg = { on = on, shape = shape, pad = pad, alpha = alpha, title = ffi.string(title) } end,
+    mmn_cache = function () end,
     mmn_layout = function (x, y, size) cfg.layout = { x, y, size } end,
     mmn_style = function (r, b, bw, v) cfg.style = { r, b, bw, v } end,
     mmn_status = function (o) o[0] = 31; o[1] = 3394; o[2] = 988; o[3] = 3754; o[4] = 1348; o[5] = 1010; o[6] = 568; o[11] = 3840; o[12] = 2160 end,

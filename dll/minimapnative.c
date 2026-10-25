@@ -29,6 +29,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
+#include <stdlib.h>
 #include "letters.h"
 
 #define EXPORT __declspec(dllexport)
@@ -94,6 +95,50 @@ static struct { void *t; UINT w, h; D3DFORMAT fmt; uint64_t hash; } g_alias[8]; 
 EXPORT void mmn_test_alias(void *t, UINT w, UINT h, DWORD fmt, uint64_t hash) {
     if (g_nalias < 8) { g_alias[g_nalias].t = t; g_alias[g_nalias].w = w; g_alias[g_nalias].h = h; g_alias[g_nalias].fmt = fmt; g_alias[g_nalias++].hash = hash; }
 }
+/* A copy of each window piece, kept in the addon's folder once the game has drawn it (it is the game's: it stays on
+ * this PC), so after a reload the window is drawn at once, before the game draws a window of its own. The copy is the
+ * game's texture as it is, so anything that replaces the game's textures by their pixels (hdui) replaces it too. */
+static char g_cache[MAX_PATH];
+static void cache_path(int i, char *p, size_t n) { snprintf(p, n, "%s\\window%d.bin", g_cache, i); }
+static void cache_save(int i, IDirect3DTexture8 *t) {
+    if (!g_cache[0]) return;
+    char p[MAX_PATH]; cache_path(i, p, sizeof p);
+    FILE *f = fopen(p, "rb");
+    if (f) { fclose(f); return; }
+    D3DSURFACE_DESC d; D3DLOCKED_RECT lr;
+    if (FAILED(IDirect3DTexture8_GetLevelDesc(t, 0, &d))) return;
+    uint32_t hd[5] = { d.Width, d.Height, (uint32_t)d.Format, (d.Width + 3) / 4 * (d.Format == D3DFMT_DXT1 ? 8 : 16), (d.Height + 3) / 4 };
+    if (FAILED(IDirect3DTexture8_LockRect(t, 0, &lr, NULL, D3DLOCK_READONLY))) return;
+    if ((f = fopen(p, "wb")) != NULL) {
+        fwrite("MMNW", 1, 4, f); fwrite(hd, 4, 5, f);
+        for (uint32_t y = 0; y < hd[4]; y++) fwrite((const uint8_t *)lr.pBits + y * lr.Pitch, 1, hd[3], f);
+        fclose(f);
+    }
+    IDirect3DTexture8_UnlockRect(t, 0);
+}
+static void cache_load(void) {
+    for (int i = 0; i < NT; i++) {
+        if (g_t[i]) continue;
+        char p[MAX_PATH]; cache_path(i, p, sizeof p);
+        FILE *f = fopen(p, "rb");
+        if (!f) continue;
+        char m[4]; uint32_t hd[5]; uint8_t *data = NULL; IDirect3DTexture8 *t = NULL;
+        if (fread(m, 1, 4, f) == 4 && !memcmp(m, "MMNW", 4) && fread(hd, 4, 5, f) == 5 && hd[0] == WANT[i].w && hd[1] == WANT[i].h &&
+            hd[2] == (uint32_t)WANT[i].fmt && hd[3] * hd[4] <= (1u << 20) && (data = malloc(hd[3] * hd[4])) != NULL && fread(data, 1, hd[3] * hd[4], f) == hd[3] * hd[4]) {
+            uint64_t h = 1469598103934665603ULL;
+            for (uint32_t k = 0; k < hd[3] * hd[4]; k++) { h ^= data[k]; h *= 1099511628211ULL; }
+            if (h == WANT[i].hash && SUCCEEDED(IDirect3DDevice8_CreateTexture(g_dev, hd[0], hd[1], 1, 0, WANT[i].fmt, D3DPOOL_MANAGED, &t))) {
+                D3DLOCKED_RECT lr;
+                if (SUCCEEDED(IDirect3DTexture8_LockRect(t, 0, &lr, NULL, 0))) {
+                    for (uint32_t y = 0; y < hd[4]; y++) memcpy((uint8_t *)lr.pBits + y * lr.Pitch, data + y * hd[3], hd[3]);
+                    IDirect3DTexture8_UnlockRect(t, 0);
+                    g_t[i] = (IDirect3DBaseTexture8 *)t;     /* (ours: released at uninstall like the game's) */
+                } else IDirect3DTexture8_Release(t);
+            }
+        }
+        free(data); fclose(f);
+    }
+}
 static void identify(IDirect3DBaseTexture8 *b) {
     for (int i = 0; i < NT; i++) if (g_t[i] == b) return;
     for (int a = 0; a < g_nalias; a++) if (g_alias[a].t == b)
@@ -110,7 +155,7 @@ static void identify(IDirect3DBaseTexture8 *b) {
     uint64_t h = tex_hash(t, &d);
     for (int i = 0; i < NT; i++)
         if (!g_t[i] && WANT[i].w == d.Width && WANT[i].h == d.Height && WANT[i].fmt == d.Format && WANT[i].hash == h) {
-            g_t[i] = b; IDirect3DBaseTexture8_AddRef(b); return;
+            g_t[i] = b; IDirect3DBaseTexture8_AddRef(b); cache_save(i, t); return;
         }
     g_seen[g_nseen++ % NSEEN] = b; if (g_nseen > NSEEN) g_nseen = NSEEN;
 }
@@ -641,6 +686,12 @@ EXPORT int mmn_uninstall(void) {
 EXPORT void mmn_config(int on, int shape, float pad, float alpha, const char *title) {
     g_on = on; g_shape = shape; g_pad = pad < 0 ? 0 : pad; g_alpha = alpha < 0 ? 0 : alpha > 1 ? 1 : alpha;
     snprintf(g_title, sizeof g_title, "%s", title ? title : "");
+}
+/* the folder the window pieces are kept in (the addon's): copies found there are used at once, and pieces the game
+ * draws later are saved there */
+EXPORT void mmn_cache(const char *dir) {
+    snprintf(g_cache, sizeof g_cache, "%s", dir ? dir : "");
+    if (g_active) cache_load();
 }
 /* where the map goes, in canvas texels (the game's interface units): its left, top and size (size 0: where and as
  * large as the plugin draws it) */
