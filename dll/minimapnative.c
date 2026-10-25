@@ -701,6 +701,10 @@ static void put(int h, void *fn) {
 EXPORT int mmn_install(void *dev) {
     if (!dev) return 1;
     if (g_active) return 0;
+    /* stay loaded for the life of the game: when something hooks the device after us, uninstalling leaves our hooks in
+     * its chain as pass-throughs, so this code must outlive the addon (unloaded, the next frame calls freed memory) */
+    HMODULE self;
+    GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, (LPCSTR)mmn_install, &self);
     g_dev = dev; g_vtbl = *(void ***)dev;
     g_vi[H_RESET] = VSLOT(Reset); g_vi[H_PRESENT] = VSLOT(Present); g_vi[H_SETRT] = VSLOT(SetRenderTarget);
     g_vi[H_ENDSCENE] = VSLOT(EndScene); g_vi[H_SETTEX] = VSLOT(SetTexture); g_vi[H_DPUP] = VSLOT(DrawPrimitiveUP);
