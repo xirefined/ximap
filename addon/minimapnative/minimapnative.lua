@@ -1,4 +1,4 @@
-﻿--[[
+--[[
 * minimapnative - Ashita's Minimap plugin (atom0s) drawn as part of FINAL FANTASY XI's own interface: the map sits
 * in a window of the game's own kind (window type 1: its stripes, silver lines and title letters), drawn into the
 * game's interface layer with the game's own textures, under every game window. A larger map makes a larger window;
