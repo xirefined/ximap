@@ -186,6 +186,8 @@ int main(int argc, char **argv) {
         }
         void (*cache)(const char *) = (void *)GetProcAddress(m, "mmn_cache");
         for (int a = 4; a < argc; a++) if (!strncmp(argv[a], "cache=", 6) && cache) cache(argv[a] + 6);   /* the window pieces' folder */
+        void (*turnf)(int, int) = (void *)GetProcAddress(m, "mmn_turn");
+        for (int a = 4; a < argc; a++) if (!strcmp(argv[a], "camera") && turnf) turnf(1, 0);   /* the map turned to the camera */
         if (layout) layout(lx, ly, ls);
         if (style) style(rad, bc, bw, vig);
     }

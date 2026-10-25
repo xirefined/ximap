@@ -63,6 +63,7 @@ ffi.load = function () return {
     mmn_install = function () return 0 end, mmn_uninstall = function () return 1 end,
     mmn_config = function (on, shape, pad, alpha, title) cfg = { on = on, shape = shape, pad = pad, alpha = alpha, title = ffi.string(title) } end,
     mmn_cache = function () end,
+    mmn_turn = function (turn, flip) cfg.turn = turn end,
     mmn_layout = function (x, y, size) cfg.layout = { x, y, size } end,
     mmn_style = function (r, b, bw, v) cfg.style = { r, b, bw, v } end,
     mmn_status = function (o) o[0] = 31; o[1] = 3394; o[2] = 988; o[3] = 3754; o[4] = 1348; o[5] = 1010; o[6] = 568; o[11] = 3840; o[12] = 2160 end,
@@ -93,6 +94,12 @@ check('border, vignette and radius sent', cfg.style and cfg.style[1] == 9 and cf
 check('the map placed by minimapnative', cfg.layout and cfg.layout[3] == 95)
 events.command({ command = '/mmn size 130', blocked = false }); events.d3d_present()
 check('a new size is the map\'s at once', cfg.layout[3] == 130)
+events.command({ command = '/mmn turn camera', blocked = false }); events.d3d_present()
+local rot0 = false
+for _, c in ipairs(commands) do if c == '/minimap rotatemap 0' then rot0 = true end end
+check('camera turn: the DLL turns it, the plugin keeps north up', cfg.turn == 1 and rot0)
+events.command({ command = '/mmn turn me', blocked = false }); events.d3d_present()
+check('turn with me: the plugin turns it', cfg.turn == 0 and commands[#commands] == '/minimap rotatemap 1')
 events.command({ command = '/mmn status', blocked = false })
 events.packet_in({ id = 0x00B }); events.packet_in({ id = 0x00A, data = '' })
 events.unload()

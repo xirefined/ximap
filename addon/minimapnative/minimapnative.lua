@@ -13,6 +13,7 @@
 *   /mmn size <n> | pad <n>    the map's size and the room around it, in the game's interface units
 *   /mmn title <word>          the window's title ("none" for none)
 *   /mmn radius <n> | vignette <0..1> | border <RRGGBB | off>   the map's corners, darkening and border
+*   /mmn turn north | me | camera   the map north up, turned with the character, or with the camera
 *   /mmn on | off              minimapnative on or off (off: the plugin draws its map itself again)
 *
 * Files: minimapnative-<version>.dll, mmn_*.lua; window*.bin are the game's window pieces, kept once the game has
@@ -21,7 +22,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.2.2';
+addon.version   = '0.3.0';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -41,6 +42,7 @@ ffi.cdef[[
     void mmn_status(double* o);
     void mmn_layout(float x, float y, float size);
     void mmn_cache(const char* dir);
+    void mmn_turn(int turn, int flip);
     void mmn_style(float radius, uint32_t border, float border_w, float vignette);
 ]]
 
@@ -53,6 +55,8 @@ local defaults = T{
     radius = 0,                               -- the square map's corners (interface units)
     border = false, border_color = 'E8DCC0', border_width = 1,
     vignette = 0,                             -- darker toward the map's edge (0..1)
+    turn = '',                                -- 'north', 'me' (the plugin turns it), 'camera'; '': as the plugin is set
+    turn_flip = false,                        -- camera: the other way round
     x = -1, y = -1,                           -- where the map is (interface units); -1: where the plugin has it
     opacity = T{ map = 1, arrow = 1, monsters = 1, npcs = 1, players = 1 },
     show_when = T{ moving = true, during_events = false, in_combat = false, any_menu_open = false, window_open = false,
@@ -107,11 +111,18 @@ local function apply_config(alpha)
     lib.mmn_layout(s.x >= 0 and s.x or 0, s.y >= 0 and s.y or 0, (s.x >= 0 and s.y >= 0) and s.size or 0);
     local bc = s.border and hex_color(s.border_color) or 0;
     lib.mmn_style(s.radius, bc or 0, s.border_width, s.vignette);
+    lib.mmn_turn(s.turn == 'camera' and 1 or 0, s.turn_flip and 1 or 0);
 end
 
 -- the plugin told where the map is and how large (in screen pixels), when that changed
 local function place()
     if (st.cw == 0 or not plugin.loaded()) then return; end
+    if (s.turn == '') then                      -- first run: as the plugin was set
+        local t = plugin.read_ini();
+        s.turn = (t and t.main and tonumber(t.main.rotate_map) == 1) and 'me' or 'north'; save();
+    end
+    local rot = s.turn == 'me' and 1 or 0;
+    if (sent.rot ~= rot) then plugin.command(('/minimap rotatemap %d'):fmt(rot)); sent.rot = rot; end
     local kk = k();
     if (s.x < 0 or s.y < 0) then                -- first run: keep the map where the plugin has it
         local t = plugin.read_ini();
@@ -223,6 +234,8 @@ ashita.events.register('command', 'mmn_command', function (e)
     elseif (c == 'border' and v ~= nil) then
         if (v == 'off') then s.border = false; elseif (hex_color(v)) then s.border = true; s.border_color = v:gsub('^#', ''):upper(); end
         save();
+    elseif (c == 'turn' and (v == 'north' or v == 'me' or v == 'camera')) then s.turn = v; save();
+    elseif (c == 'turnflip') then s.turn_flip = not s.turn_flip; save(); say(s.turn_flip and 'The camera turn goes the other way round.' or 'The camera turn as at first.');
     elseif (c == 'title' and v ~= nil) then s.title = v == 'none' and '' or table.concat(args, ' ', 3):gsub('[^%a ]', ''); save();
-    else say('/mmn, /mmn status, /mmn on | off, /mmn shape square | circle, /mmn size <n>, /mmn pad <n>, /mmn title <word> | none, /mmn radius <n>, /mmn vignette <0..1>, /mmn border <RRGGBB> | off'); end
+    else say('/mmn, /mmn status, /mmn on | off, /mmn shape square | circle, /mmn size <n>, /mmn pad <n>, /mmn title <word> | none, /mmn radius <n>, /mmn vignette <0..1>, /mmn border <RRGGBB> | off, /mmn turn north | me | camera, /mmn turnflip'); end
 end);

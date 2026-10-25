@@ -41,8 +41,9 @@ typedef HRESULT(__stdcall *SetRT_t)(IDirect3DDevice8 *, IDirect3DSurface8 *, IDi
 typedef HRESULT(__stdcall *EndScene_t)(IDirect3DDevice8 *);
 typedef HRESULT(__stdcall *SetTex_t)(IDirect3DDevice8 *, DWORD, IDirect3DBaseTexture8 *);
 typedef HRESULT(__stdcall *DPUP_t)(IDirect3DDevice8 *, D3DPRIMITIVETYPE, UINT, const void *, UINT);
+typedef HRESULT(__stdcall *SetXf_t)(IDirect3DDevice8 *, D3DTRANSFORMSTATETYPE, const D3DMATRIX *);
 
-enum { H_RESET, H_PRESENT, H_SETRT, H_ENDSCENE, H_SETTEX, H_DPUP, NH };
+enum { H_RESET, H_PRESENT, H_SETRT, H_ENDSCENE, H_SETTEX, H_DPUP, H_SETXF, NH };
 static int g_vi[NH];                         /* each hook's vtable index */
 static void *g_hookfn[NH];
 #define MAXI 8
@@ -184,7 +185,7 @@ static void identify(IDirect3DBaseTexture8 *b) {
 /* --- the plugin's draws, held from one frame and drawn in the next frame's canvas ---------------------------------- */
 static const D3DRENDERSTATETYPE RS[] = { D3DRS_ZENABLE, D3DRS_ZWRITEENABLE, D3DRS_ALPHATESTENABLE, D3DRS_SRCBLEND,
     D3DRS_DESTBLEND, D3DRS_CULLMODE, D3DRS_ALPHAREF, D3DRS_ALPHAFUNC, D3DRS_ALPHABLENDENABLE, D3DRS_FOGENABLE,
-    D3DRS_LIGHTING, D3DRS_COLORWRITEENABLE, D3DRS_TEXTUREFACTOR, D3DRS_ZFUNC };
+    D3DRS_LIGHTING, D3DRS_COLORWRITEENABLE, D3DRS_TEXTUREFACTOR, D3DRS_ZFUNC, D3DRS_BLENDOP };
 static const D3DTEXTURESTAGESTATETYPE TSS[] = { D3DTSS_COLOROP, D3DTSS_COLORARG1, D3DTSS_COLORARG2, D3DTSS_ALPHAOP,
     D3DTSS_ALPHAARG1, D3DTSS_ALPHAARG2, D3DTSS_TEXCOORDINDEX, D3DTSS_ADDRESSU, D3DTSS_ADDRESSV, D3DTSS_MAGFILTER,
     D3DTSS_MINFILTER, D3DTSS_MIPFILTER, D3DTSS_TEXTURETRANSFORMFLAGS };
@@ -268,6 +269,7 @@ static void ui_states(int add) {
     IDirect3DDevice8_SetRenderState(d, D3DRS_ALPHABLENDENABLE, TRUE);
     IDirect3DDevice8_SetRenderState(d, D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
     IDirect3DDevice8_SetRenderState(d, D3DRS_DESTBLEND, add ? D3DBLEND_ONE : D3DBLEND_INVSRCALPHA);
+    IDirect3DDevice8_SetRenderState(d, D3DRS_BLENDOP, D3DBLENDOP_ADD);
     IDirect3DDevice8_SetRenderState(d, D3DRS_CULLMODE, D3DCULL_NONE);
     IDirect3DDevice8_SetRenderState(d, D3DRS_FOGENABLE, FALSE);
     IDirect3DDevice8_SetRenderState(d, D3DRS_LIGHTING, FALSE);
@@ -324,8 +326,8 @@ static void title_letters(float x, float base) {
     }
 }
 
-/* the line under a window's title, as the game puts it there: three short pieces of the top line over it, faded in
- * over 16 texels before the title and out over 16 after; y(x) gives the line's top at x (a straight line, or the
+/* the gap in the line under a window's title, as the game makes it: three short pieces of the top line taken away
+ * from it (reverse subtract), faded in over 16 texels before the title and out over 16 after; y(x) gives the line's top at x (a straight line, or the
  * circle's top) and the pieces follow it */
 typedef float (*edge_fn)(float x, float *nx, float *ny);   /* the line's outer edge at x, and its inward normal */
 static void title_pieces(float t0, float t1, edge_fn edge) {
@@ -333,6 +335,7 @@ static void title_pieces(float t0, float t1, edge_fn edge) {
         { t0 - 14, t0 + 2, 0.5f, 1.0f, C_NONE, C_LINE }, { t0 + 2, t1 - 1, 0, (t1 - 3 - t0) / 32, C_LINE, C_LINE },
         { t1 - 1, t1 + 15, 0, 0.5f, C_LINE, C_NONE } };
     use_tex(T_LINE);
+    IDirect3DDevice8_SetRenderState(g_dev, D3DRS_BLENDOP, D3DBLENDOP_REVSUBTRACT);
     for (int p = 0; p < 3; p++) {
         enum { N = 9 }; vtx_t v[2 * N];
         for (int i = 0; i < N; i++) {
@@ -344,6 +347,7 @@ static void title_pieces(float t0, float t1, edge_fn edge) {
         }
         strip(v, 2 * N);
     }
+    IDirect3DDevice8_SetRenderState(g_dev, D3DRS_BLENDOP, D3DBLENDOP_ADD);
 }
 static float g_ey, g_ecx, g_er;              /* the edge the title's line follows */
 static float flat_edge(float x, float *nx, float *ny) { (void)x; *nx = 0; *ny = 1; return g_ey; }
@@ -424,6 +428,9 @@ static void trim_circle(float cx, float cy, float R) {
  * square with rounded corners, or a circle) that never turns: turning the map turns it behind the crop. */
 static float g_lx, g_ly, g_lsize;           /* where the map goes, canvas texels (size 0: where the plugin has it) */
 static float g_radius, g_border_w, g_vignette;
+static int g_turn, g_turn_flip;              /* the map turned to the camera's facing (and, if it shows mirrored, the other way) */
+static float g_fwd[2] = { 0, 1 };
+static int g_view_seen;                      /* this frame's camera view has been read */            /* the camera's facing on the ground: x, z of the view's third column */
 static DWORD g_border;                       /* ARGB; alpha 0: no border */
 
 typedef struct { float x, y, z, rhw; DWORD c; float u0, v0, u1, v1; } mvtx_t;   /* the plugin's map vertices */
@@ -471,9 +478,11 @@ static float crop_dist(float x, float y, float cx, float cy, float h, float rr) 
     return hypotf(fmaxf(qx, 0), fmaxf(qy, 0)) + fminf(fmaxf(qx, qy), 0) - rr;
 }
 
-typedef struct { float cx, cy, h, rr; float pcx, pcy, k; } place_t;   /* ours; the plugin's middle; plugin per ours */
+typedef struct { float cx, cy, h, rr; float pcx, pcy, k, c, s; } place_t;   /* ours; the plugin's middle; plugin per ours;
+                                                                                * the turn (cos, sin: clockwise on screen) */
 static void map_vertex(mvtx_t *o, float x, float y, const maff_t *m, const place_t *p, DWORD c) {
-    float px = p->pcx + (x - p->cx) * p->k, py = p->pcy + (y - p->cy) * p->k;   /* the same spot on the plugin's map */
+    float dx = x - p->cx, dy = y - p->cy;                       /* the same spot on the plugin's map (turned) */
+    float px = p->pcx + (dx * p->c - dy * p->s) * p->k, py = p->pcy + (dx * p->s + dy * p->c) * p->k;
     *o = (mvtx_t){ x, y, 0, 1, c, maff(m, 0, px, py), maff(m, 1, px, py), 0.5f, 0.5f };   /* (the mask's white middle) */
 }
 static DWORD with_alpha(DWORD c, float a) { DWORD x = (DWORD)((c >> 24) * a + 0.5f); return (x > 255 ? 255 : x) << 24 | (c & 0xffffff); }
@@ -542,9 +551,13 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
             x0 = fminf(x0, q[0]); x1 = fmaxf(x1, q[0]); }
         mx /= nv; my /= nv;
         if (x1 - x0 > p->k * p->h) continue;               /* (larger than half the map: the plugin's frame, not a mark) */
-        float nx = p->cx + (mx - p->pcx) / p->k, ny = p->cy + (my - p->pcy) / p->k;
+        float ox = (mx - p->pcx) / p->k, oy = (my - p->pcy) / p->k;   /* (turned back: the map turns, so do they) */
+        float nx = p->cx + ox * p->c + oy * p->s, ny = p->cy - ox * p->s + oy * p->c;
         if (crop_dist(nx, ny, p->cx, p->cy, p->h, p->rr) > 0) continue;
-        for (UINT o = 0; o < r->bytes; o += r->stride) { float *q = (float *)(buf + o); q[0] += nx - mx; q[1] += ny - my; }
+        for (UINT o = 0; o < r->bytes; o += r->stride) {
+            float *q = (float *)(buf + o), dx = q[0] - mx, dy = q[1] - my;
+            q[0] = nx + dx * p->c + dy * p->s; q[1] = ny - dx * p->s + dy * p->c;
+        }
         states_set(&r->st);
         IDirect3DDevice8_DrawPrimitiveUP(g_dev, r->pt, r->count, buf, r->stride);
         g_stats[1]++;
@@ -563,6 +576,9 @@ static void draw_ours(void) {
     float size = g_lsize > 0 ? g_lsize : psize;
     p.cx = g_lsize > 0 ? g_lx + size / 2 : p.pcx; p.cy = g_lsize > 0 ? g_ly + size / 2 : p.pcy;
     p.h = size / 2; p.k = psize / size;
+    float turn = g_turn ? atan2f(g_fwd[0], g_fwd[1]) : 0;      /* camera: its facing up (north +z, east +x) */
+    if (g_turn_flip) turn = -turn;
+    p.c = cosf(turn); p.s = sinf(turn);
     p.rr = g_shape ? p.h : fminf(fmaxf(g_radius, 0), p.h);
     g_self++;
     states_t keep; states_get(&keep);
@@ -646,6 +662,15 @@ static HRESULT __stdcall hk_DrawPrimitiveUP(IDirect3DDevice8 *self, D3DPRIMITIVE
     }
     return NEXT(DPUP_t, H_DPUP, self, pt, count, v, stride);
 }
+/* the camera: the game's view transform, for its facing */
+static HRESULT __stdcall hk_SetTransform(IDirect3DDevice8 *self, D3DTRANSFORMSTATETYPE st, const D3DMATRIX *m) {
+    PASS(SetXf_t, H_SETXF, self, st, m);
+    /* (the first view of a frame is the camera's; the game also sets another for its shadows, and identities) */
+    if (!g_self && !g_view_seen && st == D3DTS_VIEW && m && (m->_13 != 0 || m->_33 != 0) && !(m->_11 == 1 && m->_33 == 1)) {
+        g_fwd[0] = m->_13; g_fwd[1] = m->_33; g_view_seen = 1;
+    }
+    return NEXT(SetXf_t, H_SETXF, self, st, m);
+}
 static HRESULT __stdcall hk_EndScene(IDirect3DDevice8 *self) {
     PASS(EndScene_t, H_ENDSCENE, self);
     g_plugin = 0;
@@ -654,7 +679,7 @@ static HRESULT __stdcall hk_EndScene(IDirect3DDevice8 *self) {
 static HRESULT __stdcall hk_Present(IDirect3DDevice8 *self, const RECT *a, const RECT *b, HWND w, const RGNDATA *r) {
     PASS(Present_t, H_PRESENT, self, a, b, w, r);
     g_cur ^= 1; frame_clear(&g_fr[g_cur]);       /* this frame's held draws are drawn in the next */
-    g_drawn = 0; g_plugin = 0;
+    g_drawn = 0; g_plugin = 0; g_view_seen = 0;
     return NEXT(Present_t, H_PRESENT, self, a, b, w, r);
 }
 static void release_all(void) {
@@ -679,6 +704,7 @@ EXPORT int mmn_install(void *dev) {
     g_dev = dev; g_vtbl = *(void ***)dev;
     g_vi[H_RESET] = VSLOT(Reset); g_vi[H_PRESENT] = VSLOT(Present); g_vi[H_SETRT] = VSLOT(SetRenderTarget);
     g_vi[H_ENDSCENE] = VSLOT(EndScene); g_vi[H_SETTEX] = VSLOT(SetTexture); g_vi[H_DPUP] = VSLOT(DrawPrimitiveUP);
+    g_vi[H_SETXF] = VSLOT(SetTransform); g_hookfn[H_SETXF] = hk_SetTransform;
     g_hookfn[H_RESET] = hk_Reset; g_hookfn[H_PRESENT] = hk_Present; g_hookfn[H_SETRT] = hk_SetRenderTarget;
     g_hookfn[H_ENDSCENE] = hk_EndScene; g_hookfn[H_SETTEX] = hk_SetTexture; g_hookfn[H_DPUP] = hk_DrawPrimitiveUP;
     for (int h = 0; h < NH; h++) if (g_top[h] >= MAXI) return 2;
@@ -717,6 +743,9 @@ EXPORT void mmn_cache(const char *dir) {
 /* where the map goes, in canvas texels (the game's interface units): its left, top and size (size 0: where and as
  * large as the plugin draws it) */
 EXPORT void mmn_layout(float x, float y, float size) { g_lx = x; g_ly = y; g_lsize = size; }
+/* turn: 0 as the plugin draws it (north up, or the plugin's own turn with the character), 1 to the camera's facing;
+ * flip: the other way round */
+EXPORT void mmn_turn(int turn, int flip) { g_turn = turn; g_turn_flip = flip; }
 /* the map's look: corner radius (square; texels), a border (ARGB, alpha 0 for none; width in texels), and the
  * vignette's strength (0..1) */
 EXPORT void mmn_style(float radius, DWORD border, float border_w, float vignette) {

@@ -89,8 +89,17 @@ function ui.draw(env)
         tip('Remembered for each zone. The mouse wheel over the map zooms too.');
         local zs = { main_val('zoom_step', 0.1) };
         if (imgui.SliderFloat('Wheel step##mmn_zstep', zs, 0.01, 1.0, '%.2f')) then set_ini('main', 'zoom_step', zs[1]); plugin.command(('/minimap zoomstep %.2f'):fmt(zs[1])); end
-        local b = { main_val('rotate_map', 0) == 1 };
-        if (imgui.Checkbox('Turn the map with me (north stays where I face)##mmn_rot', b)) then set_ini('main', 'rotate_map', on_off(b[1])); plugin.command(('/minimap rotatemap %d'):fmt(on_off(b[1]))); end
+        imgui.Text('Turn the map:');
+        for _, t in ipairs({ { 'north', 'North up' }, { 'me', 'With my character' }, { 'camera', 'With the camera' } }) do
+            imgui.SameLine();
+            if (imgui.RadioButton(t[2] .. '##mmn_turn_' .. t[1], s.turn == t[1])) then s.turn = t[1]; env.save(); end
+        end
+        if (s.turn == 'camera') then
+            local f = { s.turn_flip };
+            if (imgui.Checkbox('The other way round##mmn_turnflip', f)) then s.turn_flip = f[1]; env.save(); end
+            tip('If the map turns the wrong way as the camera turns.');
+        end
+        local b;
         b = { main_val('hide_unknown_maps', 0) == 1 };
         if (imgui.Checkbox('Hide maps I have not found##mmn_hide', b)) then set_ini('main', 'hide_unknown_maps', on_off(b[1])); plugin.command(('/minimap hideunknown %d'):fmt(on_off(b[1]))); end
         for _, e in ipairs({ { 'monsters', 'Monsters', 'cm', 'drawmonsters' }, { 'npcs', 'NPCs', 'cn', 'drawnpcs' }, { 'players', 'Players', 'cp', 'drawplayers' } }) do
