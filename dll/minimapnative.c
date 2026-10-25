@@ -64,21 +64,36 @@ static int g_on = 1, g_shape = 0;            /* shape: 0 square, 1 circle */
 static float g_pad = 8, g_alpha = 1;         /* pad: canvas texels between the map and the window's edge */
 static char g_title[32] = "Map";
 
-/* --- the game's window textures, by size, format and a hash of level 0 (FNV-1a over its rows) ------------------- */
+/* --- the game's window textures, by size, format and a hash of level 0 (FNV-1a over its rows) -------------------
+ * The game keeps the window pieces in two formats (compressed DXT1, or 16-bit A1R5G5B5, depending on how it is set
+ * up): the same pictures, either is used. */
 enum { T_BG, T_LINE, T_CORNER, T_SIDE, T_TITLE, NT };
-static const struct { UINT w, h; D3DFORMAT fmt; uint64_t hash; } WANT[NT] = {
-    { 128, 128, D3DFMT_DXT1, 0x3d6023f3590f0383ULL },    /* the striped background */
-    { 32, 32, D3DFMT_DXT1, 0xd29b906f305dbe53ULL },      /* the silver lines along a window's top and bottom */
-    { 32, 32, D3DFMT_DXT1, 0xea0286fcad53b5afULL },      /* its corners */
-    { 32, 32, D3DFMT_DXT1, 0x457956d323db6a23ULL },      /* the faint lines down its sides */
-    { 256, 256, D3DFMT_DXT3, 0xc01d4de925c57886ULL },    /* the title letters' sheet */
+static const struct { int piece; UINT w, h; D3DFORMAT fmt; uint64_t hash; } WANT[] = {
+    { T_BG, 128, 128, D3DFMT_DXT1, 0x3d6023f3590f0383ULL },        /* the striped background */
+    { T_BG, 128, 128, D3DFMT_A1R5G5B5, 0xd5cc6d6417e10383ULL },
+    { T_LINE, 32, 32, D3DFMT_DXT1, 0xd29b906f305dbe53ULL },        /* the silver lines along a window's top and bottom */
+    { T_LINE, 32, 32, D3DFMT_A1R5G5B5, 0x0fb94660515fcf83ULL },
+    { T_CORNER, 32, 32, D3DFMT_DXT1, 0xea0286fcad53b5afULL },      /* its corners */
+    { T_CORNER, 32, 32, D3DFMT_A1R5G5B5, 0x836b52bae34b7883ULL },
+    { T_SIDE, 32, 32, D3DFMT_DXT1, 0x457956d323db6a23ULL },        /* the faint lines down its sides */
+    { T_SIDE, 32, 32, D3DFMT_A1R5G5B5, 0xd63cd9004b136383ULL },
+    { T_TITLE, 256, 256, D3DFMT_DXT3, 0xc01d4de925c57886ULL },     /* the title letters' sheet */
 };
+#define NWANT (sizeof WANT / sizeof WANT[0])
 static IDirect3DBaseTexture8 *g_t[NT];       /* held (AddRef) once found */
 #define NSEEN 512
 static void *g_seen[NSEEN]; static int g_nseen;   /* textures of a wanted size already hashed and not wanted */
 
+/* level 0's rows as stored: bytes in a row (of pixels, or of 4x4 blocks) and how many rows; 0 for other formats */
+static int rows_of(D3DFORMAT f, UINT w, UINT h, UINT *rb, UINT *rows) {
+    if (f == D3DFMT_DXT1 || f == D3DFMT_DXT3) { *rb = (w + 3) / 4 * (f == D3DFMT_DXT1 ? 8 : 16); *rows = (h + 3) / 4; return 1; }
+    if (f == D3DFMT_A1R5G5B5 || f == D3DFMT_X1R5G5B5 || f == D3DFMT_R5G6B5 || f == D3DFMT_A4R4G4B4) { *rb = w * 2; *rows = h; return 1; }
+    if (f == D3DFMT_A8R8G8B8 || f == D3DFMT_X8R8G8B8) { *rb = w * 4; *rows = h; return 1; }
+    return 0;
+}
 static uint64_t tex_hash(IDirect3DTexture8 *t, const D3DSURFACE_DESC *d) {
-    UINT bs = d->Format == D3DFMT_DXT1 ? 8 : 16, rb = (d->Width + 3) / 4 * bs, rows = (d->Height + 3) / 4;
+    UINT rb, rows;
+    if (!rows_of(d->Format, d->Width, d->Height, &rb, &rows)) return 0;
     D3DLOCKED_RECT lr;
     if (FAILED(IDirect3DTexture8_LockRect(t, 0, &lr, NULL, D3DLOCK_READONLY))) return 0;
     uint64_t h = 1469598103934665603ULL;
@@ -88,6 +103,11 @@ static uint64_t tex_hash(IDirect3DTexture8 *t, const D3DSURFACE_DESC *d) {
     }
     IDirect3DTexture8_UnlockRect(t, 0);
     return h;
+}
+/* the piece this is (-1: none), by size, format and hash */
+static int piece_of(UINT w, UINT h, D3DFORMAT fmt, uint64_t hash) {
+    for (unsigned k = 0; k < NWANT; k++) if (WANT[k].w == w && WANT[k].h == h && WANT[k].fmt == fmt && WANT[k].hash == hash) return WANT[k].piece;
+    return -1;
 }
 /* for the replay tool: a texture standing in for one the test machine cannot create (DXT3 under Windows' own d3d8),
  * with the size, format and hash of the one it stands for */
@@ -105,13 +125,13 @@ static void cache_save(int i, IDirect3DTexture8 *t) {
     char p[MAX_PATH]; cache_path(i, p, sizeof p);
     FILE *f = fopen(p, "rb");
     if (f) { fclose(f); return; }
-    D3DSURFACE_DESC d; D3DLOCKED_RECT lr;
-    if (FAILED(IDirect3DTexture8_GetLevelDesc(t, 0, &d))) return;
-    uint32_t hd[5] = { d.Width, d.Height, (uint32_t)d.Format, (d.Width + 3) / 4 * (d.Format == D3DFMT_DXT1 ? 8 : 16), (d.Height + 3) / 4 };
+    D3DSURFACE_DESC d; D3DLOCKED_RECT lr; UINT rb, rows;
+    if (FAILED(IDirect3DTexture8_GetLevelDesc(t, 0, &d)) || !rows_of(d.Format, d.Width, d.Height, &rb, &rows)) return;
+    uint32_t hd[5] = { d.Width, d.Height, (uint32_t)d.Format, rb, rows };
     if (FAILED(IDirect3DTexture8_LockRect(t, 0, &lr, NULL, D3DLOCK_READONLY))) return;
     if ((f = fopen(p, "wb")) != NULL) {
         fwrite("MMNW", 1, 4, f); fwrite(hd, 4, 5, f);
-        for (uint32_t y = 0; y < hd[4]; y++) fwrite((const uint8_t *)lr.pBits + y * lr.Pitch, 1, hd[3], f);
+        for (uint32_t y = 0; y < rows; y++) fwrite((const uint8_t *)lr.pBits + y * lr.Pitch, 1, rb, f);
         fclose(f);
     }
     IDirect3DTexture8_UnlockRect(t, 0);
@@ -122,15 +142,17 @@ static void cache_load(void) {
         char p[MAX_PATH]; cache_path(i, p, sizeof p);
         FILE *f = fopen(p, "rb");
         if (!f) continue;
-        char m[4]; uint32_t hd[5]; uint8_t *data = NULL; IDirect3DTexture8 *t = NULL;
-        if (fread(m, 1, 4, f) == 4 && !memcmp(m, "MMNW", 4) && fread(hd, 4, 5, f) == 5 && hd[0] == WANT[i].w && hd[1] == WANT[i].h &&
-            hd[2] == (uint32_t)WANT[i].fmt && hd[3] * hd[4] <= (1u << 20) && (data = malloc(hd[3] * hd[4])) != NULL && fread(data, 1, hd[3] * hd[4], f) == hd[3] * hd[4]) {
+        char m[4]; uint32_t hd[5]; uint8_t *data = NULL; IDirect3DTexture8 *t = NULL; UINT rb, rows;
+        if (fread(m, 1, 4, f) == 4 && !memcmp(m, "MMNW", 4) && fread(hd, 4, 5, f) == 5 &&
+            rows_of((D3DFORMAT)hd[2], hd[0], hd[1], &rb, &rows) && rb == hd[3] && rows == hd[4] && rb * rows <= (1u << 20) &&
+            (data = malloc(rb * rows)) != NULL && fread(data, 1, rb * rows, f) == rb * rows) {
             uint64_t h = 1469598103934665603ULL;
-            for (uint32_t k = 0; k < hd[3] * hd[4]; k++) { h ^= data[k]; h *= 1099511628211ULL; }
-            if (h == WANT[i].hash && SUCCEEDED(IDirect3DDevice8_CreateTexture(g_dev, hd[0], hd[1], 1, 0, WANT[i].fmt, D3DPOOL_MANAGED, &t))) {
+            for (uint32_t k = 0; k < rb * rows; k++) { h ^= data[k]; h *= 1099511628211ULL; }
+            if (piece_of(hd[0], hd[1], (D3DFORMAT)hd[2], h) == i &&
+                SUCCEEDED(IDirect3DDevice8_CreateTexture(g_dev, hd[0], hd[1], 1, 0, (D3DFORMAT)hd[2], D3DPOOL_MANAGED, &t))) {
                 D3DLOCKED_RECT lr;
                 if (SUCCEEDED(IDirect3DTexture8_LockRect(t, 0, &lr, NULL, 0))) {
-                    for (uint32_t y = 0; y < hd[4]; y++) memcpy((uint8_t *)lr.pBits + y * lr.Pitch, data + y * hd[3], hd[3]);
+                    for (uint32_t y = 0; y < rows; y++) memcpy((uint8_t *)lr.pBits + y * lr.Pitch, data + y * rb, rb);
                     IDirect3DTexture8_UnlockRect(t, 0);
                     g_t[i] = (IDirect3DBaseTexture8 *)t;     /* (ours: released at uninstall like the game's) */
                 } else IDirect3DTexture8_Release(t);
@@ -141,22 +163,21 @@ static void cache_load(void) {
 }
 static void identify(IDirect3DBaseTexture8 *b) {
     for (int i = 0; i < NT; i++) if (g_t[i] == b) return;
-    for (int a = 0; a < g_nalias; a++) if (g_alias[a].t == b)
-        for (int i = 0; i < NT; i++) if (!g_t[i] && WANT[i].w == g_alias[a].w && WANT[i].h == g_alias[a].h && WANT[i].fmt == g_alias[a].fmt && WANT[i].hash == g_alias[a].hash) {
-            g_t[i] = b; IDirect3DBaseTexture8_AddRef(b); return; }
+    for (int a = 0; a < g_nalias; a++) if (g_alias[a].t == b) {
+        int i = piece_of(g_alias[a].w, g_alias[a].h, g_alias[a].fmt, g_alias[a].hash);
+        if (i >= 0 && !g_t[i]) { g_t[i] = b; IDirect3DBaseTexture8_AddRef(b); }
+        return;
+    }
     for (int i = 0; i < g_nseen; i++) if (g_seen[i] == b) return;
     if (IDirect3DBaseTexture8_GetType(b) != D3DRTYPE_TEXTURE) return;
     IDirect3DTexture8 *t = (IDirect3DTexture8 *)b;
     D3DSURFACE_DESC d;
     if (FAILED(IDirect3DTexture8_GetLevelDesc(t, 0, &d))) return;
     int cand = 0;
-    for (int i = 0; i < NT; i++) if (!g_t[i] && WANT[i].w == d.Width && WANT[i].h == d.Height && WANT[i].fmt == d.Format) cand = 1;
+    for (unsigned k = 0; k < NWANT; k++) if (!g_t[WANT[k].piece] && WANT[k].w == d.Width && WANT[k].h == d.Height && WANT[k].fmt == d.Format) cand = 1;
     if (!cand) return;
-    uint64_t h = tex_hash(t, &d);
-    for (int i = 0; i < NT; i++)
-        if (!g_t[i] && WANT[i].w == d.Width && WANT[i].h == d.Height && WANT[i].fmt == d.Format && WANT[i].hash == h) {
-            g_t[i] = b; IDirect3DBaseTexture8_AddRef(b); cache_save(i, t); return;
-        }
+    int i = piece_of(d.Width, d.Height, d.Format, tex_hash(t, &d));
+    if (i >= 0 && !g_t[i]) { g_t[i] = b; IDirect3DBaseTexture8_AddRef(b); cache_save(i, t); return; }
     g_seen[g_nseen++ % NSEEN] = b; if (g_nseen > NSEEN) g_nseen = NSEEN;
 }
 
