@@ -94,11 +94,6 @@ function ui.draw(env)
             imgui.SameLine();
             if (imgui.RadioButton(t[2] .. '##mmn_turn_' .. t[1], s.turn == t[1])) then s.turn = t[1]; env.save(); end
         end
-        if (s.turn == 'camera') then
-            local f = { s.turn_flip };
-            if (imgui.Checkbox('The other way round##mmn_turnflip', f)) then s.turn_flip = f[1]; env.save(); end
-            tip('If the map turns the wrong way as the camera turns.');
-        end
         local b;
         b = { main_val('hide_unknown_maps', 0) == 1 };
         if (imgui.Checkbox('Hide maps I have not found##mmn_hide', b)) then set_ini('main', 'hide_unknown_maps', on_off(b[1])); plugin.command(('/minimap hideunknown %d'):fmt(on_off(b[1]))); end

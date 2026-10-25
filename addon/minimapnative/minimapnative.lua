@@ -22,7 +22,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.3.1';
+addon.version   = '0.3.2';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -56,7 +56,6 @@ local defaults = T{
     border = false, border_color = 'E8DCC0', border_width = 1,
     vignette = 0,                             -- darker toward the map's edge (0..1)
     turn = '',                                -- 'north', 'me' (the plugin turns it), 'camera'; '': as the plugin is set
-    turn_flip = false,                        -- camera: the other way round
     x = -1, y = -1,                           -- where the map is (interface units); -1: where the plugin has it
     opacity = T{ map = 1, arrow = 1, monsters = 1, npcs = 1, players = 1 },
     show_when = T{ moving = true, during_events = false, in_combat = false, any_menu_open = false, window_open = false,
@@ -111,7 +110,7 @@ local function apply_config(alpha)
     lib.mmn_layout(s.x >= 0 and s.x or 0, s.y >= 0 and s.y or 0, (s.x >= 0 and s.y >= 0) and s.size or 0);
     local bc = s.border and hex_color(s.border_color) or 0;
     lib.mmn_style(s.radius, bc or 0, s.border_width, s.vignette);
-    lib.mmn_turn(s.turn == 'camera' and 1 or 0, s.turn_flip and 1 or 0);
+    lib.mmn_turn(s.turn == 'camera' and 1 or 0, 0);
 end
 
 -- the plugin told where the map is and how large (in screen pixels), when that changed
@@ -235,7 +234,6 @@ ashita.events.register('command', 'mmn_command', function (e)
         if (v == 'off') then s.border = false; elseif (hex_color(v)) then s.border = true; s.border_color = v:gsub('^#', ''):upper(); end
         save();
     elseif (c == 'turn' and (v == 'north' or v == 'me' or v == 'camera')) then s.turn = v; save();
-    elseif (c == 'turnflip') then s.turn_flip = not s.turn_flip; save(); say(s.turn_flip and 'The camera turn goes the other way round.' or 'The camera turn as at first.');
     elseif (c == 'title' and v ~= nil) then s.title = v == 'none' and '' or table.concat(args, ' ', 3):gsub('[^%a ]', ''); save();
-    else say('/mmn, /mmn status, /mmn on | off, /mmn shape square | circle, /mmn size <n>, /mmn pad <n>, /mmn title <word> | none, /mmn radius <n>, /mmn vignette <0..1>, /mmn border <RRGGBB> | off, /mmn turn north | me | camera, /mmn turnflip'); end
+    else say('/mmn, /mmn status, /mmn on | off, /mmn shape square | circle, /mmn size <n>, /mmn pad <n>, /mmn title <word> | none, /mmn radius <n>, /mmn vignette <0..1>, /mmn border <RRGGBB> | off, /mmn turn north | me | camera'); end
 end);

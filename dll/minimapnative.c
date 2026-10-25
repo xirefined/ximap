@@ -576,7 +576,7 @@ static void draw_ours(void) {
     float size = g_lsize > 0 ? g_lsize : psize;
     p.cx = g_lsize > 0 ? g_lx + size / 2 : p.pcx; p.cy = g_lsize > 0 ? g_ly + size / 2 : p.pcy;
     p.h = size / 2; p.k = psize / size;
-    float turn = g_turn ? atan2f(g_fwd[0], g_fwd[1]) : 0;      /* camera: its facing up (north +z, east +x) */
+    float turn = g_turn ? atan2f(g_fwd[0], g_fwd[1]) : 0;      /* camera: its facing up (measured: +x east, +z north) */
     if (g_turn_flip) turn = -turn;
     p.c = cosf(turn); p.s = sinf(turn);
     p.rr = g_shape ? p.h : fminf(fmaxf(g_radius, 0), p.h);
@@ -667,7 +667,7 @@ static HRESULT __stdcall hk_SetTransform(IDirect3DDevice8 *self, D3DTRANSFORMSTA
     PASS(SetXf_t, H_SETXF, self, st, m);
     /* (the first view of a frame is the camera's; the game also sets another for its shadows, and identities) */
     if (!g_self && !g_view_seen && st == D3DTS_VIEW && m && (m->_13 != 0 || m->_33 != 0) && !(m->_11 == 1 && m->_33 == 1)) {
-        g_fwd[0] = m->_13; g_fwd[1] = m->_33; g_view_seen = 1;
+        g_fwd[0] = -m->_13; g_fwd[1] = -m->_33; g_view_seen = 1;   /* (the game's view looks down -z) */
     }
     return NEXT(SetXf_t, H_SETXF, self, st, m);
 }
