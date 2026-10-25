@@ -1,0 +1,133 @@
+--[[
+* minimapnative - the settings window (/mmn): the window around the map, the map itself (the Minimap plugin's
+* settings, through its commands), and when it shows. Resizable; its size is remembered by ImGui.
+--]]
+
+require 'common';
+local imgui = require 'imgui';
+
+local ui = T{ open = { false }, move = { false } };
+
+local SHAPES = { 'square', 'circle' };
+
+local function section(name) imgui.Spacing(); imgui.TextDisabled(name); imgui.Separator(); end
+local function tip(t) if (imgui.IsItemHovered()) then imgui.SetTooltip(t); end end
+local function int_slider(label, v, lo, hi, fmt)
+    local c = { v };
+    local ch = imgui.SliderInt(label, c, lo, hi, fmt or '%d');
+    return ch, c[1];
+end
+local function on_off(b) return b and 1 or 0; end
+
+-- the plugin's settings as minimap.ini has them (read when the window opens, kept as they are changed here)
+local ini = nil;
+local function main_val(k, d) return ini and ini.main and tonumber(ini.main[k]) or d; end
+local function ent_val(sec, k, d) return ini and ini[sec] and tonumber(ini[sec][k]) or d; end
+local function set_ini(sec, k, v) if (ini ~= nil) then ini[sec] = ini[sec] or T{}; ini[sec][k] = tostring(v); end end
+
+-- env: s (settings), save(), status (from the DLL), k (screen pixels a UI texel), zone, plugin, mmn
+function ui.draw(env)
+    if (not ui.open[1]) then ini = nil; ui.move[1] = false; return; end
+    local s, plugin = env.s, env.plugin;
+    if (ini == nil) then ini = plugin.read_ini() or T{}; end
+    imgui.SetNextWindowSize({ 460, 560 }, ImGuiCond_FirstUseEver or 4);
+    if (imgui.Begin(('minimapnative %s###mmn_settings'):fmt(env.version), ui.open, ImGuiWindowFlags_NoCollapse or 0)) then
+        section('The window');
+        for i, shape in ipairs(SHAPES) do
+            if (i > 1) then imgui.SameLine(); end
+            if (imgui.RadioButton(shape:gsub('^%l', string.upper) .. '##mmn_shape', s.shape == shape)) then s.shape = shape; env.save(); end
+        end
+        local theme = plugin.theme();
+        local want = 'minimapnative_' .. s.shape;
+        if (theme ~= want) then
+            imgui.TextWrapped(('The Minimap plugin draws its map through its %s theme; for a %s map it needs %s.'):fmt(tostring(theme), s.shape, want));
+            if (plugin.switching == nil and imgui.Button(('Switch the plugin to %s##mmn_switch'):fmt(want))) then plugin.switch_theme(want); end
+            tip('Unloads the Minimap plugin, sets its theme, and loads it again.');
+        end
+        local ch, v = int_slider('Map size##mmn_size', s.size, 40, 260, '%d');
+        if (ch) then s.size = v; env.save(); end
+        tip('In the game\'s interface units (the window grows around the map; its lines and title stay the game\'s size).');
+        imgui.SameLine(); imgui.TextDisabled(('(%d px)'):fmt(math.floor(s.size * env.k + 0.5)));
+        ch, v = int_slider('Padding##mmn_pad', s.pad, 0, 40, '%d');
+        if (ch) then s.pad = v; env.save(); end
+        tip('Room between the map and the window\'s edge, the same on every side.');
+        local t = { s.title };
+        if (imgui.InputText('Title##mmn_title', t, 24)) then s.title = t[1]:gsub('[^%a ]', ''); env.save(); end
+        tip('In the game\'s window-title letters (A to Z, a to z). Empty for none.');
+        local cw, ch2 = env.status.cw, env.status.ch;
+        if (cw > 0) then
+            local cx = { s.x }; local cy = { s.y };
+            if (imgui.SliderInt('Left##mmn_x', cx, 0, math.max(0, cw - s.size), '%d')) then s.x = cx[1]; env.save(); end
+            if (imgui.SliderInt('Top##mmn_y', cy, 0, math.max(0, ch2 - s.size), '%d')) then s.y = cy[1]; env.save(); end
+            imgui.Checkbox('Drag the map to move it##mmn_move', ui.move);
+        end
+
+        section('The map (the Minimap plugin\'s settings)');
+        if (not plugin.loaded()) then imgui.TextWrapped('The Minimap plugin is not loaded (/load minimap).'); end
+        local z = { main_val('zoom', 1) };
+        if (imgui.SliderFloat(('Zoom in this zone##mmn_zoom'):fmt(), z, 0.1, 6.0, '%.2f')) then
+            set_ini('main', 'zoom', z[1]); plugin.command(('/minimap zoom %.2f'):fmt(z[1]));
+            if (env.zone ~= nil) then s.zoom[tostring(env.zone)] = z[1]; env.save(); end
+        end
+        tip('Remembered for each zone. The mouse wheel over the map zooms too.');
+        local zs = { main_val('zoom_step', 0.1) };
+        if (imgui.SliderFloat('Wheel step##mmn_zstep', zs, 0.01, 1.0, '%.2f')) then set_ini('main', 'zoom_step', zs[1]); plugin.command(('/minimap zoomstep %.2f'):fmt(zs[1])); end
+        local b = { main_val('rotate_map', 0) == 1 };
+        if (imgui.Checkbox('Turn the map with me (north stays where I face)##mmn_rot', b)) then set_ini('main', 'rotate_map', on_off(b[1])); plugin.command(('/minimap rotatemap %d'):fmt(on_off(b[1]))); end
+        b = { main_val('hide_unknown_maps', 0) == 1 };
+        if (imgui.Checkbox('Hide maps I have not found##mmn_hide', b)) then set_ini('main', 'hide_unknown_maps', on_off(b[1])); plugin.command(('/minimap hideunknown %d'):fmt(on_off(b[1]))); end
+        for _, e in ipairs({ { 'monsters', 'Monsters', 'cm', 'drawmonsters' }, { 'npcs', 'NPCs', 'cn', 'drawnpcs' }, { 'players', 'Players', 'cp', 'drawplayers' } }) do
+            local sec = 'entity.' .. e[1];
+            local vis = { ent_val(sec, 'visible', 1) == 1 };
+            if (imgui.Checkbox(e[2] .. '##mmn_v_' .. e[1], vis)) then set_ini(sec, 'visible', on_off(vis[1])); plugin.command(('/minimap %s %d'):fmt(e[4], on_off(vis[1]))); end
+            imgui.SameLine();
+            local c = { ent_val(sec, 'r', 255) / 255, ent_val(sec, 'g', 0) / 255, ent_val(sec, 'b', 0) / 255, ent_val(sec, 'a', 255) / 255 };
+            if (imgui.ColorEdit4('##mmn_c_' .. e[1], c, ImGuiColorEditFlags_NoInputs or 32)) then
+                local r, g, bl, a = math.floor(c[1] * 255 + 0.5), math.floor(c[2] * 255 + 0.5), math.floor(c[3] * 255 + 0.5), math.floor(c[4] * 255 + 0.5);
+                set_ini(sec, 'r', r); set_ini(sec, 'g', g); set_ini(sec, 'b', bl); set_ini(sec, 'a', a);
+                plugin.command(('/minimap %s %d %d %d %d'):fmt(e[3], a, r, g, bl));
+            end
+        end
+
+        section('Opacity');
+        for _, o in ipairs({ { 'map', 'Map' }, { 'arrow', 'My arrow' }, { 'monsters', 'Monsters' }, { 'npcs', 'NPCs' }, { 'players', 'Players' } }) do
+            local c = { s.opacity[o[1]] };
+            if (imgui.SliderFloat(o[2] .. '##mmn_o_' .. o[1], c, 0, 1, '%.2f')) then s.opacity[o[1]] = c[1]; env.save(); env.resend(); end
+        end
+
+        section('When the map shows');
+        imgui.TextDisabled('(While this window is open it always shows.)');
+        for _, r in ipairs(env.rules) do
+            local c = { s.show_when[r[1]] == true };
+            if (imgui.Checkbox(r[2] .. '##mmn_w_' .. r[1], c)) then s.show_when[r[1]] = c[1]; env.save(); end
+        end
+
+        section('Status');
+        for _, line in ipairs(env.status_lines()) do imgui.TextWrapped(line); end
+    end
+    imgui.End();
+    ui.drag(env);
+end
+
+-- the map, dragged where it should be: a see-through ImGui window over it while "Drag the map" is on
+local dragging = false;
+function ui.drag(env)
+    if (not ui.move[1] or env.status.cw == 0) then return; end
+    local s, k = env.s, env.k;
+    local px, py, size = s.x * k, s.y * k, s.size * k;
+    if (not dragging) then imgui.SetNextWindowPos({ px, py }, ImGuiCond_Always or 1); end
+    imgui.SetNextWindowSize({ size, size }, ImGuiCond_Always or 1);
+    imgui.SetNextWindowBgAlpha(0.25);
+    local flags = bit.bor(ImGuiWindowFlags_NoTitleBar or 1, ImGuiWindowFlags_NoResize or 2, ImGuiWindowFlags_NoScrollbar or 8,
+        ImGuiWindowFlags_NoSavedSettings or 256, ImGuiWindowFlags_NoCollapse or 32);
+    if (imgui.Begin('##mmn_drag', nil, flags)) then
+        imgui.Text('Drag to move the map');
+        dragging = imgui.IsWindowFocused() and imgui.IsMouseDown(0);
+        local wx, wy = imgui.GetWindowPos();
+        local nx, ny = math.floor(wx / k + 0.5), math.floor(wy / k + 0.5);
+        if (dragging and (nx ~= s.x or ny ~= s.y)) then s.x = nx; s.y = ny; env.save(); end
+    end
+    imgui.End();
+end
+
+return ui;

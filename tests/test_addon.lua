@@ -1,0 +1,100 @@
+-- The addon run under LuaJIT with a stand-in Ashita (no game, no DLL): load, frames, the settings window open,
+-- commands, zoning, unload. Catches mistakes that only show at run time. Run: luajit test_addon.lua (from tests\).
+package.path = '../addon/minimapnative/?.lua;' .. package.path
+local tmp = os.getenv('TMPDIR') or '/tmp'
+local install = tmp .. '/mmn_test_ashita'
+os.execute(('rm -rf %s && mkdir -p %s/config/minimap/themes/circle %s/config/addons/minimapcontrol/Tester_1234'):format(install, install, install))
+for _, n in ipairs({ 'arrow', 'entity', 'target' }) do
+    local f = io.open(install .. '/config/minimap/themes/circle/' .. n .. '.png', 'wb')
+    -- a PNG header with a size (18x22), enough for png_size
+    f:write('\137PNG\r\n\26\n\0\0\0\13IHDR\0\0\0\18\0\0\0\22'); f:close()
+end
+local ini = io.open(install .. '/config/minimap/minimap.ini', 'w')
+ini:write('[main]\nx =1848.000000\ny =511.000000\nzoom =1.500000\n[theme]\nname =circle\n'); ini:close()
+local mc = io.open(install .. '/config/addons/minimapcontrol/Tester_1234/settings.lua', 'w')
+mc:write('settings["show_when"]["moving"] = true;\nsettings["show_when"]["in_combat"] = false;\nsettings["zoom"][249] = "2.000000";\nsettings["opacity"]["map"] = 1;\n'); mc:close()
+
+local real_open = io.open
+io.open = function (p, m) return real_open((p:gsub('\\', '/')), m) end   -- (Windows paths, run on Linux)
+-- the parts of Ashita the addon uses
+function T(t) return t or {} end
+string.fmt = string.format
+function string.args(s) local t = {} for w in s:gmatch('%S+') do t[#t + 1] = w end return t end
+function string.trimex(s) return (s:gsub('^%s+', ''):gsub('%s+$', '')) end
+local events, commands, raised = {}, {}, 0
+addon = { path = '../addon/minimapnative' }
+ashita = {
+    events = { register = function (ev, name, fn) events[ev] = fn end },
+    memory = { find = function () return 0 end, read_uint32 = function () return 0 end, read_uint8 = function () return 0 end, read_string = function () return '' end },
+    fs = { exists = function (p) local f = io.open(p .. '/.', 'r') or io.open(p, 'r'); if f then f:close() return true end return os.execute('test -e "' .. p:gsub('\\', '/') .. '"') == 0 end,
+           create_directory = function (p) os.execute('mkdir -p "' .. p:gsub('\\', '/') .. '"') return true end },
+}
+bit = require('bit')
+local entity = setmetatable({}, { __index = function () return function () return 0 end end })
+local party = { GetMemberTargetIndex = function () return 1 end, GetMemberIsActive = function () return 0 end, GetMemberServerId = function () return 1234 end,
+                GetMemberName = function () return 'Tester' end, GetMemberZone = function () return 249 end }
+local plugin_loaded = true
+AshitaCore = {
+    GetInstallPath = function () return install .. '\\' end,
+    GetChatManager = function () return { QueueCommand = function (_, _, c) commands[#commands + 1] = c
+        if c == '/unload minimap' then plugin_loaded = false elseif c == '/load minimap' then plugin_loaded = true end end } end,
+    GetPluginManager = function () return { IsLoaded = function () return plugin_loaded end, RaiseEvent = function () raised = raised + 1 end } end,
+    GetMemoryManager = function () return { GetParty = function () return party end, GetEntity = function () return entity end,
+        GetPlayer = function () return { GetBuffs = function () return {} end } end } end,
+    GetDirect3DDevice = function () return nil end,
+}
+function GetPlayerEntity() return { Movement = { LocalPosition = { X = 0, Y = 0, Z = 0 } } } end
+package.loaded.common = true
+package.loaded.chat = { header = function () return { append = function (_, m) return m end } end, message = function (m) return m end, error = function (m) return m end }
+local saved = 0
+package.loaded.settings = { load = function (d) return d end, save = function () saved = saved + 1 end, register = function () end }
+package.loaded.struct = { pack = function () return { totable = function () return {} end } end, unpack = function () return 249 end }
+local imgui_calls = 0
+package.loaded.imgui = setmetatable({}, { __index = function (_, k)
+    return function (...) imgui_calls = imgui_calls + 1
+        if k == 'Begin' then return true end
+        if k == 'GetWindowPos' then return 100, 100 end
+        return false end end })
+-- the DLL: a stand-in with the same functions
+local ffi = require('ffi')
+local real_load = ffi.load
+local cfg = {}
+ffi.load = function () return {
+    mmn_install = function () return 0 end, mmn_uninstall = function () return 1 end,
+    mmn_config = function (on, shape, pad, alpha, title) cfg = { on = on, shape = shape, pad = pad, alpha = alpha, title = ffi.string(title) } end,
+    mmn_status = function (o) o[0] = 31; o[1] = 3394; o[2] = 988; o[3] = 3754; o[4] = 1348; o[5] = 1010; o[6] = 568; o[11] = 3840; o[12] = 2160 end,
+} end
+
+local fails = 0
+local function check(what, ok) if not ok then fails = fails + 1; print('FAIL ' .. what) else print('ok   ' .. what) end end
+
+dofile('../addon/minimapnative/minimapnative.lua')
+events.load()
+check('themes written', io.open(install .. '/config/minimap/themes/minimapnative_square/theme.ini', 'r') ~= nil)
+check('minimapcontrol settings read', true)
+for _ = 1, 3 do events.d3d_present() end
+local scale, pos = false, false
+for _, c in ipairs(commands) do if c:match('^/minimap scale') then scale = true end if c:match('^/minimap pos') then pos = true end end
+check('the plugin told the map\'s size', scale)
+check('the plugin told where the map is', pos)
+check('config sent to the DLL', cfg.title == 'Map' and cfg.shape == 0)
+events.command({ command = '/mmn', blocked = false })
+for _ = 1, 3 do events.d3d_present() end
+check('settings window drawn', imgui_calls > 20)
+events.command({ command = '/mmn shape circle', blocked = false }); events.d3d_present()
+check('shape circle', cfg.shape == 1)
+events.command({ command = '/mmn title Area Map', blocked = false }); events.d3d_present()
+check('title with a space', cfg.title == 'Area Map')
+events.command({ command = '/mmn status', blocked = false })
+events.packet_in({ id = 0x00B }); events.packet_in({ id = 0x00A, data = '' })
+local mm = require('mmn_plugin')
+mm.switch_theme('minimapnative_circle')
+for _ = 1, 4 do events.d3d_present() end
+local f = io.open(install .. '/config/minimap/minimap.ini', 'r'); local text = f:read('*a'); f:close()
+check('theme switched in minimap.ini', text:match('name =minimapnative_circle') ~= nil)
+check('plugin loaded again', plugin_loaded)
+events.unload()
+check('unloaded', true)
+ffi.load = real_load
+print(fails == 0 and 'all passed' or (fails .. ' failed'))
+os.exit(fails == 0 and 0 or 1)

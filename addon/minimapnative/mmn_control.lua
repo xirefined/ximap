@@ -1,0 +1,205 @@
+--[[
+* minimapnative - when the map shows, and its zoom in each zone: what the minimapcontrol addon (by onimitch, MIT
+* licence, see LICENSE-minimapcontrol.txt) does, folded in. The game's menu names, the memory patterns for the
+* game's state and the hiding rules are minimapcontrol's; the fight test is minimapnative's own (claims read from the
+* entity list instead of from packets).
+--]]
+
+require 'common';
+local struct = require 'struct';
+
+local control = T{};
+
+-- the game's menus, by the names it gives them (minimapcontrol's defines.lua)
+local M = {
+    menu1 = 'menuwind', menu2 = 'socialme', inventory = 'inventor', equip = 'equip', aux_inv = 'bank', key_items = 'evitem',
+    item_sort = 'itmsort', item_sort_yn = 'sortyn', item_quantity = 'itemctrl', item_switch = 'itmstora', item_use = 'iuse',
+    map = 'map', mission = 'miss', quest = 'quest', region_map = 'cnqframe', region_list = 'region', search_result = 'scresult',
+    search_option = 'scoption', command = 'playermo', trade = 'handover', shop = 'shop', macro = 'mcr[%d]pall',
+    config_menu = 'configwi', config_window = 'conf[%d]win', moghouse = 'mogcont', command_moghouse = 'myroom', query = 'query',
+    misson_category = 'missionm', profile = 'statcom', auction_list = 'auclist', auction_history = 'auchisto',
+    auction_menu = 'auc[%d]', command_magic = 'magic', command_ability = 'ability', command_mount = 'mount',
+    synth_history = 'cmbhlst', synth_option = 'cmb', linkshell = 'link[%d]', comment = 'comment', helpdesk_menu = 'faqsub',
+    emote = 'emote', widescan = 'scanlist', merit = 'merit[%d]', merit_categories = 'meritcat', confirm_yn = 'comyn',
+    ability_select = 'abiselec', equip_storage_options = 'mnstorag', party = 'prty[%d]', alarm = 'alarm', magic_list = 'mgc',
+    ability_list = 'abi$', jobpoint_categories = 'jbpcat', unity = 'ut_', gearset_edit = 'mcresed', post = 'post[%d]',
+    nomadmoogle = 'mogext', delivery = 'delivery', delivery_entry = 'stringdl',
+};
+local COMMAND_MENU = { M.command_moghouse, M.query, M.command, M.command_magic, M.command_ability, M.command_mount, M.comment,
+    M.emote, M.ability_select, M.nomadmoogle };
+local WINDOW = { M.inventory, M.equip, M.aux_inv, M.key_items, M.mission, M.quest, M.search_result, M.trade, M.shop, M.profile,
+    M.auction_list, M.auction_history, M.item_sort, M.item_sort_yn, M.item_quantity, M.item_switch, M.item_use, M.synth_history,
+    M.linkshell, M.config_window, M.merit, M.merit_categories, M.confirm_yn, M.macro, M.equip_storage_options, M.search_option,
+    M.jobpoint_categories, M.unity, M.gearset_edit, M.post, M.delivery, M.delivery_entry };
+local MAIN_MENU = { M.menu1, M.menu2, M.config_menu, M.moghouse, M.misson_category, M.auction_menu, M.item_switch, M.item_sort,
+    M.item_sort_yn, M.region_list, M.merit, M.equip_storage_options, M.party, M.alarm, M.search_option, M.magic_list,
+    M.synth_option, M.ability_list };
+
+-- the rules, as minimapcontrol's settings name them: true shows the map in that state
+control.RULES = {
+    { 'moving', 'While moving' }, { 'during_events', 'During cutscenes and events' }, { 'in_combat', 'In a fight' },
+    { 'any_menu_open', 'With any menu open' }, { 'window_open', 'With a window open (inventory, equipment...)' },
+    { 'command_menu_open', 'With a command menu open (magic, abilities...)' }, { 'main_menu_open', 'With the main menu open' },
+    { 'map_open', 'With the map open' }, { 'auction_open', 'At the auction house' }, { 'chat_expanded', 'With the chat log expanded' },
+};
+
+-- the game's state (minimapcontrol's memory patterns)
+local pMenu = ashita.memory.find('FFXiMain.dll', 0, '8B480C85C974??8B510885D274??3B05', 16, 0);
+local pEvent = ashita.memory.find('FFXiMain.dll', 0, 'A0????????84C0741AA1????????85C0741166A1????????663B05????????0F94C0C3', 0, 0);
+local pHidden = ashita.memory.find('FFXiMain.dll', 0, '8B4424046A016A0050B9????????E8????????F6D81BC040C3', 0, 0);
+local pChat = ashita.memory.find('FFXiMain.dll', 0, '83EC??B9????????E8????????0FBF4C24??84C0', 0x04, 0);
+
+local function menu_name()
+    if (pMenu == 0) then return ''; end
+    local p = ashita.memory.read_uint32(pMenu);
+    local v = p ~= 0 and ashita.memory.read_uint32(p) or 0;
+    if (v == 0) then return ''; end
+    local head = ashita.memory.read_uint32(v + 4);
+    return ashita.memory.read_string(head + 0x46, 16):gsub('\x00', ''):gsub('menu[%s]+', ''):trimex();
+end
+local function in_event()
+    if (pEvent == 0) then return false; end
+    local p = ashita.memory.read_uint32(pEvent + 1);
+    return p ~= 0 and ashita.memory.read_uint8(p) == 1;
+end
+local function ui_hidden()
+    if (pHidden == 0) then return false; end
+    local p = ashita.memory.read_uint32(pHidden + 10);
+    return p ~= 0 and ashita.memory.read_uint8(p + 0xB4) == 1;
+end
+local function chat_expanded()
+    if (pChat == 0) then return false; end
+    local p = ashita.memory.read_uint32(pChat);
+    return p ~= 0 and ashita.memory.read_uint8(p + 0xF1) ~= 0;
+end
+local function matches(name, list)
+    for _, v in ipairs(list) do if (name:match(v)) then return true; end end
+    return false;
+end
+
+-- what the menus show (as minimapcontrol works it out)
+local state = { menu = nil, any = false, map = false, window = false, main = false, command = false, auction = false };
+local function update_menus()
+    local now = menu_name();
+    if (now == state.menu) then return; end
+    state.menu = now;
+    local config, helpdesk = now:match(M.config_menu) ~= nil, now:match(M.helpdesk_menu) ~= nil;
+    if (now == '') then state.any = false; end
+    if (now:match(M.menu1) or now:match(M.menu2)) then state.any = true; end
+    state.command = matches(now, COMMAND_MENU);
+    state.auction = now:match(M.auction_menu) ~= nil;
+    state.main = config or helpdesk or matches(now, MAIN_MENU);
+    state.window = (config or helpdesk or matches(now, WINDOW)) and now:match(M.misson_category) == nil;
+    state.map = now:match(M.map) ~= nil or now:match(M.region_map) ~= nil or now:match(M.widescan) ~= nil;
+end
+
+-- moving, and fighting: engaged, or a monster with HP left is claimed by someone in the party
+local last_pos, moving = nil, false;
+local function update_player()
+    local mm = AshitaCore:GetMemoryManager();
+    local party, ent = mm:GetParty(), mm:GetEntity();
+    local me = party:GetMemberTargetIndex(0);
+    local pe = GetPlayerEntity();
+    moving = false;
+    if (pe ~= nil) then
+        local p = pe.Movement.LocalPosition;
+        local pos = { p.X, p.Y, p.Z };
+        moving = last_pos ~= nil and (pos[1] ~= last_pos[1] or pos[2] ~= last_pos[2] or pos[3] ~= last_pos[3]);
+        last_pos = pos;
+    end
+    return ent, party, me;
+end
+local function mounted()
+    for _, b in pairs(AshitaCore:GetMemoryManager():GetPlayer():GetBuffs()) do if (b == 252) then return true; end end
+    return false;
+end
+local function fighting(ent, party, me)
+    if (ent:GetStatus(me) == 1) then return true; end
+    local ids = {};
+    for i = 0, 17 do if (party:GetMemberIsActive(i) == 1) then ids[party:GetMemberServerId(i)] = true; end end
+    for i = 1, 0x3FF do                                  -- (monsters: the first part of the entity list)
+        if (bit.band(ent:GetSpawnFlags(i), 0x10) ~= 0 and ent:GetHPPercent(i) > 0) then
+            local c = ent:GetClaimStatus(i);
+            if (c ~= nil and c ~= 0 and ids[bit.band(c, 0xFFFFFFFF)]) then return true; end
+        end
+    end
+    return false;
+end
+
+-- shown now, by the rules in s.show_when
+function control.visible(s)
+    if (ui_hidden()) then return false; end
+    update_menus();
+    local ent, party, me = update_player();
+    local w = s.show_when;
+    if (not w.moving and moving) then return false; end
+    if (not w.during_events and in_event()) then return false; end
+    if (not w.any_menu_open and state.any) then return false; end
+    if (not w.map_open and state.map) then return false; end
+    if (not w.window_open and state.window) then return false; end
+    if (not w.command_menu_open and state.command) then return false; end
+    if (not w.main_menu_open and state.main) then return false; end
+    if (not w.auction_open and state.auction) then return false; end
+    if (not w.in_combat and not mounted() and fighting(ent, party, me)) then return false; end
+    if (not w.chat_expanded and chat_expanded()) then return false; end
+    return true;
+end
+
+-- twenty times a second: the fade (0..1) toward shown or hidden, and the plugin's opacities with it (sent only when
+-- they change). force: shown whatever the rules say (the settings window is open)
+local fade, sent, last = 1, nil, 0;
+function control.update(s, force)
+    local t = os.clock();
+    if (t - last < 0.05) then return fade; end
+    last = t;
+    local shown = force or control.visible(s);
+    fade = math.max(0, math.min(1, fade + (shown and 0.4 or -0.4)));
+    local o = s.opacity;
+    local now = { o.map * fade, 0, o.arrow * fade, o.monsters * fade, o.npcs * fade, o.players * fade };
+    local same = sent ~= nil;
+    for i = 1, 6 do if (same and math.abs(now[i] - sent[i]) > 1e-4) then same = false; end end
+    if (not same) then
+        sent = now;
+        local data = struct.pack('Lffffff', 0x01, now[1], now[2], now[3], now[4], now[5], now[6]);
+        AshitaCore:GetPluginManager():RaiseEvent('minimap', data:totable());
+    end
+    return fade;
+end
+function control.resend() sent = nil; end
+
+-- the zoom for each zone: set when entering a zone, and the plugin's own (minimap.ini) kept when leaving it
+function control.zone_in(s, zone, command)
+    local z = s.zoom[tostring(zone)] or s.default_zoom;
+    command(('/minimap zoom %s'):fmt(tostring(z)));
+end
+function control.zone_out(s, zone, ini)
+    local t = ini();
+    local z = t and t.main and tonumber(t.main.zoom);
+    if (zone ~= nil and z ~= nil) then s.zoom[tostring(zone)] = z; return true; end
+    return false;
+end
+control.ZONE_IN, control.ZONE_OUT = 0x00A, 0x00B;
+
+-- the settings minimapcontrol saved for this character, if any: its rules, opacities and zooms (read, not run)
+function control.import(path)
+    local f = io.open(path, 'r');
+    if (f == nil) then return nil; end
+    local out = { show_when = {}, opacity = {}, zoom = {} };
+    for line in f:lines() do
+        local g, k, v = line:match('^settings%["([%w_]+)"%]%[([^%]]+)%]%s*=%s*(.-);?%s*$');
+        if (g ~= nil) then
+            k = k:gsub('^"(.*)"$', '%1');
+            v = v:gsub('^"(.*)"$', '%1');
+            if (g == 'show_when') then out.show_when[k] = v == 'true';
+            elseif (g == 'opacity' and tonumber(v)) then out.opacity[k] = tonumber(v);
+            elseif (g == 'zoom' and tonumber(v)) then out.zoom[k] = tonumber(v); end
+        else
+            local dz = line:match('^settings%["default_zoom"%]%s*=%s*([%d%.]+)');
+            if (dz ~= nil) then out.default_zoom = tonumber(dz); end
+        end
+    end
+    f:close();
+    return out;
+end
+
+return control;

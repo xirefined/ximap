@@ -1,0 +1,215 @@
+--[[
+* minimapnative - Ashita's Minimap plugin (atom0s) drawn as part of FINAL FANTASY XI's own interface: the map sits
+* in a window of the game's own kind (window type 1: its stripes, silver lines and title letters), drawn into the
+* game's interface layer with the game's own textures, under every game window. A larger map makes a larger window;
+* its lines and title stay the size of the game's interface. With hdui loaded, the window and the map are drawn in
+* HD by hdui like the rest of the interface; without it, as the game draws its windows.
+* Also does what the minimapcontrol addon (onimitch, MIT) does: hides the map in menus, fights, cutscenes... and
+* remembers its zoom in each zone (use one or the other).
+*
+*   /mmn                       opens the settings window
+*   /mmn status                what minimapnative is doing
+*   /mmn shape square|circle   the window's shape
+*   /mmn size <n> | pad <n>    the map's size and the room around it, in the game's interface units
+*   /mmn title <word>          the window's title ("none" for none)
+*   /mmn on | off              minimapnative on or off (off: the plugin draws its map itself again)
+*
+* Files: minimapnative-<version>.dll, themes\ (the plugin themes' masks), mmn_*.lua.
+--]]
+
+addon.name      = 'minimapnative';
+addon.author    = 'petreman';
+addon.version   = '0.1.0';
+addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
+addon.link      = '';
+
+require 'common';
+local chat     = require 'chat';
+local ffi      = require 'ffi';
+local struct   = require 'struct';
+local settings = require 'settings';
+local control  = require 'mmn_control';
+local plugin   = require 'mmn_plugin';
+local ui       = require 'mmn_ui';
+
+ffi.cdef[[
+    int mmn_install(void* dev);
+    int mmn_uninstall(void);
+    void mmn_config(int on, int shape, float pad, float alpha, const char* title);
+    void mmn_status(double* o);
+]]
+
+local defaults = T{
+    on = true,
+    shape = 'square',
+    size = 95,                                -- the map, in the game's interface units (about 360 px at 4K)
+    pad = 8,
+    title = 'Map',
+    x = -1, y = -1,                           -- where the map is (interface units); -1: where the plugin has it
+    opacity = T{ map = 1, arrow = 1, monsters = 1, npcs = 1, players = 1 },
+    show_when = T{ moving = true, during_events = false, in_combat = false, any_menu_open = false, window_open = false,
+        command_menu_open = false, main_menu_open = false, map_open = false, auction_open = false, chat_expanded = false },
+    default_zoom = 1,
+    zoom = T{},
+    imported = false,                         -- minimapcontrol's settings read once
+};
+
+local s = nil;
+local lib = nil;
+local dir = addon.path:gsub('[\\/]$', '');
+local dllname = ('minimapnative-%s.dll'):fmt(addon.version);
+local zone = nil;
+local st = { cw = 0, ch = 0, bw = 0, bh = 0, found = 0, map = false, frames = 0 };
+local sent = { scale = nil, x = nil, y = nil };   -- what the plugin was last told
+
+local function say(m) print(chat.header(addon.name):append(chat.message(m))); end
+local function warn(m) print(chat.header(addon.name):append(chat.error(m))); end
+local function save() settings.save(); end
+
+local function remove_old_dlls()
+    local major, minor = addon.version:match('^(%d+)%.(%d+)');
+    major, minor = tonumber(major) or 0, tonumber(minor) or 0;
+    for mi = 0, minor do
+        for pa = 0, 199 do
+            local v = ('%d.%d.%d'):fmt(major, mi, pa);
+            if (v ~= addon.version) then os.remove(('%s\\minimapnative-%s.dll'):fmt(dir, v)); end
+        end
+    end
+end
+
+local function read_status()
+    if (lib == nil) then return; end
+    local o = ffi.new('double[13]');
+    lib.mmn_status(o);
+    st.found, st.map, st.cw, st.ch, st.frames, st.bw, st.bh = o[0], o[3] > o[1], o[5], o[6], o[7], o[11], o[12];
+end
+local function k() return (st.cw > 0 and st.bw > 0) and st.bw / st.cw or 3.8; end
+
+local function apply_config(alpha)
+    if (lib == nil) then return; end
+    lib.mmn_config(s.on and 1 or 0, s.shape == 'circle' and 1 or 0, s.pad, alpha, s.title);
+end
+
+-- the plugin told where the map is and how large (in screen pixels), when that changed
+local function place()
+    if (st.cw == 0 or not plugin.loaded()) then return; end
+    local kk = k();
+    if (s.x < 0 or s.y < 0) then                -- first run: keep the map where the plugin has it
+        local t = plugin.read_ini();
+        local px, py = t and t.main and tonumber(t.main.x) or 25, t and t.main and tonumber(t.main.y) or 25;
+        s.x, s.y = math.floor(px / kk + 0.5), math.floor(py / kk + 0.5);
+        save();
+    end
+    local scale = s.size * kk / plugin.MASK;
+    local px, py = math.floor(s.x * kk + 0.5), math.floor(s.y * kk + 0.5);
+    if (sent.scale == nil or math.abs(sent.scale - scale) > 1e-4) then
+        plugin.command(('/minimap scale %.4f %.4f'):fmt(scale, scale)); sent.scale = scale;
+    end
+    if (sent.x ~= px or sent.y ~= py) then
+        plugin.command(('/minimap pos %d %d'):fmt(px, py)); sent.x, sent.y = px, py;
+    end
+end
+
+local SHAPE_BITS = { 'background', 'lines', 'corners', 'sides', 'title letters' };
+local function status_lines()
+    local out = {};
+    if (lib == nil) then return { 'minimapnative is not running.' }; end
+    if (not s.on) then out[#out + 1] = 'Off: the Minimap plugin draws its map itself.'; end
+    if (not plugin.loaded()) then out[#out + 1] = 'The Minimap plugin is not loaded.'; end
+    local missing = {};
+    for i, n in ipairs(SHAPE_BITS) do if (bit.band(st.found, bit.lshift(1, i - 1)) == 0) then missing[#missing + 1] = n; end end
+    if (#missing > 0) then
+        out[#out + 1] = ('The game\'s window pieces not seen yet: %s. Open any window once (the menu, the chat log) and the map gets its window.'):fmt(table.concat(missing, ', '));
+    end
+    out[#out + 1] = st.map and ('The map is in the game\'s interface (%dx%d interface units, %d x %d on screen).'):fmt(st.cw, st.ch, st.bw, st.bh)
+        or 'No map drawn by the plugin yet (hidden, loading, or the plugin is off).';
+    local theme = plugin.theme();
+    if (theme ~= 'minimapnative_' .. s.shape) then
+        out[#out + 1] = ('The plugin\'s theme is %s; minimapnative_%s fits this shape (switch it in the settings window).'):fmt(tostring(theme), s.shape);
+    end
+    return out;
+end
+
+ashita.events.register('load', 'mmn_load', function ()
+    s = settings.load(defaults);
+    settings.register('settings', 'mmn_settings_update', function (n) if (n ~= nil) then s = n; sent = {}; control.resend(); end end);
+    if (not s.imported) then                    -- minimapcontrol's settings for this character, if it had any
+        local name = AshitaCore:GetMemoryManager():GetParty():GetMemberName(0);
+        local id = AshitaCore:GetMemoryManager():GetParty():GetMemberServerId(0);
+        local m = control.import(('%s\\config\\addons\\minimapcontrol\\%s_%d\\settings.lua'):fmt(AshitaCore:GetInstallPath():gsub('[\\/]$', ''), tostring(name), id or 0));
+        if (m ~= nil) then
+            for kk, v in pairs(m.show_when) do if (s.show_when[kk] ~= nil) then s.show_when[kk] = v; end end
+            for kk, v in pairs(m.zoom) do s.zoom[kk] = v; end
+            if (m.default_zoom) then s.default_zoom = m.default_zoom; end
+            for _, kk in ipairs({ 'map', 'arrow', 'monsters', 'npcs', 'players' }) do if (m.opacity[kk] ~= nil) then s.opacity[kk] = m.opacity[kk]; end end
+            say('Read minimapcontrol\'s settings (when the map shows, its zoom in each zone).');
+        end
+        s.imported = true; save();
+    end
+    local err = plugin.install_themes(dir);
+    if (err ~= nil) then warn('The Minimap plugin themes could not be written: ' .. err); end
+
+    remove_old_dlls();
+    local ok, l = pcall(ffi.load, dir .. '\\' .. dllname);
+    if (not ok) then warn(('minimapnative could not start: %s could not be loaded (%s).'):fmt(dllname, tostring(l))); return; end
+    local r = l.mmn_install(ffi.cast('void*', AshitaCore:GetDirect3DDevice()));
+    if (r ~= 0) then warn(('minimapnative could not start (error %d).'):fmt(r)); return; end
+    lib = l;
+    apply_config(1);
+    zone = AshitaCore:GetMemoryManager():GetParty():GetMemberZone(0);
+    if (zone ~= nil and zone ~= 0) then control.zone_in(s, zone, plugin.command); end
+    local mc = false;
+    pcall(function () mc = AddonManager ~= nil and AddonManager:IsLoaded('minimapcontrol'); end);
+    if (mc) then warn('minimapcontrol is loaded too: both would hide and show the map. Unload it (/addon unload minimapcontrol); minimapnative does what it did.'); end
+    if (plugin.theme() ~= 'minimapnative_' .. s.shape) then
+        say(('Type /mmn and switch the Minimap plugin to the minimapnative_%s theme for a %s map.'):fmt(s.shape, s.shape));
+    end
+    say(('minimapnative %s is on. Type /mmn for its settings.'):fmt(addon.version));
+end);
+
+ashita.events.register('unload', 'mmn_unload', function ()
+    if (lib == nil) then return; end
+    if (lib.mmn_uninstall() == 0) then
+        say('minimapnative is off. Another addon hooked the game\'s graphics after it, so it stays in place doing nothing until it is loaded again.');
+    end
+    lib = nil;
+    -- the plugin's own opacities back (minimapnative may have faded it out)
+    local o = s.opacity;
+    AshitaCore:GetPluginManager():RaiseEvent('minimap', struct.pack('Lffffff', 0x01, o.map, 0, o.arrow, o.monsters, o.npcs, o.players):totable());
+end);
+
+ashita.events.register('packet_in', 'mmn_packet_in', function (e)
+    if (s == nil) then return; end
+    if (e.id == control.ZONE_OUT) then
+        if (control.zone_out(s, zone, plugin.read_ini)) then save(); end
+    elseif (e.id == control.ZONE_IN) then
+        zone = struct.unpack('H', e.data, 0x30 + 1);
+        control.zone_in(s, zone, plugin.command);
+    end
+end);
+
+ashita.events.register('d3d_present', 'mmn_present', function ()
+    if (lib == nil or s == nil) then return; end
+    read_status();
+    local msg = plugin.update();
+    if (msg ~= nil) then say(msg); sent = {}; control.resend(); end
+    if (plugin.switching == nil) then place(); end
+    local fade = control.update(s, ui.open[1]);
+    apply_config(fade);
+    ui.draw({ s = s, save = save, status = st, k = k(), zone = zone, plugin = plugin, version = addon.version,
+              rules = control.RULES, resend = control.resend, status_lines = status_lines });
+end);
+
+ashita.events.register('command', 'mmn_command', function (e)
+    local args = e.command:args();
+    if (#args == 0 or (args[1]:lower() ~= '/mmn' and args[1]:lower() ~= '/minimapnative')) then return; end
+    e.blocked = true;
+    local c, v = (args[2] or ''):lower(), args[3];
+    if (c == '') then ui.open[1] = not ui.open[1];
+    elseif (c == 'status') then for _, l in ipairs(status_lines()) do say(l); end
+    elseif (c == 'on' or c == 'off') then s.on = c == 'on'; save(); say(s.on and 'On.' or 'Off: the plugin draws its map itself.');
+    elseif (c == 'shape' and (v == 'square' or v == 'circle')) then s.shape = v; save();
+    elseif ((c == 'size' or c == 'pad') and tonumber(v)) then s[c] = math.max(c == 'size' and 40 or 0, math.floor(tonumber(v))); save();
+    elseif (c == 'title' and v ~= nil) then s.title = v == 'none' and '' or table.concat(args, ' ', 3):gsub('[^%a ]', ''); save();
+    else say('/mmn, /mmn status, /mmn on | off, /mmn shape square | circle, /mmn size <n>, /mmn pad <n>, /mmn title <word> | none'); end
+end);

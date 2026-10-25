@@ -1,0 +1,6 @@
+# builds and outputs (the DLL, the replay tool, previews made from captures of the game)
+*.dll
+*.exe
+*.bmp
+out/
+__pycache__/

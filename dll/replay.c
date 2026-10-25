@@ -1,0 +1,269 @@
+/* replay: a captured game frame (hdui's "/hdui capture": every device call of one frame, and the textures it bound,
+ * saved beside it in tex\) made again on a 4K back buffer through minimapnative, and saved as a BMP: the game's
+ * screen as minimapnative would draw it, without the game. Optionally hdui is installed first, as in game.
+ *   replay.exe capture.txt out.bmp <minimapnative.dll|-> [hdui=<dll>,<sheet>,<glyphs>,<textures>] [shape=square|circle]
+ *              [pad=<texels>] [title=<word>] [alpha=<0..1>] [forcemap] [squaremask]
+ * The frame is played three times (the map is held from one frame and drawn in the next); the third is saved. */
+#define COBJMACROS
+#include <windows.h>
+#include <d3d8.h>
+#include <stdio.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define BW 3840
+#define BH 2160
+#define MAXTEX 768
+
+static struct { char id[24]; IDirect3DTexture8 *t; } g_tex[MAXTEX];
+static int g_ntex;
+static char g_texdir[MAX_PATH];
+
+static void (*g_alias)(void *, UINT, UINT, DWORD, uint64_t);   /* minimapnative's mmn_test_alias */
+/* a DXT3 texture as A8R8G8B8 (Windows' own d3d8 may not create DXT3; the game's, through DXVK, does) */
+static IDirect3DTexture8 *dxt3_as_argb(IDirect3DDevice8 *dev, const uint8_t *data, uint32_t w, uint32_t h, uint32_t pitch) {
+    IDirect3DTexture8 *t = NULL; D3DLOCKED_RECT lr;
+    if (FAILED(IDirect3DDevice8_CreateTexture(dev, w, h, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &t))) return NULL;
+    if (FAILED(IDirect3DTexture8_LockRect(t, 0, &lr, NULL, 0))) return t;
+    for (uint32_t by = 0; by < h / 4; by++) for (uint32_t bx = 0; bx < w / 4; bx++) {
+        const uint8_t *b = data + by * pitch + bx * 16;
+        uint16_t c0 = b[8] | b[9] << 8, c1 = b[10] | b[11] << 8;
+        uint32_t c[4], bits = b[12] | b[13] << 8 | b[14] << 16 | (uint32_t)b[15] << 24;
+        int r0 = (c0 >> 11) * 255 / 31, g0 = ((c0 >> 5) & 63) * 255 / 63, b0 = (c0 & 31) * 255 / 31;
+        int r1 = (c1 >> 11) * 255 / 31, g1 = ((c1 >> 5) & 63) * 255 / 63, b1 = (c1 & 31) * 255 / 31;
+        c[0] = r0 << 16 | g0 << 8 | b0; c[1] = r1 << 16 | g1 << 8 | b1;
+        c[2] = (2 * r0 + r1) / 3 << 16 | (2 * g0 + g1) / 3 << 8 | (2 * b0 + b1) / 3;
+        c[3] = (r0 + 2 * r1) / 3 << 16 | (g0 + 2 * g1) / 3 << 8 | (b0 + 2 * b1) / 3;
+        for (int i = 0; i < 16; i++) {
+            uint32_t a = ((b[i / 2] >> ((i & 1) * 4)) & 15) * 17;
+            ((uint32_t *)((uint8_t *)lr.pBits + (by * 4 + i / 4) * lr.Pitch))[bx * 4 + i % 4] = a << 24 | c[(bits >> (2 * i)) & 3];
+        }
+    }
+    IDirect3DTexture8_UnlockRect(t, 0);
+    return t;
+}
+static IDirect3DTexture8 *saved_tex(IDirect3DDevice8 *dev, const char *id) {
+    char path[MAX_PATH]; snprintf(path, sizeof path, "%s\\%s.tex", g_texdir, id);
+    FILE *f = fopen(path, "rb");
+    if (!f) return NULL;
+    char magic[4]; uint32_t h[5]; IDirect3DTexture8 *t = NULL;
+    if (fread(magic, 1, 4, f) != 4 || memcmp(magic, "HDTX", 4) || fread(h, 4, 5, f) != 5) { fclose(f); return NULL; }
+    HRESULT hr_ = IDirect3DDevice8_CreateTexture(dev, h[0], h[1], 1, 0, (D3DFORMAT)h[2], D3DPOOL_MANAGED, &t);
+    if (FAILED(hr_)) {
+        t = NULL;
+        if (h[2] == (uint32_t)D3DFMT_DXT3) {
+            uint8_t *data = malloc(h[3] * h[4]);
+            if (fread(data, 1, h[3] * h[4], f) == h[3] * h[4]) {
+                t = dxt3_as_argb(dev, data, h[0], h[1], h[3]);
+                uint64_t hs = 1469598103934665603ULL;        /* (as the DLL hashes the game's: each row's blocks) */
+                for (uint32_t y = 0; y < h[4]; y++) for (uint32_t i = 0; i < (h[0] + 3) / 4 * 16; i++) { hs ^= data[y * h[3] + i]; hs *= 1099511628211ULL; }
+                if (t && g_alias) g_alias(t, h[0], h[1], D3DFMT_DXT3, hs);
+            }
+            free(data);
+        }
+    } else {
+        D3DLOCKED_RECT lr;
+        if (SUCCEEDED(IDirect3DTexture8_LockRect(t, 0, &lr, NULL, 0))) {
+            uint8_t *row = malloc(h[3]);
+            for (uint32_t y = 0; y < h[4] && fread(row, 1, h[3], f) == h[3]; y++)
+                memcpy((uint8_t *)lr.pBits + y * lr.Pitch, row, h[3] < (uint32_t)lr.Pitch ? h[3] : (uint32_t)lr.Pitch);
+            free(row);
+            IDirect3DTexture8_UnlockRect(t, 0);
+        }
+    }
+    fclose(f);
+    return t;
+}
+/* the capture's texture, or a flat stand-in of its size */
+static IDirect3DTexture8 *texture(IDirect3DDevice8 *dev, const char *id, UINT w, UINT h) {
+    for (int i = 0; i < g_ntex; i++) if (!strcmp(g_tex[i].id, id)) return g_tex[i].t;
+    if (g_ntex == MAXTEX) return NULL;
+    IDirect3DTexture8 *t = saved_tex(dev, id);
+    if (!t && w && h) {
+        if (w > 512) w = 512;
+        if (h > 512) h = 512;
+        if (SUCCEEDED(IDirect3DDevice8_CreateTexture(dev, w, h, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &t))) {
+            D3DLOCKED_RECT lr;
+            if (SUCCEEDED(IDirect3DTexture8_LockRect(t, 0, &lr, NULL, 0))) {
+                for (UINT y = 0; y < h; y++) for (UINT x = 0; x < w; x++) ((uint32_t *)((uint8_t *)lr.pBits + y * lr.Pitch))[x] = 0x60383850;
+                IDirect3DTexture8_UnlockRect(t, 0);
+            }
+        }
+    }
+    snprintf(g_tex[g_ntex].id, sizeof g_tex[g_ntex].id, "%s", id);
+    g_tex[g_ntex++].t = t;
+    return t;
+}
+
+static int save_bmp(IDirect3DSurface8 *bb, const char *path) {
+    D3DLOCKED_RECT lr;
+    if (FAILED(IDirect3DSurface8_LockRect(bb, &lr, NULL, D3DLOCK_READONLY))) { printf("lock failed\n"); return 2; }
+    FILE *f = fopen(path, "wb");
+    if (!f) { IDirect3DSurface8_UnlockRect(bb); printf("cannot write %s\n", path); return 2; }
+    uint32_t rowb = BW * 3, fsize = 54 + rowb * BH, off = 54, dib = 40, wd = BW, ht = BH; uint16_t planes = 1, bpp = 24;
+    uint8_t hdr[54] = { 'B', 'M' };
+    memcpy(hdr + 2, &fsize, 4); memcpy(hdr + 10, &off, 4); memcpy(hdr + 14, &dib, 4); memcpy(hdr + 18, &wd, 4);
+    memcpy(hdr + 22, &ht, 4); memcpy(hdr + 26, &planes, 2); memcpy(hdr + 28, &bpp, 2);
+    fwrite(hdr, 1, 54, f);
+    static uint8_t row[BW * 3];
+    for (int y = BH - 1; y >= 0; y--) {
+        const uint32_t *px = (const uint32_t *)((uint8_t *)lr.pBits + y * lr.Pitch);
+        for (int x = 0; x < BW; x++) { row[x * 3] = px[x] & 255; row[x * 3 + 1] = (px[x] >> 8) & 255; row[x * 3 + 2] = (px[x] >> 16) & 255; }
+        fwrite(row, 1, sizeof row, f);
+    }
+    fclose(f);
+    IDirect3DSurface8_UnlockRect(bb);
+    return 0;
+}
+
+int main(int argc, char **argv) {
+    if (argc < 4) { printf("usage: replay capture.txt out.bmp <minimapnative.dll|-> [hdui=dll,sheet,glyphs,textures] [shape=] [pad=] [title=] [alpha=]\n"); return 2; }
+    FILE *f = fopen(argv[1], "rb");
+    if (!f) { printf("no capture\n"); return 2; }
+    fseek(f, 0, SEEK_END); long size = ftell(f); fseek(f, 0, SEEK_SET);
+    char *text = malloc(size + 1); fread(text, 1, size, f); text[size] = 0; fclose(f);
+    snprintf(g_texdir, sizeof g_texdir, "%s", argv[1]);
+    { char *sl = strrchr(g_texdir, '\\'), *s2 = strrchr(g_texdir, '/'); if (s2 > sl) sl = s2;
+      if (sl) snprintf(sl, sizeof g_texdir - (sl - g_texdir), "\\tex"); else snprintf(g_texdir, sizeof g_texdir, "tex"); }
+
+    WNDCLASSA wc = { 0 }; wc.lpfnWndProc = DefWindowProcA; wc.hInstance = GetModuleHandleA(NULL); wc.lpszClassName = "mmnr";
+    RegisterClassA(&wc);
+    HWND w = CreateWindowA("mmnr", "mmnr", WS_OVERLAPPEDWINDOW, 0, 0, 640, 360, NULL, NULL, wc.hInstance, NULL);
+    IDirect3D8 *d3d = Direct3DCreate8(D3D_SDK_VERSION);
+    D3DPRESENT_PARAMETERS pp = { 0 };
+    pp.BackBufferWidth = BW; pp.BackBufferHeight = BH; pp.BackBufferFormat = D3DFMT_X8R8G8B8; pp.SwapEffect = D3DSWAPEFFECT_DISCARD;
+    pp.Windowed = TRUE; pp.hDeviceWindow = w; pp.EnableAutoDepthStencil = TRUE; pp.AutoDepthStencilFormat = D3DFMT_D24S8;
+    pp.Flags = D3DPRESENTFLAG_LOCKABLE_BACKBUFFER;
+    IDirect3DDevice8 *dev = NULL;
+    HRESULT hr = IDirect3D8_CreateDevice(d3d, 0, D3DDEVTYPE_HAL, w, D3DCREATE_SOFTWARE_VERTEXPROCESSING, &pp, &dev);
+    if (FAILED(hr)) { pp.AutoDepthStencilFormat = D3DFMT_D16; hr = IDirect3D8_CreateDevice(d3d, 0, D3DDEVTYPE_HAL, w, D3DCREATE_SOFTWARE_VERTEXPROCESSING, &pp, &dev); }
+    if (FAILED(hr)) { printf("CreateDevice failed %#lx\n", hr); return 2; }
+
+    /* hdui first (as in game, where minimapnative loads after it) */
+    for (int a = 4; a < argc; a++) if (!strncmp(argv[a], "hdui=", 5)) {
+        char dll[MAX_PATH], sheet[MAX_PATH], glyphs[MAX_PATH], texs[MAX_PATH];
+        if (sscanf(argv[a] + 5, "%259[^,],%259[^,],%259[^,],%259s", dll, sheet, glyphs, texs) != 4) { printf("hdui=dll,sheet,glyphs,textures\n"); return 2; }
+        HMODULE m = LoadLibraryA(dll);
+        int (*install)(void *, const char *, const char *) = m ? (void *)GetProcAddress(m, "hdui_install") : NULL;
+        int (*textures)(const char *) = m ? (void *)GetProcAddress(m, "hdui_textures") : NULL;
+        if (!install || install(dev, sheet, glyphs) != 0) { printf("hdui did not install\n"); return 2; }
+        if (textures) printf("hdui: %d replacements\n", textures(texs));
+    }
+    void (*status)(double *) = NULL;
+    if (strcmp(argv[3], "-")) {
+        HMODULE m = LoadLibraryA(argv[3]);
+        int (*install)(void *) = m ? (void *)GetProcAddress(m, "mmn_install") : NULL;
+        void (*config)(int, int, float, float, const char *) = m ? (void *)GetProcAddress(m, "mmn_config") : NULL;
+        status = m ? (void *)GetProcAddress(m, "mmn_status") : NULL;
+        g_alias = m ? (void *)GetProcAddress(m, "mmn_test_alias") : NULL;
+        if (!install || install(dev) != 0) { printf("minimapnative did not install\n"); return 2; }
+        int shape = 0; float pad = 8, alpha = 1; char title[32] = "Map";
+        for (int a = 4; a < argc; a++) {
+            char k[32], v[64];
+            if (sscanf(argv[a], "%31[^=]=%63s", k, v) != 2) continue;
+            if (!strcmp(k, "shape")) shape = !strcmp(v, "circle");
+            if (!strcmp(k, "pad")) pad = (float)atof(v);
+            if (!strcmp(k, "alpha")) alpha = (float)atof(v);
+            if (!strcmp(k, "title")) snprintf(title, sizeof title, "%s", strcmp(v, "-") ? v : "");
+        }
+        config(1, shape, pad, alpha, title);
+    }
+
+    IDirect3DSurface8 *bb = NULL, *zs = NULL;
+    IDirect3DDevice8_GetRenderTarget(dev, &bb); IDirect3DDevice8_GetDepthStencilSurface(dev, &zs);
+    struct { UINT w, h; IDirect3DTexture8 *t; IDirect3DSurface8 *s; } rts[8]; int nrt = 0;
+    static uint8_t vbuf[1 << 20];
+    int shader = 0, plugin = 0, forcemap = 0;
+    for (int a = 4; a < argc; a++) if (!strcmp(argv[a], "forcemap")) forcemap = 1;
+    int squaremask = 0; IDirect3DTexture8 *white = NULL;
+    for (int a = 4; a < argc; a++) if (!strcmp(argv[a], "squaremask")) squaremask = 1;   /* the plugin's mask made square */
+    if (squaremask && SUCCEEDED(IDirect3DDevice8_CreateTexture(dev, 4, 4, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &white))) {
+        D3DLOCKED_RECT lr;
+        if (SUCCEEDED(IDirect3DTexture8_LockRect(white, 0, &lr, NULL, 0))) {
+            for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) ((uint32_t *)((uint8_t *)lr.pBits + y * lr.Pitch))[x] = 0xffffffff;
+            IDirect3DTexture8_UnlockRect(white, 0);
+        }
+    }   /* the plugin's draws made opaque (a capture taken with the map faded out) */
+    for (int pass = 0; pass < 3; pass++) {
+        IDirect3DDevice8_BeginScene(dev);
+        char *p = text;
+        while (*p) {
+            char *e = strchr(p, '\n'); if (e) *e = 0;
+            char c = p[0];
+            if (c == 'T') {
+                unsigned long st, fmt; char id[24]; unsigned tw, th; int sheet;
+                if (sscanf(p + 2, "%lu %23s %u %u %lu %d", &st, id, &tw, &th, &fmt, &sheet) == 6) {
+                    IDirect3DBaseTexture8 *t = NULL;
+                    char path[MAX_PATH]; snprintf(path, sizeof path, "%s\\%s.tex", g_texdir, id);   /* (a texture the capture saved is that texture) */
+                    if (GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES)
+                        for (int r = 0; r < nrt && !t; r++) if (rts[r].w == tw && rts[r].h == th) t = (IDirect3DBaseTexture8 *)rts[r].t;
+                    if (!t && strcmp(id, "00000000") && strcmp(id, "(nil)") && tw) t = (IDirect3DBaseTexture8 *)texture(dev, id, tw, th);
+                    if (squaremask && st == 1 && tw == 200 && th == 200) t = (IDirect3DBaseTexture8 *)white;   /* (the plugin's mask, square) */
+                    IDirect3DDevice8_SetTexture(dev, st, t);
+                }
+            } else if (c == 'R') {
+                int st; unsigned long v; if (sscanf(p + 2, "%d %lu", &st, &v) == 2) IDirect3DDevice8_SetRenderState(dev, st, v);
+            } else if (c == 'S') {
+                unsigned long sg, v; int t; if (sscanf(p + 2, "%lu %d %lu", &sg, &t, &v) == 3) IDirect3DDevice8_SetTextureStageState(dev, sg, t, v);
+            } else if (c == 'V') {
+                unsigned long v; if (sscanf(p + 2, "%lu", &v) == 1) { shader = v & 1; if (!shader) IDirect3DDevice8_SetVertexShader(dev, v); }
+            } else if (c == 'P') {
+                IDirect3DDevice8_SetPixelShader(dev, 0);
+            } else if (c == 'X') {
+                int t; float mm[16];
+                if (sscanf(p + 2, "%d %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f", &t, &mm[0], &mm[1], &mm[2], &mm[3], &mm[4], &mm[5], &mm[6], &mm[7],
+                           &mm[8], &mm[9], &mm[10], &mm[11], &mm[12], &mm[13], &mm[14], &mm[15]) == 17)
+                    IDirect3DDevice8_SetTransform(dev, t, (const D3DMATRIX *)mm);
+            } else if (c == 'W') {
+                D3DVIEWPORT8 vp; if (sscanf(p + 2, "%lu %lu %lu %lu %f %f", &vp.X, &vp.Y, &vp.Width, &vp.Height, &vp.MinZ, &vp.MaxZ) == 6) IDirect3DDevice8_SetViewport(dev, &vp);
+            } else if (c == 'C') {
+                unsigned long n, fl, col, sten; float z;
+                if (sscanf(p + 2, "%lu %lu %lx %f %lu", &n, &fl, &col, &z, &sten) == 5) IDirect3DDevice8_Clear(dev, 0, NULL, fl, col, z, sten);
+            } else if (c == 'G') {
+                unsigned rw, rh; int z;
+                if (sscanf(p + 2, "%u %u %d", &rw, &rh, &z) == 3) {
+                    if (rw >= BW || rw == 0) IDirect3DDevice8_SetRenderTarget(dev, bb, zs);
+                    else {
+                        int r = 0;
+                        while (r < nrt && (rts[r].w != rw || rts[r].h != rh)) r++;
+                        if (r == nrt && nrt < 8) {
+                            rts[r].w = rw; rts[r].h = rh; rts[r].t = NULL; rts[r].s = NULL;
+                            IDirect3DDevice8_CreateTexture(dev, rw, rh, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &rts[r].t);
+                            if (rts[r].t) IDirect3DTexture8_GetSurfaceLevel(rts[r].t, 0, &rts[r].s);
+                            nrt++;
+                        }
+                        if (r < nrt && rts[r].s) IDirect3DDevice8_SetRenderTarget(dev, rts[r].s, NULL);
+                    }
+                }
+            } else if (c == 'U') {
+                int pt; unsigned cnt, stride, nv; unsigned long fvf; int used = 0;
+                if (sscanf(p + 2, "%d %u %u %lu %u%n", &pt, &cnt, &stride, &fvf, &nv, &used) == 5 && (size_t)nv * stride <= sizeof vbuf) {
+                    char *q = p + 2 + used;
+                    DWORD *wds = (DWORD *)vbuf;
+                    for (unsigned i = 0; i < nv * stride / 4; i++) wds[i] = strtoul(q, &q, 16);
+                    if (stride == 36 && cnt == 2) plugin = 1;       /* the plugin's map, then its dots and arrow */
+                    if (forcemap && plugin && stride >= 20) for (unsigned i = 0; i < nv; i++) wds[i * stride / 4 + 4] |= 0xff000000;
+                    if (!shader && !(fvf & 1) && (fvf & D3DFVF_POSITION_MASK) == D3DFVF_XYZRHW && nv) IDirect3DDevice8_DrawPrimitiveUP(dev, pt, cnt, vbuf, stride);
+                }
+            } else if (c == 'E') {
+                plugin = 0;
+                IDirect3DDevice8_EndScene(dev);
+                IDirect3DDevice8_BeginScene(dev);
+            } else if (c == 'F') {
+                IDirect3DDevice8_EndScene(dev);
+                if (pass < 2) IDirect3DDevice8_Present(dev, NULL, NULL, NULL, NULL);
+                if (e) *e = '\n';
+                break;
+            }
+            if (!e) break;
+            *e = '\n'; p = e + 1;
+        }
+    }
+    if (status) {
+        double s[13]; status(s);
+        printf("textures found %#x (all: 0x1f), map %g,%g..%g,%g, canvas %gx%g, frames %g, replayed %g, held %g, windows %g\n",
+               (int)s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7], s[8], s[9], s[10]);
+    }
+    return save_bmp(bb, argv[2]);
+}
