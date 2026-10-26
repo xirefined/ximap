@@ -117,11 +117,11 @@ With the game's Window Effect off (Config > Windows > Shared), the map shows and
 do. With it on, the window opens and closes as the game's windows do (measured from the game's own drawing): it grows
 from its middle, empty, over about 0.4 s, with a faint copy of it growing past it and fading, and the map, buttons and
 text show once it is open; closing, the same backwards at half opacity, its contents gone at once. Its length is the
-game's own (read from the game, never written): 25 steps, a step a frame at 60 fps, or with hdui's "Window animation
-speed" the length hdui sets, by real time, so the map's window keeps pace with the game's at any speed. Or it fades in
-and out (replacing the compass: as much as the compass shows), or comes and goes at once (`/mmn effect game | fade |
-instant`, or "Opens and closes" in `/mmn`, under The window). With the window's opacity at 0 there is no window to
-animate: the map comes and goes at once.
+game's own (read from the game, never written): 25 steps at the game's pace (60 a second, however fast frames are
+drawn), or with hdui's "Window animation speed" the length hdui sets, by real time, so the map's window keeps pace with
+the game's at any speed. Or it fades in and out (replacing the compass: as much as the compass shows), or comes and goes
+at once (`/mmn effect game | fade | instant`, or "Opens and closes" in `/mmn`, under The window). With the window's
+opacity at 0 there is no window to animate: the map comes and goes at once.
 
 The window's own opacity (its background, frame and title) is apart from the map's, the buttons' and the text's: a
 slider in `/mmn`, or `/mmn frame <0..1>` (0: no window, only what is in it).

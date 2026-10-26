@@ -29,7 +29,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.15.9';
+addon.version   = '0.15.10';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -271,7 +271,7 @@ local function status_lines()
             or ei[5] == 1 and 'live, the Window Effect the game\'s' or 'not live (off or unloaded)');
     if (ei[5] >= 0) then out[#out + 1] = ('  (its length %d, the game\'s %d; its frame %d)'):fmt(ei[8], ei[7], ei[9]); end
     out[#out + 1] = ('Window Effect length %d steps (%s); its length %s, the opening\'s call %s%s.'):fmt(ei[0],
-        ei[1] == 1 and 'hdui\'s speed: by real time, 240 steps a second' or 'the game\'s pace: a step a frame',
+        ei[1] == 1 and 'hdui\'s speed: by real time, 240 steps a second' or 'the game\'s pace: 60 steps a second',
         ei[2] == 1 and 'found' or 'NOT found', ei[3] == 1 and 'found' or 'NOT found',
         ei[3] == 1 and (ei[4] == 1 and ', calling hdui' or ei[4] == 0 and ', calling the game' or ei[4] == -2 and ', not a call' or '') or '');
     local rs = lib.mmn_restacks();

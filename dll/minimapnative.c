@@ -82,8 +82,7 @@ static float g_win_k = 1;                    /* the window's own opacity (its ba
  * in it gone at once. */
 static int g_eff_on, g_eff_want = 1, g_eff_frozen; static float g_eff_n = 25; static LONGLONG g_eff_t;
 /* (the game's own length of it, N steps: 25, or what hdui sets for its speed; 0 with the option off. With hdui's step
- * function in the game's place it runs by real time, 240 steps a second; else as the game's, at least a step a frame,
- * a step a 60 Hz tick. Only read: the game's int and the call at the opening's site, found by the addon) */
+ * function in the game's place it runs at hdui's pace, 240 steps a second; else at the game's, 60 a second. Only read: the game's int and the call at the opening's site, found by the addon) */
 static const volatile int *g_eff_np; static const uint8_t *g_eff_site; static int g_eff_N = 25, g_eff_timed;
 static float g_eff_rate = 240;               /* (steps a second, timed) */
 /* hdui's state, as hdui shares it ("Local\hdui_state_<pid>", read only; a seqlock: seq odd while it writes) */
@@ -1444,7 +1443,9 @@ static HRESULT hk_Present_(int inst, IDirect3DDevice8 *self, const RECT *a, cons
         float dt = g_eff_t ? fminf((float)(now.QuadPart - g_eff_t) / (float)qf.QuadPart, 0.1f) : 0; g_eff_t = now.QuadPart;
         effect_source();
         if (g_eff_on && !g_eff_frozen && g_eff_N > 0) {
-            float steps = g_eff_timed ? dt * g_eff_rate : fmaxf(1, floorf(dt * 60 + 1e-3f));   /* (steps of N this frame) */
+            /* (steps of N this frame: by real time; the game's own pace is 60 a second (whole 60 Hz ticks an update, its
+             * updates at 60 Hz or less however fast frames are drawn: with TrueFPS at 120, a step a frame was twice it) */
+            float steps = dt * (g_eff_timed ? g_eff_rate : 60);
             g_eff_n = fmaxf(0, fminf(25, g_eff_n + (g_eff_want ? 25 : -25) * steps / g_eff_N));
         }
     }
