@@ -84,8 +84,12 @@ and when the game shows none, on in the order and at the pace learned from it. W
 middle; your position against the map there gives the map's scale and place), and kept for each zone: in a zone not
 seen yet, walk a few yalms first.
 
+The compass's directions: its own N, E, S and W (N in red) astride the map's edge, each where its direction is on
+the map, so they turn with it (`/mmn compass on | off`, or in `/mmn`). Their size and the tracked target's marker's
+are sliders in `/mmn` (1: the game's compass's own).
+
 Commands: `/mmn`, `/mmn status`, `/mmn on | off`, `/mmn shape square | circle`, `/mmn size <n>`, `/mmn pad <n>`,
-`/mmn title <word> | none`, `/mmn radius <n>`, `/mmn vignette <0..1>`, `/mmn border <RRGGBB | AARRGGBB | off>`, `/mmn turn north | me | camera`, `/mmn buttons on | off`.
+`/mmn title <word> | none`, `/mmn radius <n>`, `/mmn vignette <0..1>`, `/mmn border <RRGGBB | AARRGGBB | off>`, `/mmn turn north | me | camera`, `/mmn buttons on | off`, `/mmn compass on | off`.
 Sizes are in the game's interface units (a 95-unit map is about 360 pixels at 4K).
 
 The map's size is minimapnative's: a larger map shows the same part of the map larger (the zoom shows more or less of

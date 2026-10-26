@@ -75,6 +75,17 @@ function ui.draw(env)
             local bw = { s.border_width };
             if (imgui.SliderFloat('Border width##mmn_bw', bw, 0.25, 4, '%.2f')) then s.border_width = bw[1]; env.save(); end
         end
+        local cb = { s.compass };
+        if (imgui.Checkbox('Compass directions (N E S W)##mmn_compass', cb)) then s.compass = cb[1]; env.save(); end
+        tip('The compass\'s letters on the map\'s edge, turning with the map.');
+        if (s.compass) then
+            local cs = { s.compass_size or 1 };
+            if (imgui.SliderFloat('Letters\' size##mmn_csize', cs, 0.5, 3, '%.2f')) then s.compass_size = cs[1]; env.save(); end
+            tip('1: the size of the game\'s compass\'s own.');
+        end
+        local ts = { s.track_size or 1 };
+        if (imgui.SliderFloat('Tracked target\'s size##mmn_tsize', ts, 0.5, 3, '%.2f')) then s.track_size = ts[1]; env.save(); end
+        tip('The marker for the target you track (Wide Scan); 1: the size of the game\'s compass\'s own.');
         local vg = { s.vignette };
         if (imgui.SliderFloat('Vignette##mmn_vig', vg, 0, 1, '%.2f')) then s.vignette = vg[1]; env.save(); end
         tip('Darker toward the map\'s edge, inside it.');

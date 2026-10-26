@@ -73,7 +73,8 @@ local cfg = {}
 ffi.load = function () return {
     mmn_install = function () return 0 end, mmn_uninstall = function () return 1 end,
     mmn_config = function (on, shape, pad, alpha, title) cfg = { on = on, shape = shape, pad = pad, alpha = alpha, title = ffi.string(title) } end,
-    mmn_dat_load = function (dir, sh) sh[0] = 31; return 0xffffffff end,
+    mmn_dat_load = function (dir, sh) sh[0] = 63; return 0xffffffff end,
+    mmn_compass = function (on, l, t) cfg.compass = { on, l, t } end,
     mmn_button_cursor = function (w) cfg.cursor = w end,
     mmn_map_point = function (o, n)              -- (a stand-in map: u = 0.5 + x / 1000, v = 0.5 - y / 1000)
         local v = { [0] = 1, 0.5 + player_x / 1000, 0.5 - player_y / 1000, 7 }
@@ -192,6 +193,9 @@ for i = 1, 12 do player_x = i * 1.5; player_y = i * (i % 3); events.d3d_present(
 check('the map learned: the target at its map point', cfg.track[1] == 1 and math.abs(cfg.track[2] - 0.749) < 1e-4 and math.abs(cfg.track[3] - 0.251) < 1e-4)
 events.packet_out({ id = 0x0F6, data = '' }); events.d3d_present()
 check('the game\'s track cancelled: no marker', cfg.track[1] == 0)
+check('the compass letters on, at their own size', cfg.compass and cfg.compass[1] == 1 and cfg.compass[2] == 1 and cfg.compass[3] == 1)
+events.command({ command = '/mmn compass off', blocked = false }); events.d3d_present()
+check('/mmn compass off', cfg.compass[1] == 0)
 game_sound_on = 0; played = nil
 events.mouse({ message = 0x201, x = 125, y = 205, blocked = false }); events.mouse({ message = 0x202, x = 125, y = 205, blocked = false })
 check('no sound when the game\'s sound is off', played == nil)

@@ -135,7 +135,7 @@ static void read_bb(void) {
  * textures by their bytes (hdui's HD pack) knows these too. Where the device cannot make a DXT texture (the replay
  * tool under Windows' own d3d8 has no DXT3), the blocks are decoded to A8R8G8B8 instead. */
 #include "dat.h"
-enum { T_BG, T_LINE, T_CORNER, T_SIDE, T_TITLE, T_ROUND, T_FONT, T_CURSOR, T_ARROW, NT };
+enum { T_BG, T_LINE, T_CORNER, T_SIDE, T_TITLE, T_ROUND, T_FONT, T_CURSOR, T_ARROW, T_NEWS, NT };
 static IDirect3DBaseTexture8 *g_t[NT];       /* drawn with now: the window type's four, then the sheets (not held here) */
 static IDirect3DTexture8 *g_wt[DAT_TYPES][4], *g_st[DAT_SHEETS];   /* made from the DAT (ours) */
 static int g_type;                           /* the window type drawn (0..7: types 1..8) */
@@ -213,7 +213,7 @@ static void textures_release(void) {
 /* (from the first frame after the DAT is read: the device is ready then) */
 static void textures_make(void) {
     if (g_made || !g_dat_read) return;
-    static const int WIN[4] = { DP_BG, DP_LINE, DP_CORNER, DP_SIDE }, SH[DAT_SHEETS] = { DP_TITLE, DP_ROUND, DP_FONT, DP_CURSOR, DP_ARROW };
+    static const int WIN[4] = { DP_BG, DP_LINE, DP_CORNER, DP_SIDE }, SH[DAT_SHEETS] = { DP_TITLE, DP_ROUND, DP_FONT, DP_CURSOR, DP_ARROW, DP_NEWS };
     for (int t = 0; t < DAT_TYPES; t++) for (int i = 0; i < 4; i++) g_wt[t][i] = make_tex(&g_win_dat[t][i], WIN[i]);
     for (int i = 0; i < DAT_SHEETS; i++) g_st[i] = make_tex(&g_sheet_dat[i], SH[i]);
     for (int t = 0; t < DAT_TYPES; t++) if (g_win_dat[t][0].blocks && (g_bgpx[t] = malloc(128 * 128 * 4)) != NULL)
@@ -747,6 +747,8 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
  * map's edge (its middle on it) on the line from the player: drawn then over the window's frame, after the game's
  * copy of the canvas (on the map it is drawn with the map, under any game window over it). */
 static struct { int on; float u, v; DWORD c; } g_track;
+static int g_news_on = 1;                    /* the compass's letters on the map's edge */
+static float g_news_k = 1, g_track_k = 1;     /* their size, and the tracking arrow's (1: the compass's) */
 static double g_mp[4];                       /* the map point under the player: have, u, v, and the map's texture (an id) */
 /* when: 0 with the map (in the canvas, and on the screen before the canvas's copy), 1 over it all (after the copy);
  * it is drawn at the one its place calls for */
@@ -760,7 +762,7 @@ static void draw_track(const maff_t *m, const place_t *p, int when) {
     float ox = (x - p->pcx) / p->k, oy = (y - p->pcy) / p->k;            /* (as the marks: turned with the map) */
     float dx = ox * p->c + oy * p->s, dy = -ox * p->s + oy * p->c;
     float r[4]; anim_rect(1, r);
-    float w = (r[2] - r[0]) * 0.5f, h = (r[3] - r[1]) * 0.5f;
+    float w = (r[2] - r[0]) * 0.5f * g_track_k, h = (r[3] - r[1]) * 0.5f * g_track_k;
     /* the target inside the crop: the arrow's tip on it; past the crop's edge: the arrow's middle on the edge, where the
      * line from the player (the map's middle) to the target crosses it (into the corners of a square) */
     int off = crop_dist(p->cx + dx, p->cy + dy, p->cx, p->cy, p->h, p->rr) > 0;
@@ -778,6 +780,39 @@ static void draw_track(const maff_t *m, const place_t *p, int when) {
     IDirect3DDevice8_SetTexture(g_dev, 0, g_t[T_ARROW]);
     IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
     strip(q, 4);
+}
+/* The compass's letters (its news sheet: N E / W S, 16x16 cells, drawn 16x16; N red c0804141, the others c0616161,
+ * as the game draws them, measured from a capture), each astride the map's edge in its direction: north is where the
+ * map's texture goes up (v less), east where it goes right, so they turn with the map; drawn over the window's frame
+ * with the off-map tracking arrow. */
+static void draw_news(const maff_t *m, const place_t *p) {
+    if (!g_news_on || !g_t[T_NEWS]) return;
+    static const float DU[4] = { 0, 1, 0, -1 }, DV[4] = { -1, 0, 1, 0 };          /* N E S W */
+    static const float CU[4] = { 0, 16, 16, 0 }, CV[4] = { 0, 0, 16, 16 };          /* their cells */
+    float a = m->g[0][1], b = m->g[0][2], c = m->g[1][1], d = m->g[1][2], det = a * d - b * c;
+    if (fabsf(det) < 1e-12f) return;
+    float s = 16 * g_news_k;
+    ui_states(0);
+    IDirect3DDevice8_SetTexture(g_dev, 0, g_t[T_NEWS]);
+    IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
+    for (int i = 0; i < 4; i++) {
+        /* the direction on the plugin's screen (the map's mapping turned round), then turned as the marks are */
+        float ox = (d * DU[i] - b * DV[i]) / det, oy = (-c * DU[i] + a * DV[i]) / det;
+        float dx = ox * p->c + oy * p->s, dy = -ox * p->s + oy * p->c, n = hypotf(dx, dy);
+        if (n < 1e-9f) continue;
+        dx *= (p->h * 3) / n; dy *= (p->h * 3) / n;                                 /* (well past the edge) */
+        float lo = 0, hi = 1;
+        for (int k = 0; k < 24; k++) { float t = (lo + hi) / 2; if (crop_dist(p->cx + dx * t, p->cy + dy * t, p->cx, p->cy, p->h, p->rr) > 0) hi = t; else lo = t; }
+        float x0 = p->cx + dx * lo - s / 2, y0 = p->cy + dy * lo - s / 2;
+        DWORD col0 = col(i == 0 ? 0xc0804141u : 0xc0616161u);
+        vtx_t q[4] = { { x0 * g_okx, y0 * g_oky, 0, 1, col0, CU[i] / 32, CV[i] / 32 }, { (x0 + s) * g_okx, y0 * g_oky, 0, 1, col0, (CU[i] + 16) / 32, CV[i] / 32 },
+                       { x0 * g_okx, (y0 + s) * g_oky, 0, 1, col0, CU[i] / 32, (CV[i] + 16) / 32 }, { (x0 + s) * g_okx, (y0 + s) * g_oky, 0, 1, col0, (CU[i] + 16) / 32, (CV[i] + 16) / 32 } };
+        strip(q, 4);
+    }
+}
+/* the compass's letters on the map's edge (on), their size and the tracking arrow's (1: the compass's own) */
+EXPORT void mmn_compass(int on, float letters, float tracker) {
+    g_news_on = on; g_news_k = letters < 0.25f ? 0.25f : letters > 4 ? 4 : letters; g_track_k = tracker < 0.25f ? 0.25f : tracker > 4 ? 4 : tracker;
 }
 /* the target's map point (on: 1 shown, 0 none); colour: its tint (ARGB, 0x80 a channel's own under the game's x2) */
 EXPORT void mmn_track(int on, float u, float v, DWORD colour) { g_track.on = on; g_track.u = u; g_track.v = v; g_track.c = colour; }
@@ -823,7 +858,8 @@ static void draw_sharp(void) {
     g_self--;
     g_hr.after = 1;
 }
-/* on the screen, after the game's copy of the canvas: the tracking arrow astride the map's edge */
+/* on the screen, after the game's copy of the canvas: the compass's letters and the tracking arrow astride the map's
+ * edge */
 static void draw_after(void) {
     if (!g_hr.after) return;
     g_hr.after = 0;
@@ -831,6 +867,7 @@ static void draw_after(void) {
     states_t keep; states_get(&keep);
     g_okx = g_hr.sx; g_oky = g_hr.sy;
     float a = g_alpha; g_alpha = g_hr.d;
+    draw_news(&g_hr.m, &g_hr.p);
     draw_track(&g_hr.m, &g_hr.p, 1);
     g_okx = g_oky = 1; g_alpha = a;
     states_set(&keep); states_release(&keep);
