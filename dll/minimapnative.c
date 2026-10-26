@@ -1151,11 +1151,12 @@ static void draw_ours_(void) {
     }
     int lab = win && (ltime[0] || lplace[0] || lorb >= 0) && g_t[T_FONT];
     int name = g_track.on && g_name[0] && g_t[T_FONT] && win;
-    /* the text's size: with the window's (tk: the game's own at a 123-texel window). Beside the buttons the line is
-     * smaller if it must be (tl); if it would be under three quarters of tk there, it gets a row of its own */
+    /* the text's size: the game's own times the size chosen (tk), whatever the window's width: never larger with a
+     * wider window. Beside the buttons the line is smaller if it must be (tl); if it would be under three quarters of
+     * tk there, it gets a row of its own, where it is smaller still only if it must be */
     int beside = btns;
     float bm = fmaxf(g_pad, 2);                  /* (below the bottom rows: the window's padding, as around the map) */
-    float tk = fminf(fmaxf((X1 - X0) / 123.0f, 0.6f), 1.6f) * g_text_k, tl = tk;
+    float tk = g_text_k, tl = tk;
     float lx0 = X0 + 8, lx1 = beside ? X1 - 8 - BTN + 2 - BTN_STEP - 5 : X1 - 8;
     int lown = !beside;
     if (lab) {

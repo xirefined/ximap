@@ -97,16 +97,16 @@ the map, so they turn with it, or only N (`/mmn compass on | north | off`, or in
 interface (in HD with hdui). Their size and the tracked target's marker's
 are sliders in `/mmn` (1: the game's compass's own).
 
-The window's bottom row: what the line under the game's compass says (its day's orb and the time, and where
-you are, each on or off: `/mmn time on | off`, `/mmn place on | off`, or in `/mmn`), read from the game's own drawing
-of it (the compass's line is left as it is) and drawn again in the game's font, at the left; the zoom buttons at the
-right; below them, while you track a target, its name. The text grows and shrinks with the window; where the line
-would be too small beside the buttons it takes a row of its own. The window is a row taller only while there is a
-name. Above the map, the zone's name, if you want it (`/mmn zone on | off`, or "Zone name" in `/mmn`): in a row of
-its own, with its own padding above it and below it ("Zone name padding", or `/mmn zonepad <n>`; until set, the
-window's padding; at least 7 with a title). Too long for the window it is cut with "...", or, if you like ("Wrap a
-long zone name", `/mmn zonewrap on | off`), on up to three lines broken at its spaces or after a dash (one word too
-long is still cut).
+The window's bottom row: what the line under the game's compass says (its day's orb and the time, and where you are,
+each on or off: `/mmn time on | off`, `/mmn place on | off`, or in `/mmn`), read from the game's own drawing of it (the
+compass's line is left as it is) and drawn again in the game's font, at the left; the zoom buttons at the right; below
+them, while you track a target, its name. The text is the game's own size times "Text size", however wide the window: it
+never grows with a wider one, and shrinks only when the line does not fit (where it would be too small beside the
+buttons it takes a row of its own). The window is a row taller only while there is a name. Above the map, the zone's
+name, if you want it (`/mmn zone on | off`, or "Zone name" in `/mmn`): in a row of its own, with its own padding above
+it and below it ("Zone name padding", or `/mmn zonepad <n>`; until set, the window's padding; at least 7 with a title).
+Too long for the window it is cut with "...", or, if you like ("Wrap a long zone name", `/mmn zonewrap on | off`), on up
+to three lines broken at its spaces or after a dash (one word too long is still cut).
 
 Replacing the game's compass (`/mmn compass replace | keep`, or "Replace the game's compass" in `/mmn`): the
 compass and the line under it are not drawn, and the map's window takes their place, docked as the game docks
@@ -132,8 +132,8 @@ Commands: `/mmn`, `/mmn status`, `/mmn on | off`, `/mmn size <n>`, `/mmn pad <n>
 `/mmn title <word> | none`, `/mmn radius <n>`, `/mmn vignette <0..1>`, `/mmn border <RRGGBB | AARRGGBB | off>`,
 `/mmn turn north | me | camera`, `/mmn buttons on | off`, `/mmn compass on | north | off`, `/mmn time on | off`,
 `/mmn place on | off`, `/mmn zone on | off`, `/mmn compass replace | keep`, `/mmn effect game | fade | instant`,
-`/mmn frame <0..1>`, `/mmn text <0.4..2>` (the window's text, time, place and tracked name, smaller or larger than
-the size it takes from the window's), `/mmn zonepad <n> | -1`, `/mmn perf` (for ten seconds, minimapnative's time a
+`/mmn frame <0..1>`, `/mmn text <0.4..2>` (the window's text, time, place, zone and tracked name, smaller or larger
+than the game's own), `/mmn zonepad <n> | -1`, `/mmn perf` (for ten seconds, minimapnative's time a
 frame: the DLL's, less the game's below it, and the addon's).
 Sizes are in the game's interface units (a 95-unit map is about 360 pixels at 4K). The map is square, or with "Square
 (1:1)" off in `/mmn` (or `/mmn height <n>`, `/mmn square`) a rectangle: its width the map size, its height its own;

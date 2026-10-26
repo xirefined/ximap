@@ -30,7 +30,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.16.0';
+addon.version   = '0.16.1';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -110,7 +110,7 @@ local defaults = T{
     zone_name = false,                        -- the zone's name above the map, in the window
     zone_pad = -1,                            -- ... the room above it and below it (-1: the window's padding)
     zone_wrap = false,                        -- ... wrapped at its spaces (or after a dash) when too long, else cut
-    text_size = 1,                            -- the window's text (time, place, tracked name): 1 its size for the window
+    text_size = 1,                            -- the window's text (time, place, zone, tracked name): 1 the game's own size
     compass = true,                           -- the compass's N E S W on the map's edge
     compass_north = false,                    -- ... only its N
     compass_size = 1,                         -- their size (1: the compass's own)

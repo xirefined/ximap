@@ -60,7 +60,7 @@ function ui.draw(env)
         tip('The minus and plus at the right of the window\'s bottom row (the mouse wheel over the map zooms either way).');
         local tz = { s.text_size or 1 };
         if (imgui.SliderFloat('Text size##mmn_textsize', tz, 0.4, 2, '%.2f')) then s.text_size = tz[1]; env.save(); end
-        tip('The window\'s text (day and time, where you are, the tracked target\'s name): 1 is the size it takes from the window\'s.');
+        tip('The window\'s text (day and time, where you are, the zone, the tracked target\'s name): 1 is the game\'s own size. It never grows with a wider window; it shrinks only when the line does not fit.');
         local sq = { s.square ~= false };
         if (imgui.Checkbox('Square (1:1)##mmn_square', sq)) then s.square = sq[1]; if (not sq[1] and not s.height) then s.height = s.size; end env.save(); end
         tip('As tall as wide; off, the map\'s height is its own (a rectangle).');
