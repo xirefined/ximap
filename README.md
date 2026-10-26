@@ -100,7 +100,8 @@ Replacing the game's compass (`/mmn compass replace | keep`, or "Replace the gam
 compass and the line under it are not drawn, and the map's window takes their place, square, docked as the game docks
 its windows (at its left margin, two texels above the window below, the chat log), with the day, time and place in
 it; it shows whenever the game shows its compass, and never in cutscenes. It overrides the shape, the placement, the
-time and place options and "When the map shows".
+time and place options and "When the map shows". It comes and goes at once with the game's Window Effect off and
+with the compass's own animation with it on, or always one way (`/mmn motion auto | instant | animate`).
 
 With the game's Window Effect off (Config > Windows > Shared), the map shows and hides at once, as the game's windows do.
 

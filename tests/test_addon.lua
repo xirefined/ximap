@@ -246,6 +246,11 @@ check('replacing the compass: on, square, the whole line in the window', cfg.rep
 local pos = nil
 for _, c in ipairs(commands) do local x, y = c:match('^/minimap pos (%d+) (%d+)'); if x then pos = { tonumber(x), tonumber(y) } end end
 check('the plugin told the map is where the compass was', pos and pos[2] == math.floor(300 * 3840 / 1010 + 0.5))
+events.command({ command = '/mmn motion instant', blocked = false }); compass_seen = 0.5; events.d3d_present()
+check('at once: a compass half gone, the window gone', cfg.alpha == 0)
+events.command({ command = '/mmn motion animate', blocked = false }); events.d3d_present()
+check('with the compass: half gone, half shown', math.abs(cfg.alpha - 0.5) < 1e-6)
+compass_seen = 1.0
 events.command({ command = '/mmn compass keep', blocked = false }); events.d3d_present()
 check('/mmn compass keep', cfg.replace == 0)
 events.unload()

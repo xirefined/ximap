@@ -23,7 +23,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.12.4';
+addon.version   = '0.12.5';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -81,6 +81,8 @@ local defaults = T{
     buttons = true,                           -- the zoom buttons under the map
     buttons_above = false,                    -- ... above it instead (the square window)
     replace_compass = false,                  -- the map's window in the game's compass's place, instead of it (overrides)
+    replace_motion = 'auto',                  -- ... how it comes and goes: 'auto' (at once with Window Effect off, else with
+                                              -- the compass's animation), 'instant', 'animate'
     label_time = true,                        -- the game's day and time (under its compass) in the square window
     label_place = true,                       -- ... and where you are ("(K-7)")
     compass = true,                           -- the compass's N E S W on the map's edge
@@ -314,7 +316,8 @@ ashita.events.register('d3d_present', 'mmn_present', function ()
     local by = nil;
     if (s.replace_compass) then                 -- (as much as the compass shows; with Window Effect off, all or nothing: gone as
         by = control.in_event() and 0 or lib.mmn_compass_seen();   -- soon as the compass starts to go, back once it is all there)
-        if (window_effect_off()) then by = by >= 0.99 and 1 or 0; end
+        local snap = s.replace_motion == 'instant' or (s.replace_motion ~= 'animate' and window_effect_off());
+        if (snap) then by = by >= 0.99 and 1 or 0; end
     end
     local fade = control.update(s, ui.open[1] and ui.move[1] and not s.replace_compass, window_effect_off() or s.replace_compass, by);   -- (as the compass: at once)
     apply_config(fade);
@@ -417,8 +420,9 @@ ashita.events.register('command', 'mmn_command', function (e)
     elseif (c == 'buttons' and (v == 'on' or v == 'off')) then s.buttons = v == 'on'; save();
     elseif (c == 'buttons' and (v == 'above' or v == 'below')) then s.buttons_above = v == 'above'; save();
     elseif (c == 'compass' and (v == 'replace' or v == 'keep')) then s.replace_compass = v == 'replace'; save();
+    elseif (c == 'motion' and (v == 'auto' or v == 'instant' or v == 'animate')) then s.replace_motion = v; save();
     elseif ((c == 'time' or c == 'place') and (v == 'on' or v == 'off')) then s['label_' .. c] = v == 'on'; save();
     elseif (c == 'compass' and (v == 'on' or v == 'off' or v == 'north')) then s.compass = v ~= 'off'; s.compass_north = v == 'north'; save();
     elseif (c == 'title' and v ~= nil) then s.title = v == 'none' and '' or table.concat(args, ' ', 3):gsub('[^%a ]', ''); save();
-    else say('/mmn, /mmn status, /mmn on | off, /mmn shape square | circle, /mmn size <n>, /mmn pad <n>, /mmn title <word> | none, /mmn radius <n>, /mmn vignette <0..1>, /mmn border <RRGGBB> | off, /mmn turn north | me | camera, /mmn buttons on | off | above | below, /mmn compass on | north | off | replace | keep, /mmn time on | off, /mmn place on | off'); end
+    else say('/mmn, /mmn status, /mmn on | off, /mmn shape square | circle, /mmn size <n>, /mmn pad <n>, /mmn title <word> | none, /mmn radius <n>, /mmn vignette <0..1>, /mmn border <RRGGBB> | off, /mmn turn north | me | camera, /mmn buttons on | off | above | below, /mmn compass on | north | off | replace | keep, /mmn motion auto | instant | animate, /mmn time on | off, /mmn place on | off'); end
 end);

@@ -36,7 +36,15 @@ function ui.draw(env)
         local rc = { s.replace_compass == true };
         if (imgui.Checkbox('Replace the game\'s compass##mmn_replace', rc)) then s.replace_compass = rc[1]; env.save(); end
         tip('The game\'s compass and the line under it are hidden, and this window takes their place: square, docked where the compass was as the game docks its windows, with the day, time and place in it; shown whenever the game shows its compass, never in cutscenes. It overrides the shape, the placement and "When the map shows".');
-        if (s.replace_compass) then imgui.TextDisabled('(Replacing the compass: shape, place and "When the map shows" are set by it.)'); end
+        if (s.replace_compass) then
+            imgui.TextDisabled('(Replacing the compass: shape, place and "When the map shows" are set by it.)');
+            imgui.Text('Comes and goes:');
+            for _, m in ipairs({ { 'auto', 'As Window Effect' }, { 'instant', 'At once' }, { 'animate', 'With the compass' } }) do
+                imgui.SameLine();
+                if (imgui.RadioButton(m[2] .. '##mmn_motion_' .. m[1], (s.replace_motion or 'auto') == m[1])) then s.replace_motion = m[1]; env.save(); end
+            end
+            tip('As the game\'s Window Effect is set (off: at once; on: with the compass\'s own animation), always at once, or always with the compass\'s animation.');
+        end
         for i, shape in ipairs(SHAPES) do
             if (i > 1) then imgui.SameLine(); end
             if (imgui.RadioButton(shape:gsub('^%l', string.upper) .. '##mmn_shape', s.shape == shape)) then s.shape = shape; env.save(); end
