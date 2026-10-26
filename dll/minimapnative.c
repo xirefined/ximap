@@ -686,6 +686,51 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
     }
 }
 
+/* --- the tracked target (the game's Wide Scan track), as the compass shows it ---------------------------------------
+ * The addon knows the map point under the player (the plugin's middle: g_mp) and learns from it how the world maps
+ * onto the map texture; it gives the target's map point. That point is put where it is on our map (the plugin's map
+ * point to its screen, then turned and moved as the marks are); out of the map's crop it goes to the crop's edge,
+ * on the line from the player. The marker is the compass's: the head of the game's menu cursor's arrow (its sheet,
+ * texels 10-32, 22-42), tinted, pointing from the player toward the target. */
+static struct { int on; float u, v; DWORD c; } g_track;
+static double g_mp[4];                       /* the map point under the player: have, u, v, and the map's texture (an id) */
+#define TRACK_W 11.0f                        /* the marker's size, canvas texels (half the cursor's arrowhead) */
+#define TRACK_H 10.0f
+static void draw_track(const maff_t *m, const place_t *p) {
+    if (!g_track.on || !g_t[T_CURSOR]) return;
+    /* the plugin's screen point (canvas texels) for the map point: the map's mapping turned round */
+    float a = m->g[0][1], b = m->g[0][2], c = m->g[1][1], d = m->g[1][2], det = a * d - b * c;
+    if (fabsf(det) < 1e-12f) return;
+    float du = g_track.u - m->g[0][0], dv = g_track.v - m->g[1][0];
+    float x = m->px + (d * du - b * dv) / det, y = m->py + (-c * du + a * dv) / det;
+    float ox = (x - p->pcx) / p->k, oy = (y - p->pcy) / p->k;            /* (as the marks: turned with the map) */
+    float dx = ox * p->c + oy * p->s, dy = -ox * p->s + oy * p->c;
+    float dist = hypotf(dx, dy), r = TRACK_W * 0.5f + 1;
+    float ang = dist > 0.01f ? atan2f(dy, dx) : -1.5707963f;             /* (on the player: pointing up) */
+    if (crop_dist(p->cx + dx, p->cy + dy, p->cx, p->cy, p->h, p->rr) > -r) {   /* out of the map: to its edge */
+        float lo = 0, hi = 1;
+        for (int i = 0; i < 24; i++) { float t = (lo + hi) / 2; if (crop_dist(p->cx + dx * t, p->cy + dy * t, p->cx, p->cy, p->h, p->rr) > -r) hi = t; else lo = t; }
+        dx *= lo; dy *= lo;
+    }
+    float cx = p->cx + dx, cy = p->cy + dy, co = cosf(ang), si = sinf(ang);
+    static const float QX[4] = { -0.5f, 0.5f, -0.5f, 0.5f }, QY[4] = { -0.5f, -0.5f, 0.5f, 0.5f };
+    static const float QU[4] = { 10, 32, 10, 32 }, QV[4] = { 22, 22, 42, 42 };
+    vtx_t q[4];
+    for (int i = 0; i < 4; i++) {
+        float lx = QX[i] * TRACK_W, ly = QY[i] * TRACK_H;
+        q[i] = (vtx_t){ (cx + lx * co - ly * si) * g_okx, (cy + lx * si + ly * co) * g_oky, 0, 1, col(g_track.c), QU[i] / 64, QV[i] / 64 };
+    }
+    ui_states(0);
+    IDirect3DDevice8_SetTexture(g_dev, 0, g_t[T_CURSOR]);
+    IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
+    strip(q, 4);
+}
+/* the target's map point (on: 1 shown, 0 none); colour: its tint (ARGB, 0x80 a channel's own under the game's x2) */
+EXPORT void mmn_track(int on, float u, float v, DWORD colour) { g_track.on = on; g_track.u = u; g_track.v = v; g_track.c = colour; }
+/* the map point under the player, as of the last frame: out[0] 1 when known, [1] u, [2] v, [3] the map texture (an
+ * id: another map, another number); no more than n are written */
+EXPORT int mmn_map_point(double *out, int n) { for (int i = 0; i < n && i < 4; i++) out[i] = g_mp[i]; return 4; }
+
 /* The sharp map. The game copies the 3D scene into its canvas with alpha 0, and the canvas onto the screen with an
  * alpha test that skips alpha 0: wherever its interface has drawn nothing, the screen keeps the scene at full
  * resolution. The map does the same: drawn in the canvas (for whatever the game draws over it), then its shape's alpha
@@ -718,6 +763,7 @@ static void draw_sharp(void) {
     if (g_vignette > 0.004f) vignette(&g_hr.p);
     if ((g_border >> 24) && g_border_w > 0) { flat_states(); border(&g_hr.p); }
     draw_marks(g_hr.f, g_hr.sx, g_hr.sy, &g_hr.p);
+    draw_track(&g_hr.m, &g_hr.p);
     g_okx = g_oky = 1; g_alpha = a;
     states_set(&keep); states_release(&keep);
     g_self--;
@@ -747,6 +793,7 @@ static void draw_ours(void) {
     if (g_turn_flip) turn = -turn;
     p.c = cosf(turn); p.s = sinf(turn);
     p.rr = g_shape ? p.h : fminf(fmaxf(g_radius, 0), p.h);
+    g_mp[0] = 1; g_mp[1] = maff(&m, 0, p.pcx, p.pcy); g_mp[2] = maff(&m, 1, p.pcx, p.pcy); g_mp[3] = (double)(uintptr_t)mr->st.tex[0];
     g_self++;
     states_t keep; states_get(&keep);
     const recipe_t *rc = recipe();
@@ -768,6 +815,7 @@ static void draw_ours(void) {
     /* (the vignette: only on the screen, with the sharp map; in the canvas it would be cleared with the map anyway) */
     if ((g_border >> 24) && g_border_w > 0) { flat_states(); border(&p); }
     draw_marks(f, sx, sy, &p);
+    draw_track(&m, &p);
     /* the map's place in the canvas cleared to alpha 0 (to the border's outer edge when it is opaque), for the sharp
      * map drawn on the screen before the canvas is copied over it */
     clear_alpha(&p, (g_border >> 24) == 0xff && g_border_w > 0 ? -g_border_w : 0);

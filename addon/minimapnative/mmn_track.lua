@@ -1,0 +1,122 @@
+--[[
+* minimapnative - the tracked target (the game's Wide Scan track) on the map, as the compass shows it.
+*
+* The target: the game's track packets (incoming 0x0F5: its position X at 0x04, height at 0x08, Y at 0x0C, its index at
+* 0x12), and its live position from the entity list while it is near. Tracking ends with the game's cancel (outgoing
+* 0x0F6), a zone change, or no word of it for a while.
+*
+* Where it is on the map: the Minimap plugin keeps the player at its map's middle, and the DLL knows the map point
+* there (mmn_map_point). As the player moves, that point against the player's position (X east, Y north, the ground)
+* gives the map's scale and place: u = a * x + b, v = c * y + d (the map is north up, the same scale both ways, its
+* signs as they come), fitted to the points seen, kept for the zone; a new map (another texture) or points that no
+* longer fit start it again.
+--]]
+
+require 'common';
+local ffi = require 'ffi';
+local struct = require 'struct';
+
+local track = T{ index = nil, x = nil, y = nil, heard = 0 };
+
+local QUIET = 30;                                    -- (seconds without word of the target: no longer tracked)
+local N = 60;                                        -- (the points kept to fit)
+
+-- the fit: per map (its texture id), the points seen and the mapping
+local fit = { map = nil, pts = {}, a = nil, b = nil, c = nil, d = nil };
+local mp = ffi.new('double[4]');
+
+local function player()
+    local ok, x, y = pcall(function ()
+        local idx = AshitaCore:GetMemoryManager():GetParty():GetMemberTargetIndex(0);
+        local e = AshitaCore:GetMemoryManager():GetEntity();
+        return e:GetLocalPositionX(idx), e:GetLocalPositionY(idx);
+    end);
+    if (ok) then return x, y; end
+end
+
+-- least squares, same scale both ways: u = su * s * x + b, v = sv * s * y + d, for the signs su, sv; the best of the four
+local function solve(pts)
+    local n = #pts;
+    if (n < 2) then return nil; end
+    local mx, my, mu, mv = 0, 0, 0, 0;
+    for _, p in ipairs(pts) do mx = mx + p[1] / n; my = my + p[2] / n; mu = mu + p[3] / n; mv = mv + p[4] / n; end
+    local sxx, syy, sxu, syv = 0, 0, 0, 0;
+    for _, p in ipairs(pts) do
+        local dx, dy = p[1] - mx, p[2] - my;
+        sxx = sxx + dx * dx; syy = syy + dy * dy; sxu = sxu + dx * (p[3] - mu); syv = syv + dy * (p[4] - mv);
+    end
+    if (sxx + syy < 25) then return nil; end         -- (moved too little to tell: five yalms or so)
+    local best = nil;
+    for _, su in ipairs({ 1, -1 }) do for _, sv in ipairs({ 1, -1 }) do
+        local s = (su * sxu + sv * syv) / (sxx + syy);
+        if (s > 0) then
+            local err = 0;
+            for _, p in ipairs(pts) do
+                local eu = mu + su * s * (p[1] - mx) - p[3]; local ev = mv + sv * s * (p[2] - my) - p[4];
+                err = err + eu * eu + ev * ev;
+            end
+            if (best == nil or err < best.err) then best = { err = err, a = su * s, b = mu - su * s * mx, c = sv * s, d = mv - sv * s * my }; end
+        end
+    end end
+    return best;
+end
+
+-- once a frame: the fit fed and checked; s: settings (the fits kept per zone), zone
+function track.update(lib, s, zone)
+    lib.mmn_map_point(mp, 4);
+    if (mp[0] == 0) then return; end
+    local x, y = player();
+    if (x == nil) then return; end
+    local u, v, map = mp[1], mp[2], mp[3];
+    if (map ~= fit.map) then                         -- another map: what was kept for the zone, if it still fits
+        fit.map = map; fit.pts = {}; fit.a = nil;
+        local k = zone and s.track_fit and s.track_fit[tostring(zone)];
+        if (k ~= nil and math.abs(k.a * x + k.b - u) < 0.01 and math.abs(k.c * y + k.d - v) < 0.01) then
+            fit.a, fit.b, fit.c, fit.d = k.a, k.b, k.c, k.d;
+        end
+    end
+    local last = fit.pts[#fit.pts];
+    if (last == nil or (x - last[1]) ^ 2 + (y - last[2]) ^ 2 > 1) then
+        fit.pts[#fit.pts + 1] = { x, y, u, v };
+        if (#fit.pts > N) then table.remove(fit.pts, 1); end
+        local f = solve(fit.pts);
+        if (f ~= nil and f.err / #fit.pts < 2e-5) then   -- (each point within about 0.004 of the map: it fits)
+            fit.a, fit.b, fit.c, fit.d = f.a, f.b, f.c, f.d;
+            if (zone ~= nil) then
+                s.track_fit = s.track_fit or T{};
+                s.track_fit[tostring(zone)] = T{ a = f.a, b = f.b, c = f.c, d = f.d };
+                track.dirty = true;                  -- (saved by the addon now and then)
+            end
+        end
+    end
+    -- the target's map point to the DLL
+    local on = track.index ~= nil and fit.a ~= nil and os.clock() - track.heard < QUIET;
+    if (on) then
+        local tx, ty = track.x, track.y;
+        local ok, ex, ey, ren = pcall(function ()
+            local e = AshitaCore:GetMemoryManager():GetEntity();
+            return e:GetLocalPositionX(track.index), e:GetLocalPositionY(track.index), e:GetRenderFlags0(track.index);
+        end);
+        if (ok and ren ~= nil and bit.band(ren, 0x200) ~= 0 and (ex ~= 0 or ey ~= 0)) then tx, ty = ex, ey; end   -- (near: live)
+        lib.mmn_track(1, fit.a * tx + fit.b, fit.c * ty + fit.d, s.track_color or 0xc02080a0);
+    else
+        lib.mmn_track(0, 0, 0, 0);
+    end
+end
+
+-- the game's track packets
+function track.packet_in(e)
+    if (e.id == 0x0F5 and e.size >= 0x18) then
+        track.x = struct.unpack('f', e.data, 0x04 + 1);
+        track.y = struct.unpack('f', e.data, 0x0C + 1);
+        track.index = struct.unpack('H', e.data, 0x12 + 1);
+        track.heard = os.clock();
+    elseif (e.id == 0x00A or e.id == 0x00B) then     -- (zoning)
+        track.index = nil;
+    end
+end
+function track.packet_out(e)
+    if (e.id == 0x0F6) then track.index = nil; end   -- (the game's track cancelled)
+end
+
+return track;

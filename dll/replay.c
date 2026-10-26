@@ -246,7 +246,15 @@ int main(int argc, char **argv) {
             IDirect3DTexture8_UnlockRect(white, 0);
         }
     }   /* the plugin's draws made opaque (a capture taken with the map faded out) */
+    /* track=<du>,<dv>: a tracked target that far (in map texture units) from the map point under the player */
+    float tdu = 0, tdv = 0; int track = 0;
+    for (int a = 4; a < argc; a++) if (sscanf(argv[a], "track=%f,%f", &tdu, &tdv) == 2) track = 1;
+    HMODULE mm = strcmp(argv[3], "-") ? GetModuleHandleA(argv[3]) : NULL;
+    if (mm == NULL && strcmp(argv[3], "-")) mm = LoadLibraryA(argv[3]);
+    void (*trackf)(int, float, float, DWORD) = mm ? (void *)GetProcAddress(mm, "mmn_track") : NULL;
+    int (*mapptf)(double *, int) = mm ? (void *)GetProcAddress(mm, "mmn_map_point") : NULL;
     for (int pass = 0; pass < 3; pass++) {
+        if (track && trackf && mapptf) { double mp[4]; mapptf(mp, 4); if (mp[0]) trackf(1, (float)mp[1] + tdu, (float)mp[2] + tdv, 0xc02080a0); }
         IDirect3DDevice8_BeginScene(dev);
         char *p = text;
         while (*p) {

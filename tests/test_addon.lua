@@ -35,7 +35,10 @@ ashita = {
            create_directory = function (p) os.execute('mkdir -p "' .. p:gsub('\\', '/') .. '"') return true end },
 }
 bit = require('bit')
-local entity = setmetatable({}, { __index = function () return function () return 0 end end })
+player_x, player_y = 0, 0
+local entity = setmetatable({ GetLocalPositionX = function (_, i) return i == 1 and player_x or 0 end,
+                              GetLocalPositionY = function (_, i) return i == 1 and player_y or 0 end },
+                            { __index = function () return function () return 0 end end })
 local party = { GetMemberTargetIndex = function () return 1 end, GetMemberIsActive = function () return 0 end, GetMemberServerId = function () return 1234 end,
                 GetMemberName = function () return 'Tester' end, GetMemberZone = function () return 249 end }
 local plugin_loaded = true
@@ -72,6 +75,12 @@ ffi.load = function () return {
     mmn_config = function (on, shape, pad, alpha, title) cfg = { on = on, shape = shape, pad = pad, alpha = alpha, title = ffi.string(title) } end,
     mmn_dat_load = function (dir, sh) sh[0] = 15; return 0xffffffff end,
     mmn_button_cursor = function (w) cfg.cursor = w end,
+    mmn_map_point = function (o, n)              -- (a stand-in map: u = 0.5 + x / 1000, v = 0.5 - y / 1000)
+        local v = { [0] = 1, 0.5 + player_x / 1000, 0.5 - player_y / 1000, 7 }
+        for i = 0, math.min(n, 4) - 1 do o[i] = v[i] end
+        return 4
+    end,
+    mmn_track = function (on, u, v, c) cfg.track = { on, u, v } end,
     mmn_window_type = function () end,
     mmn_buttons = function (on, hover, press) cfg.buttons = { on, hover, press } end,
     mmn_button_rects = function (o, n)              -- (minus at 100..115, plus at 120..135, y 200..215)
@@ -174,6 +183,15 @@ local x = pad(14, 1); pad(14, 0); events.d3d_present()
 check('any other button: the game\'s, and the cursor back to it', x.blocked == false and cfg.buttons[2] == -1)
 focus = 'buff'; events.d3d_present(); pad(15, 1); pad(15, 0); focus = ''; events.d3d_present(); focus = 'logwindo'; events.d3d_present()
 check('the game\'s cursor back on the chat log: the buttons let go', cfg.buttons[2] == -1)
+
+-- the tracked target: the map learned as the player moves, the game's track packet put on it
+events.packet_in({ id = 0x0F5, size = 0x18, data = string.rep('\0', 0x18) })   -- (the stand-in struct reads 249 for each)
+events.d3d_present()
+check('tracked, but the map not learned yet: no marker', cfg.track and cfg.track[1] == 0)
+for i = 1, 12 do player_x = i * 1.5; player_y = i * (i % 3); events.d3d_present() end
+check('the map learned: the target at its map point', cfg.track[1] == 1 and math.abs(cfg.track[2] - 0.749) < 1e-4 and math.abs(cfg.track[3] - 0.251) < 1e-4)
+events.packet_out({ id = 0x0F6, data = '' }); events.d3d_present()
+check('the game\'s track cancelled: no marker', cfg.track[1] == 0)
 game_sound_on = 0; played = nil
 events.mouse({ message = 0x201, x = 125, y = 205, blocked = false }); events.mouse({ message = 0x202, x = 125, y = 205, blocked = false })
 check('no sound when the game\'s sound is off', played == nil)

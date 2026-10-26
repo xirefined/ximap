@@ -77,6 +77,12 @@ when it is open), right after the buffs, while the map is shown. Left and right 
 and Y moves on (B gives the cursor back where it was); while the buttons have the cursor the game does not see those
 presses, and any other button goes to the game and gives it the cursor back. The sticks are left to the game.
 
+The tracked target (the game's Wide Scan track) is on the map as the compass shows it: the head of the game's menu
+cursor's arrow, tinted, pointing from you toward the target, at the target's place, or at the map's edge when it is
+further than the map shows. Where a place is on the map is learned as you walk (the Minimap plugin keeps you at its
+middle; your position against the map there gives the map's scale and place), and kept for each zone: in a zone not
+seen yet, walk a few yalms first.
+
 Commands: `/mmn`, `/mmn status`, `/mmn on | off`, `/mmn shape square | circle`, `/mmn size <n>`, `/mmn pad <n>`,
 `/mmn title <word> | none`, `/mmn radius <n>`, `/mmn vignette <0..1>`, `/mmn border <RRGGBB | AARRGGBB | off>`, `/mmn turn north | me | camera`, `/mmn buttons on | off`.
 Sizes are in the game's interface units (a 95-unit map is about 360 pixels at 4K).

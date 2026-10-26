@@ -23,7 +23,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.9.6';
+addon.version   = '0.9.7';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -36,6 +36,7 @@ local control  = require 'mmn_control';
 local plugin   = require 'mmn_plugin';
 local ui       = require 'mmn_ui';
 local buttons  = require 'mmn_buttons';
+local track    = require 'mmn_track';
 
 ffi.cdef[[
     int mmn_install(void* dev);
@@ -53,6 +54,8 @@ ffi.cdef[[
     unsigned mmn_dat_load(const char* ffxi, int* sheets);
     void mmn_window_type(int type);
     void mmn_button_cursor(int which);
+    void mmn_track(int on, float u, float v, uint32_t colour);
+    int mmn_map_point(double* out, int n);
     void mmn_turn(int turn, int flip);
     void mmn_style(float radius, uint32_t border, float border_w, float vignette);
 ]]
@@ -68,6 +71,8 @@ local defaults = T{
     vignette = 0,                             -- darker toward the map's edge (0..1)
     turn = '',                                -- 'north', 'me' (the plugin turns it), 'camera'; '': as the plugin is set
     buttons = true,                           -- the zoom buttons under the map
+    track_color = 0xc02080a0,                 -- the tracked target's marker (ARGB; 0x80 a channel's own)
+    track_fit = T{},                          -- per zone: how the world maps onto its map (learned as you move)
     zoom_step = 0.25,                         -- how much one press zooms
     click = '',                               -- a press's sound until the game has played its own click (a WAV here)
     hover = '',                               -- the sound when the mouse comes onto one
@@ -252,6 +257,7 @@ end);
 
 ashita.events.register('packet_in', 'mmn_packet_in', function (e)
     if (s == nil) then return; end
+    track.packet_in(e);
     if (e.id == control.ZONE_OUT) then
         if (control.zone_out(s, zone, plugin.read_ini)) then save(); end
     elseif (e.id == control.ZONE_IN) then
@@ -269,6 +275,8 @@ ashita.events.register('d3d_present', 'mmn_present', function ()
     apply_config(fade);
     map_shown = s.on and st.map and fade > 0.01;
     buttons.update(lib, s, map_shown, control.menu_name());
+    track.update(lib, s, zone);
+    if (track.dirty and os.clock() - (track.saved or 0) > 10) then track.dirty = false; track.saved = os.clock(); save(); end
     local gv = lib.mmn_sound_volume(1);
     if (gv <= 0 and gv ~= s.sound_vol) then s.sound_vol = gv; save(); end
     ui.draw({ s = s, save = save, status = st, k = k(), zone = zone, plugin = plugin, version = addon.version,
@@ -297,11 +305,21 @@ end);
 ashita.events.register('dinput_button', 'mmn_focus_di', function (e)
     if (focuslog ~= nil and e.button ~= nil and e.button < 32) then focus_note(('dinput button %d state %d (focus %s)'):fmt(e.button, e.state or -1, control.menu_name())); end
 end);
+-- (and the game's Wide Scan track packets, raw: 0x0F5 in, 0x0F6 out)
+local function hex(d, n) local t = {}; for i = 1, math.min(#d, n) do t[#t + 1] = ('%02x'):fmt(d:byte(i)); end return table.concat(t, ' '); end
+ashita.events.register('packet_in', 'mmn_focus_pin', function (e)
+    if (focuslog ~= nil and e.id == 0x0F5) then focus_note(('in 0x0F5 %s'):fmt(hex(e.data, 0x20))); end
+end);
+ashita.events.register('packet_out', 'mmn_focus_pout', function (e)
+    if (focuslog ~= nil and (e.id == 0x0F5 or e.id == 0x0F6)) then focus_note(('out 0x%03X %s'):fmt(e.id, hex(e.data, 0x20))); end
+end);
 ashita.events.register('d3d_present', 'mmn_focus_present', function ()
     if (focuslog == nil) then return; end
     local now = control.menu_name();
     if (now ~= focus_last) then focus_last = now; focus_note(('focus -> "%s"'):fmt(now)); end
 end);
+
+ashita.events.register('packet_out', 'mmn_packet_out', function (e) track.packet_out(e); end);
 
 -- the controller: the zoom buttons as a stop in the game's own Y cycle (see mmn_buttons.lua)
 local function buff_count()
