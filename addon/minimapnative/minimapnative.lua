@@ -23,7 +23,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.12.1';
+addon.version   = '0.12.2';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -313,7 +313,7 @@ ashita.events.register('d3d_present', 'mmn_present', function ()
     -- (the compass replaced: shown as the game shows its compass, never in a cutscene, whatever the rules)
     local by = nil;
     if (s.replace_compass) then by = lib.mmn_compass_seen() == 1 and not control.in_event(); end
-    local fade = control.update(s, ui.open[1] and ui.move[1] and not s.replace_compass, window_effect_off(), by);
+    local fade = control.update(s, ui.open[1] and ui.move[1] and not s.replace_compass, window_effect_off() or s.replace_compass, by);   -- (as the compass: at once)
     apply_config(fade);
     map_shown = s.on and st.map and fade > 0.01;
     buttons.update(lib, s, map_shown, control.menu_name());

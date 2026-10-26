@@ -923,6 +923,7 @@ static void label_note(const vtx_t *q) {
 static int g_replace;                        /* the option */
 static int g_cmp_run;                        /* inside the compass's run of draws this frame */
 static float g_cmp_c[2]; static DWORD g_cmp_seen;   /* the dial's middle, last frame; when the game last drew its compass */
+static int g_cmp_last;                       /* the game drew its compass in the last frame */
 static float g_wins[2][24][4]; static int g_nwins[2];   /* the game's windows (their backgrounds' boxes): this frame, last */
 static float g_placed[3];                    /* where the map is (its left, top and size, canvas texels), for the addon */
 /* the game's own window's background (a 128x128 tiled 1:1 from its top left): its box, this frame */
@@ -949,14 +950,15 @@ static int compass_anchor(float *x0, float *y1) {
 EXPORT void mmn_replace(int on) { g_replace = on; }
 /* (for the replay tool) the game's compass as if seen, its dial's middle at cx, cy */
 EXPORT void mmn_test_compass(float cx, float cy) { g_cmp_c[0] = cx; g_cmp_c[1] = cy; g_cmp_seen = GetTickCount() + 600000; }
-/* 1 when the game drew its compass lately (it shows it): the replacing window shows then */
-EXPORT int mmn_compass_seen(void) { return (LONG)(GetTickCount() - g_cmp_seen) < 250; }
+/* 1 when the game drew its compass in the last frame (it shows it): the replacing window shows then, and only then */
+EXPORT int mmn_compass_seen(void) { return g_cmp_last || (LONG)(GetTickCount() - g_cmp_seen) < 0; }
 /* where the map is (its left, top and size, canvas texels): out[0..2]; no more than n are written */
 EXPORT int mmn_placed(double *out, int n) { for (int i = 0; i < n && i < 3; i++) out[i] = g_placed[i]; return 3; }
 
 /* at the end of a frame: its line, in order */
 static void label_frame(void) {
     if (g_dial_seen && g_dial[2] > 0) { g_cmp_c[0] = g_dial[0] / g_dial[2]; g_cmp_c[1] = g_dial[1] / g_dial[2]; g_cmp_seen = GetTickCount(); }
+    g_cmp_last = g_dial_seen && g_dial[2] > 0;
     g_cmp_run = 0; g_nwins[g_cur] = 0;
     if (g_ltest) { g_nlch = 0; g_lorb = -1; g_dial_seen = 0; return; }
     for (int i = 1; i < g_nlch; i++) for (int j = i; j > 0 && g_lch[j - 1].x > g_lch[j].x; j--) { float x = g_lch[j].x; char c = g_lch[j].c; g_lch[j] = g_lch[j - 1]; g_lch[j - 1].x = x; g_lch[j - 1].c = c; }
