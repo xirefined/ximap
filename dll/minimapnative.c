@@ -881,6 +881,7 @@ static float g_dial_cum[NDQ], g_full_at[NDQ]; static int g_dial_nq;
 static struct { float x; char c; } g_lch[48]; static int g_nlch;   /* this frame's glyphs below the dial */
 static int g_lorb = -1;                      /* this frame's orb (its cell: row * 4 + column), or -1 */
 static char g_ltext[48]; static int g_ldays = -1;   /* last frame's line, and its orb */
+static char g_lread[48]; static DWORD g_lread_at;   /* the line as last read from the compass, and when */
 static int g_ltest;                          /* (the replay tool set the line) */
 /* a quad of the game's below the dial: a glyph (its texels a character's on the font sheet) or the orb */
 static void label_note(const vtx_t *q) {
@@ -960,6 +961,17 @@ static void label_frame(void) {
     } else g_cmp_vis = 0;
     g_cmp_run = 0; g_rep_drawn = 0; g_nwins[g_cur] = 0;
     if (g_ltest) { g_nlch = 0; g_lorb = -1; g_dial_seen = 0; return; }
+    /* no compass this frame (a menu over it, the game hiding it): the line as last read, its time going on (a
+     * Vana'diel minute is 2.4 seconds), its orb and place as they were */
+    if (!g_cmp_last) {
+        int h, m, n = 0;
+        if (g_lread[0] && sscanf(g_lread, "%d:%d%n", &h, &m, &n) == 2 && n > 0) {
+            int t = (h * 60 + m + (int)((GetTickCount() - g_lread_at) / 2400)) % 1440;
+            snprintf(g_ltext, sizeof g_ltext, "%d:%02d%s", t / 60, t % 60, g_lread + n);
+        }
+        g_nlch = 0; g_lorb = -1; g_dial_seen = 0;
+        return;
+    }
     for (int i = 1; i < g_nlch; i++) for (int j = i; j > 0 && g_lch[j - 1].x > g_lch[j].x; j--) { float x = g_lch[j].x; char c = g_lch[j].c; g_lch[j] = g_lch[j - 1]; g_lch[j - 1].x = x; g_lch[j - 1].c = c; }
     int n = 0;
     for (int i = 0; i < g_nlch && n < (int)sizeof g_ltext - 1; i++) g_ltext[n++] = g_lch[i].c;
@@ -969,6 +981,7 @@ static void label_frame(void) {
     n = (int)strlen(g_ltext);
     while (n > 0 && g_ltext[n - 1] == ' ') g_ltext[--n] = 0;
     g_ldays = g_lorb;
+    if (g_ltext[0]) { snprintf(g_lread, sizeof g_lread, "%s", g_ltext); g_lread_at = GetTickCount(); }
     g_nlch = 0; g_lorb = -1; g_dial_seen = 0;
 }
 
