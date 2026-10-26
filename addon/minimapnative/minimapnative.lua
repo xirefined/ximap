@@ -29,7 +29,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.15.2';
+addon.version   = '0.15.3';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -60,6 +60,8 @@ ffi.cdef[[
     void mmn_zone_name(const char* s);
     void mmn_zone_pad(float p);
     void mmn_prof(int on);
+    void mmn_effect_source(const void* n, const void* site);
+    int mmn_effect_length(void);
     int mmn_prof_read(double* out, int n);
     int QueryPerformanceCounter(int64_t* c);
     int QueryPerformanceFrequency(int64_t* f);
@@ -176,6 +178,7 @@ local function apply_config(alpha)
     if (lib == nil) then return; end
     lib.mmn_config(s.on and 1 or 0, s.pad, alpha, s.title);
     lib.mmn_replace(s.replace_compass and 1 or 0, replace_snap() and 1 or 0);
+    lib.mmn_effect_source(effect_n and ffi.cast('const void*', effect_n) or nil, effect_site and ffi.cast('const void*', effect_site) or nil);
     lib.mmn_window_alpha(s.window_opacity or 1);
     lib.mmn_layout(s.x >= 0 and s.x or 0, s.y >= 0 and s.y or 0, (s.x >= 0 and s.y >= 0) and s.size or 0);
     local bc = s.border and hex_color(s.border_color) or 0;
@@ -225,7 +228,16 @@ local function game_config(id)
     local ok, v = pcall(get_config, id);
     return ok and v or nil;
 end
-local function window_effect_off() return game_config(164) == 1; end
+-- the Window Effect's length in steps (the game's int: 25, what hdui sets for its speed, 0 with the option off), and
+-- the call where the game opens a window (hdui's step function there or not): only read, by the DLL
+local effect_n, effect_site = nil, nil;
+pcall(function ()
+    local p = ashita.memory.find(0, 0, 'F7D81BC024E783C019A3', 0, 0);
+    if (p ~= nil and p ~= 0) then effect_n = ashita.memory.read_uint32(p + 10); end
+    local q = ashita.memory.find(0, 0, 'E8????????E8????????6629462666396E267D04', 0, 0);
+    if (q ~= nil and q ~= 0) then effect_site = q; end
+end);
+local function window_effect_off() return game_config(164) == 1 or (lib ~= nil and effect_n ~= nil and lib.mmn_effect_length() == 0); end
 
 -- how the window opens and closes: 'game' (as the game's windows, in the DLL), 'fade' or 'instant'; with the game's
 -- Window Effect off, or no window to see (its opacity 0), at once

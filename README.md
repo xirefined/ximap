@@ -116,8 +116,10 @@ with the Window Effect on, as set in "Opens and closes" (below).
 With the game's Window Effect off (Config > Windows > Shared), the map shows and hides at once, as the game's windows
 do. With it on, the window opens and closes as the game's windows do (measured from the game's own drawing): it grows
 from its middle, empty, over about 0.4 s, with a faint copy of it growing past it and fading, and the map, buttons and
-text show once it is open; closing, the same backwards at half opacity, its contents gone at once. Or it fades in and
-out (replacing the compass: as much as the compass shows), or comes and goes at once (`/mmn effect game | fade |
+text show once it is open; closing, the same backwards at half opacity, its contents gone at once. Its length is the
+game's own (read from the game, never written): 25 steps, a step a frame at 60 fps, or with hdui's "Window animation
+speed" the length hdui sets, by real time, so the map's window keeps pace with the game's at any speed. Or it fades in
+and out (replacing the compass: as much as the compass shows), or comes and goes at once (`/mmn effect game | fade |
 instant`, or "Opens and closes" in `/mmn`, under The window). With the window's opacity at 0 there is no window to
 animate: the map comes and goes at once.
 

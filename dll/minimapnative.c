@@ -68,7 +68,7 @@ static LONGLONG pf_now(void) { LARGE_INTEGER t; QueryPerformanceCounter(&t); ret
 #define PF_IN LONGLONG pf0_ = (g_pf_depth++ == 0 && g_prof) ? (g_pf_calls++, pf_now()) : 0
 #define PF_OUT do { if (--g_pf_depth == 0 && pf0_) g_pf_total += pf_now() - pf0_; } while (0)
 #define NEXT(T, h, ...) ({ LONGLONG pn_ = (g_pf_depth == 1 && g_prof) ? pf_now() : 0; HRESULT nr_ = ((T)g_stack[h][inst])(__VA_ARGS__); \
-                           if (pn_) g_pf_next += pf_now() - pn_; nr_; })
+                           if (pn_) { g_pf_next += pf_now() - pn_; } nr_; })
 #define PASS(T, h, ...) do { if (!g_active || inst != g_top[h] - 1) return NEXT(T, h, __VA_ARGS__); } while (0)
 
 /* --- settings (from the addon) ---------------------------------------------------------------------------------- */
@@ -80,7 +80,12 @@ static float g_win_k = 1;                    /* the window's own opacity (its ba
  * Opening, the window grows from its middle by (n/25)^2, and a copy of it by 1.6 n/25 at (0.75 - n/25) of its
  * opacity (gone below 0); what is in it shows once it is open. Closing, the same backwards at half opacity, what is
  * in it gone at once. */
-static int g_eff_on, g_eff_want = 1, g_eff_frozen; static float g_eff_n = 25; static DWORD g_eff_t;
+static int g_eff_on, g_eff_want = 1, g_eff_frozen; static float g_eff_n = 25; static LONGLONG g_eff_t;
+/* (the game's own length of it, N steps: 25, or what hdui sets for its speed; 0 with the option off. With hdui's step
+ * function in the game's place it runs by real time, 240 steps a second; else as the game's, at least a step a frame,
+ * a step a 60 Hz tick. Only read: the game's int and the call at the opening's site, found by the addon) */
+static const volatile int *g_eff_np; static const uint8_t *g_eff_site; static int g_eff_N = 25, g_eff_timed;
+static void effect_source(void);
 
 /* --- the plugin's draws, held from one frame and drawn in the next frame's canvas ---------------------------------- */
 static const D3DRENDERSTATETYPE RS[] = { D3DRS_ZENABLE, D3DRS_ZWRITEENABLE, D3DRS_ALPHATESTENABLE, D3DRS_SRCBLEND,
@@ -1430,9 +1435,14 @@ static HRESULT hk_Present_(int inst, IDirect3DDevice8 *self, const RECT *a, cons
         LONGLONG o = g_pf_total - g_pf_next; if (o - g_pf_mark > g_pf_max) g_pf_max = o - g_pf_mark; g_pf_mark = o; g_pf_frames++;
     }
     restack();
-    {                                            /* (the Window Effect's step: toward open or closed) */
-        DWORD now = GetTickCount(); float dt = fminf((now - g_eff_t) / 1000.0f, 0.1f); g_eff_t = now;
-        if (g_eff_on && !g_eff_frozen) g_eff_n = fmaxf(0, fminf(25, g_eff_n + (g_eff_want ? 60 : -60) * dt));
+    {                                            /* (the Window Effect's step: toward open or closed, as the game's windows go) */
+        LARGE_INTEGER now, qf; QueryPerformanceCounter(&now); QueryPerformanceFrequency(&qf);
+        float dt = g_eff_t ? fminf((float)(now.QuadPart - g_eff_t) / (float)qf.QuadPart, 0.1f) : 0; g_eff_t = now.QuadPart;
+        effect_source();
+        if (g_eff_on && !g_eff_frozen && g_eff_N > 0) {
+            float steps = g_eff_timed ? dt * 240 : fmaxf(1, floorf(dt * 60 + 1e-3f));   /* (steps of N this frame) */
+            g_eff_n = fmaxf(0, fminf(25, g_eff_n + (g_eff_want ? 25 : -25) * steps / g_eff_N));
+        }
     }
     g_cur ^= 1; frame_clear(&g_fr[g_cur]);       /* this frame's held draws are drawn in the next */
     g_presents++;
@@ -1500,6 +1510,26 @@ EXPORT int mmn_uninstall(void) {
 }
 /* the Window Effect: on (else the window just as it is, shown or not by its alpha), and whether it is wanted shown (it
  * then opens, else closes, from where it is) */
+/* the game's Window Effect length (its int: the address of N) and the call where it opens a window (its first E8),
+ * found by the addon; NULL: not found (25 steps, the game's way) */
+EXPORT void mmn_effect_source(const void *n, const void *site) { g_eff_np = n; g_eff_site = site; }
+/* N, as last read: 0 with the game's option off */
+EXPORT int mmn_effect_length(void) { return g_eff_N; }
+static void effect_source(void) {
+    g_eff_N = 25; g_eff_timed = 0;
+    if (g_eff_np && !IsBadReadPtr((const void *)g_eff_np, 4)) { int n = *g_eff_np; g_eff_N = n < 0 ? 0 : n > 1000 ? 1000 : n; }
+    if (g_eff_site && !IsBadReadPtr(g_eff_site, 5) && g_eff_site[0] == 0xE8) {   /* (the call's target outside the game's code: hdui's) */
+        static uintptr_t lo, hi;
+        if (!hi) {
+            HMODULE g = GetModuleHandleA("FFXiMain.dll");
+            if (g) { const IMAGE_NT_HEADERS *nt = (const void *)((const uint8_t *)g + ((const IMAGE_DOS_HEADER *)g)->e_lfanew);
+                     lo = (uintptr_t)g; hi = lo + nt->OptionalHeader.SizeOfImage; }
+        }
+        int32_t rel; memcpy(&rel, g_eff_site + 1, 4);
+        uintptr_t to = (uintptr_t)g_eff_site + 5 + rel;
+        g_eff_timed = hi && (to < lo || to >= hi);
+    }
+}
 EXPORT void mmn_effect(int on, int want) {
     if (!on) g_eff_n = 25; else if (!g_eff_on) g_eff_n = want ? 25 : 0;   /* (switched on: where it is, not animated) */
     g_eff_on = on;
