@@ -72,6 +72,9 @@ ffi.load = function () return {
         return 9
     end,
     mmn_make_wav = function () return 0 end,
+    mmn_sound_click = function () return 0 end,
+    mmn_sound_volume = function (set) return -900 end,
+    mmn_play_sound = function (p, g) played = ffi.string(p) return 0 end,
     mmn_debug_watch_sounds = function () return 0 end,
     mmn_debug_watch_files = function (p) watched = p and ffi.string(p) or nil; return 3 end,
     mmn_turn = function (turn, flip) cfg.turn = turn end,

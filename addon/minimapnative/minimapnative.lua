@@ -24,7 +24,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.6.2';
+addon.version   = '0.7.0';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -48,6 +48,9 @@ ffi.cdef[[
     void mmn_buttons(int on, int hover, int press);
     int mmn_button_rects(double* out, int n);
     int mmn_make_wav(const char* spw, const char* wav, int rate);
+    int mmn_sound_click(const char* path);
+    int mmn_sound_volume(int set);
+    int mmn_play_sound(const char* path, float gain);
     void mmn_layout(float x, float y, float size);
     void mmn_cache(const char* dir);
     void mmn_turn(int turn, int flip);
@@ -68,6 +71,8 @@ local defaults = T{
     zoom_step = 0.25,                         -- how much one press zooms
     click = '',                               -- the sound a press makes: a WAV in the addon's folder ('' for none)
     hover = '',                               -- the sound when the mouse comes onto one
+    sound_gain = 1,                           -- the buttons' sounds, of the game's sound-effect volume (0..1)
+    sound_vol = 1,                            -- the game's volume on its click, last seen (hundredths of a dB; 1: not seen)
     x = -1, y = -1,                           -- where the map is (interface units); -1: where the plugin has it
     opacity = T{ map = 1, arrow = 1, monsters = 1, npcs = 1, players = 1 },
     show_when = T{ moving = true, during_events = false, in_combat = false, any_menu_open = false, window_open = false,
@@ -164,6 +169,8 @@ local function status_lines()
     end
     out[#out + 1] = st.map and ('The map is in the game\'s interface (%dx%d interface units, %d x %d on screen).'):fmt(st.cw, st.ch, st.bw, st.bh)
         or 'No map drawn by the plugin yet (hidden, loading, or the plugin is off).';
+    out[#out + 1] = s.sound_vol <= 0 and ('The buttons\' sounds follow the game\'s sound-effect volume (%.1f dB).'):fmt(s.sound_vol / 100)
+        or 'The buttons\' sounds will follow the game\'s sound-effect volume once the game plays its button click.';
     return out;
 end
 
@@ -215,6 +222,9 @@ ashita.events.register('load', 'mmn_load', function ()
     lib = l;
     lib.mmn_cache(dir);                         -- the game's window pieces, kept from before (drawn at once)
     make_sounds();
+    -- the game's sound-effect volume: read from its own plays of the click (and kept, for before it plays one)
+    if (s.click ~= '') then lib.mmn_sound_click(dir .. '\\' .. s.click); end
+    if (s.sound_vol <= 0) then lib.mmn_sound_volume(s.sound_vol); end
     apply_config(1);
     zone = AshitaCore:GetMemoryManager():GetParty():GetMemberZone(0);
     if (zone ~= nil and zone ~= 0) then control.zone_in(s, zone, plugin.command); end
@@ -252,6 +262,8 @@ ashita.events.register('d3d_present', 'mmn_present', function ()
     local fade = control.update(s, ui.open[1]);
     apply_config(fade);
     buttons.update(lib, s);
+    local gv = lib.mmn_sound_volume(1);
+    if (gv <= 0 and gv ~= s.sound_vol) then s.sound_vol = gv; save(); end
     ui.draw({ s = s, save = save, status = st, k = k(), zone = zone, plugin = plugin, version = addon.version,
               rules = control.RULES, resend = control.resend, status_lines = status_lines, hex_color = hex_color });
 end);
@@ -261,7 +273,7 @@ local function sound(which)
     local f = s[which];
     if (f == nil or f == '') then return; end
     local p = dir .. '\\' .. f;
-    if (ashita.fs.exists(p)) then ashita.misc.play_sound(p); end
+    if (ashita.fs.exists(p) and lib ~= nil) then lib.mmn_play_sound(p, s.sound_gain); end   -- (at the game's volume)
 end
 
 ashita.events.register('mouse', 'mmn_mouse', function (e)
@@ -311,7 +323,9 @@ ashita.events.register('command', 'mmn_command', function (e)
             else
                 local data = fi:read('*a'); fi:close();
                 local fo = io.open(('%s\\%s.wav'):fmt(dir, c), 'wb');
-                if (fo ~= nil) then fo:write(data); fo:close(); s[c] = c .. '.wav'; save(); sound(c); say(('The buttons\' %s sound is that one.'):fmt(c)); end
+                if (fo ~= nil) then fo:write(data); fo:close(); s[c] = c .. '.wav'; save();
+                    if (c == 'click') then lib.mmn_sound_click(dir .. '\\click.wav'); end
+                    sound(c); say(('The buttons\' %s sound is that one.'):fmt(c)); end
             end
         end
     elseif (c == 'buttons' and (v == 'on' or v == 'off')) then s.buttons = v == 'on'; save();

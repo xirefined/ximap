@@ -110,6 +110,10 @@ function ui.draw(env)
             end
         end
 
+        local sg = { s.sound_gain };
+        if (imgui.SliderFloat('Button sounds##mmn_sgain', sg, 0, 1, '%.2f')) then s.sound_gain = sg[1]; env.save(); end
+        tip('Of the game\'s own sound-effect volume (1: as loud as the game\'s buttons).');
+
         section('Opacity');
         for _, o in ipairs({ { 'map', 'Map' }, { 'arrow', 'My arrow' }, { 'monsters', 'Monsters' }, { 'npcs', 'NPCs' }, { 'players', 'Players' } }) do
             local c = { s.opacity[o[1]] };

@@ -118,7 +118,6 @@ static struct { void *t; UINT w, h; D3DFORMAT fmt; uint64_t hash; } g_alias[8]; 
 static int g_learn = 1;
 EXPORT void mmn_test_learn(int on) { g_learn = on; }
 #include "filewatch.h"
-#include "soundwatch.h"
 EXPORT void mmn_test_alias(void *t, UINT w, UINT h, DWORD fmt, uint64_t hash) {
     if (g_nalias < 8) { g_alias[g_nalias].t = t; g_alias[g_nalias].w = w; g_alias[g_nalias].h = h; g_alias[g_nalias].fmt = fmt; g_alias[g_nalias++].hash = hash; }
 }
@@ -799,6 +798,7 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
     }
 }
 
+#include "soundwatch.h"
 #include "buttons.h"
 
 /* our draws in the canvas: the window, the map in it, the window's lines and title over its edge */
@@ -995,7 +995,7 @@ EXPORT int mmn_install(void *dev) {
 EXPORT int mmn_uninstall(void) {
     if (!g_active) return 1;
     mmn_debug_watch_files(NULL);
-    mmn_debug_watch_sounds(NULL);
+    mmn_debug_watch_sounds(NULL); sound_hook(0); sound_release();
     g_active = 0;
     int clean = 1;
     for (int h = 0; h < NH; h++) {
