@@ -3,7 +3,7 @@
 *
 * The target: the game's track packets (incoming 0x0F5: its position X at 0x04, height at 0x08, Y at 0x0C, its index at
 * 0x12), and its live position from the entity list while it is near. Tracking ends with the game's cancel (outgoing
-* 0x0F6), a zone change, or no word of it for a while.
+* 0x0F6), a zone change, or no word of it for 3 seconds.
 *
 * Where it is on the map: the Minimap plugin keeps the player at its map's middle, and the DLL knows the map point
 * there (mmn_map_point). As the player moves, that point against the player's position (X east, Y north, the ground)
@@ -18,7 +18,8 @@ local struct = require 'struct';
 
 local track = T{ index = nil, x = nil, y = nil, heard = 0, names = {} };   -- names: from the Wide Scan list, by index
 
-local QUIET = 30;                                    -- (seconds without word of the target: no longer tracked)
+local QUIET = 3;                                     -- (seconds without word of the target: no longer tracked; the game
+                                                     -- sends it about every 0.4 s while it tracks, and no word when it stops)
 local N = 60;                                        -- (the points kept to fit)
 
 -- the fit: per map (its texture id), the points seen and the mapping
@@ -133,8 +134,8 @@ end
 -- (a target tracked from before the addon loaded, far away)
 function track.name(index)
     local ok, n = pcall(function () return AshitaCore:GetMemoryManager():GetEntity():GetName(index); end);
-    if (ok and type(n) == 'string' and n ~= '') then return n; end
-    return track.names[index] or zone_name(index) or '';
+    local function real(x) return type(x) == 'string' and x ~= '' and x:lower() ~= 'none' and x or nil; end   -- ("none": an empty slot)
+    return real(ok and n) or real(track.names[index]) or real(zone_name(index)) or '';
 end
 
 -- the game's track packets, and its Wide Scan list (0x0F4: an entry's index at 0x04, its name at 0x0C, 16 bytes)
