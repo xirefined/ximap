@@ -338,7 +338,7 @@ static void anim_rect(int a, float r[4]) {
     if (m->n == 0) { memcpy(r, ANIM_FIRST[a], 4 * sizeof(float)); return; }
     int k = m->cur;
     DWORD now = GetTickCount();
-    if (now - m->seen > 250 && m->n == 6 && m->dur > 0) k = (m->cur + (int)((now - m->changed) / m->dur)) % 6;   /* (the game draws none) */
+    if (now - m->seen > 50 && m->n == 6 && m->dur > 0) k = (m->cur + (int)((now - m->changed) / m->dur)) % 6;   /* (the game draws none: it draws its own every frame while shown) */
     memcpy(r, m->r[k], 4 * sizeof(float));
 }
 
@@ -743,11 +743,14 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
  * onto the map texture; it gives the target's map point. That point is put where it is on our map (the plugin's map
  * point to its screen, then turned and moved as the marks are). The marker is the compass's (measured from a
  * capture of the compass tracking): the tracking arrow (btwait), upright, pointing down, half its sheet's size, tinted
- * c02080f0, in the frame the game's own shows; its tip on the target, or, further than the map shows, at the map's
- * edge on the line from the player. */
+ * c02080f0, in the frame the game's own shows; its tip on the target, or, further than the map shows, astride the
+ * map's edge (its middle on it) on the line from the player: drawn then over the window's frame, after the game's
+ * copy of the canvas (on the map it is drawn with the map, under any game window over it). */
 static struct { int on; float u, v; DWORD c; } g_track;
 static double g_mp[4];                       /* the map point under the player: have, u, v, and the map's texture (an id) */
-static void draw_track(const maff_t *m, const place_t *p) {
+/* when: 0 with the map (in the canvas, and on the screen before the canvas's copy), 1 over it all (after the copy);
+ * it is drawn at the one its place calls for */
+static void draw_track(const maff_t *m, const place_t *p, int when) {
     if (!g_track.on || !g_t[T_ARROW]) return;
     /* the plugin's screen point (canvas texels) for the map point: the map's mapping turned round */
     float a = m->g[0][1], b = m->g[0][2], c = m->g[1][1], d = m->g[1][2], det = a * d - b * c;
@@ -758,10 +761,12 @@ static void draw_track(const maff_t *m, const place_t *p) {
     float dx = ox * p->c + oy * p->s, dy = -ox * p->s + oy * p->c;
     float r[4]; anim_rect(1, r);
     float w = (r[2] - r[0]) * 0.5f, h = (r[3] - r[1]) * 0.5f, rad = fmaxf(w, h) * 0.5f + 1;
-    /* (the arrow's middle, half its height above its tip, kept inside the crop) */
-    if (crop_dist(p->cx + dx, p->cy + dy - h / 2, p->cx, p->cy, p->h, p->rr) > -rad) {
+    /* (the arrow's middle, half its height above its tip: inside the crop it stays where it is; past it, onto the edge) */
+    int off = crop_dist(p->cx + dx, p->cy + dy - h / 2, p->cx, p->cy, p->h, p->rr) > -rad;
+    if (off != when) return;
+    if (off) {
         float lo = 0, hi = 1;
-        for (int i = 0; i < 24; i++) { float t = (lo + hi) / 2; if (crop_dist(p->cx + dx * t, p->cy + dy * t - h / 2, p->cx, p->cy, p->h, p->rr) > -rad) hi = t; else lo = t; }
+        for (int i = 0; i < 24; i++) { float t = (lo + hi) / 2; if (crop_dist(p->cx + dx * t, p->cy + dy * t - h / 2, p->cx, p->cy, p->h, p->rr) > 0) hi = t; else lo = t; }
         dx *= lo; dy *= lo;
     }
     float tx = p->cx + dx, ty = p->cy + dy;       /* (its tip) */
@@ -785,7 +790,7 @@ EXPORT int mmn_map_point(double *out, int n) { for (int i = 0; i < n && i < 4; i
  * set back to 0 there, and just before the game copies the canvas onto the screen, drawn again on the screen at full
  * resolution. Where a game window covers it, the canvas has alpha again and the window is copied over it; the
  * window around the map stays the game's. (If the copy were drawn without that test, it covers this: as before.) */
-static struct { int on; const frame_t *f; const rec_t *mr; const uint8_t *mv; maff_t m; place_t p; float sx, sy, d; } g_hr;
+static struct { int on, after; const frame_t *f; const rec_t *mr; const uint8_t *mv; maff_t m; place_t p; float sx, sy, d; } g_hr;
 static void clear_alpha(const place_t *p, float d) {
     float o[NOUT][2];
     outline(p->cx, p->cy, p->h, p->rr, d, o);
@@ -811,7 +816,21 @@ static void draw_sharp(void) {
     if (g_vignette > 0.004f) vignette(&g_hr.p);
     if ((g_border >> 24) && g_border_w > 0) { flat_states(); border(&g_hr.p); }
     draw_marks(g_hr.f, g_hr.sx, g_hr.sy, &g_hr.p);
-    draw_track(&g_hr.m, &g_hr.p);
+    draw_track(&g_hr.m, &g_hr.p, 0);
+    g_okx = g_oky = 1; g_alpha = a;
+    states_set(&keep); states_release(&keep);
+    g_self--;
+    g_hr.after = 1;
+}
+/* on the screen, after the game's copy of the canvas: the tracking arrow astride the map's edge */
+static void draw_after(void) {
+    if (!g_hr.after) return;
+    g_hr.after = 0;
+    g_self++;
+    states_t keep; states_get(&keep);
+    g_okx = g_hr.sx; g_oky = g_hr.sy;
+    float a = g_alpha; g_alpha = g_hr.d;
+    draw_track(&g_hr.m, &g_hr.p, 1);
     g_okx = g_oky = 1; g_alpha = a;
     states_set(&keep); states_release(&keep);
     g_self--;
@@ -863,7 +882,7 @@ static void draw_ours(void) {
     /* (the vignette: only on the screen, with the sharp map; in the canvas it would be cleared with the map anyway) */
     if ((g_border >> 24) && g_border_w > 0) { flat_states(); border(&p); }
     draw_marks(f, sx, sy, &p);
-    draw_track(&m, &p);
+    draw_track(&m, &p, 0);
     /* the map's place in the canvas cleared to alpha 0 (to the border's outer edge when it is opaque), for the sharp
      * map drawn on the screen before the canvas is copied over it */
     clear_alpha(&p, (g_border >> 24) == 0xff && g_border_w > 0 ? -g_border_w : 0);
@@ -944,7 +963,12 @@ static HRESULT hk_DrawPrimitiveUP_(int inst, IDirect3DDevice8 *self, D3DPRIMITIV
     if (g_rt_bb && g_hr.on && covers(v, nv, stride)) {
         IDirect3DBaseTexture8 *t = game_tex0(self); D3DSURFACE_DESC td;
         if (t && IDirect3DBaseTexture8_GetType(t) == D3DRTYPE_TEXTURE && SUCCEEDED(IDirect3DTexture8_GetLevelDesc((IDirect3DTexture8 *)t, 0, &td)) &&
-            td.Width == g_cw && td.Height == g_ch) draw_sharp();
+            td.Width == g_cw && td.Height == g_ch) {
+            draw_sharp();
+            HRESULT r = NEXT(DPUP_t, H_DPUP, self, pt, count, v, stride);
+            draw_after();
+            return r;
+        }
     }
     /* the plugin's map: a screen-space strip of two textures (the map, its mask) on the back buffer */
     if (g_rt_bb && !g_plugin && pt == D3DPT_TRIANGLESTRIP && count == 2 && stride == 36) {
@@ -989,7 +1013,7 @@ static HRESULT hk_EndScene_(int inst, IDirect3DDevice8 *self) {
 static HRESULT hk_Present_(int inst, IDirect3DDevice8 *self, const RECT *a, const RECT *b, HWND w, const RGNDATA *r) {
     PASS(Present_t, H_PRESENT, self, a, b, w, r);
     g_cur ^= 1; frame_clear(&g_fr[g_cur]);       /* this frame's held draws are drawn in the next */
-    g_drawn = 0; g_plugin = 0; g_view_seen = 0; g_hr.on = 0;
+    g_drawn = 0; g_plugin = 0; g_view_seen = 0; g_hr.on = g_hr.after = 0;
     return NEXT(Present_t, H_PRESENT, self, a, b, w, r);
 }
 static void release_all(void) {
