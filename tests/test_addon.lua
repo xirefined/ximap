@@ -78,6 +78,7 @@ ffi.load = function () return {
     mmn_restacks = function () return 1 end,
     mmn_zone_name = function (z) zone_sent = ffi.string(z) end,
     mmn_zone_pad = function (p) cfg.zpad = p end,
+    mmn_zone_wrap = function (on) cfg.zwrap = on end,
     mmn_prof = function (on) prof_on = on end,
     mmn_effect_length = function () return 25 end,
     mmn_effect_info = function (o, n) o[0] = 50; o[1] = 1; o[2] = 1; o[3] = 1; o[4] = 1; if n > 5 then o[5] = 2; o[6] = 240; o[7] = 50; o[8] = 50; o[9] = 1234 end return 10 end,

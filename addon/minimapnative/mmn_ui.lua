@@ -72,6 +72,9 @@ function ui.draw(env)
             ch, v = int_slider('Zone name padding##mmn_zpad', (s.zone_pad or -1) >= 0 and s.zone_pad or s.pad, 0, 40, '%d');
             if (ch) then s.zone_pad = v; env.save(); end
             tip('Room above the zone\'s name and below it (at least 7 with a title). Until moved, the window\'s padding.');
+            local zw = { s.zone_wrap == true };
+            if (imgui.Checkbox('Wrap a long zone name##mmn_zwrap', zw)) then s.zone_wrap = zw[1]; env.save(); end
+            tip('Too long for the window: on more lines, broken at its spaces (or after a dash), three at most. Off, or one long word: cut with "...".');
         end
         local t = { s.title };
         if (imgui.InputText('Title##mmn_title', t, 24)) then s.title = t[1]:gsub('[^%a ]', ''); env.save(); end

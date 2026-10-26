@@ -91,6 +91,14 @@ def main():
     z = run(dll, cap, PLACE + [LABEL, 'zone=Port_Bastok'])
     check('the zone\'s name: a row above the map, the map and the bottom as they were', z and z['win'][1] < Y0 - 10 and z['map'] == base['map'] and z['win'][3] == Y1,
           z and str(z['win']))
+    LONG = 'zone=Ru\'Lude_Gardens_of_the_Long_Name_Test'
+    zc, zw = run(dll, cap, PLACE + ['label=12:34,2', LONG]), run(dll, cap, PLACE + ['label=12:34,2', LONG, 'zonewrap'])
+    check('a long zone name wrapped: more lines, the window taller at the top, the map as it was', zc and zw and zw['win'][1] < zc['win'][1] - 8 and zw['map'] == zc['map'],
+          zc and zw and '%s %s' % (zc['win'], zw['win']))
+    zs, zsw = run(dll, cap, PLACE + ['label=12:34,2', 'zone=Port_Bastok']), run(dll, cap, PLACE + ['label=12:34,2', 'zone=Port_Bastok', 'zonewrap'])
+    check('a short zone name, wrapping on: one line as before', zs and zsw and zs['win'] == zsw['win'])
+    one = run(dll, cap, PLACE + ['label=12:34,2', 'zone=Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'zonewrap'])
+    check('one word too long, wrapping on: cut, one line', one and zs and one['win'] == zs['win'])
     for pad, zpad in ((8, None), (16, None), (8, 20)):   # (the zone's padding, or the window's, above its name and below it)
         zz = run(dll, cap, [o if not o.startswith('pad=') else 'pad=%d' % pad for o in PLACE] + ['label=12:34,2', 'zone=Port_Bastok'] + (['zonepad=%d' % zpad] if zpad else []))
         zp = zpad or pad

@@ -1038,6 +1038,29 @@ static char g_zname[64];                     /* the zone's name, above the map (
 EXPORT void mmn_zone_name(const char *s) { snprintf(g_zname, sizeof g_zname, "%s", s ? s : ""); }
 static float g_zpad = -1;                    /* the room above the zone's name and below it (-1: the window's padding) */
 EXPORT void mmn_zone_pad(float p) { g_zpad = p; }
+static int g_zwrap;                          /* the zone's name wrapped (at its spaces, or after a dash) when too long */
+EXPORT void mmn_zone_wrap(int on) { g_zwrap = on; }
+static float text_width(const char *s, int n);
+/* s in lines no wider than w (texels at size k), broken at a space (dropped) or after a dash, three at most; a word
+ * too long for a line, or what is left after the third, is that line's whole rest (cut with "..." when drawn).
+ * Returns how many */
+enum { ZLINES = 3 };
+static int wrap_lines(const char *s, float w, float k, char out[ZLINES][64]) {
+    int n = 0, len = (int)strlen(s), at = 0;
+    while (at < len && n < ZLINES) {
+        while (s[at] == ' ') at++;
+        int rest = len - at, end = -1, next = -1;
+        if (n == ZLINES - 1 || text_width(s + at, rest) * k <= w) { end = rest; next = rest; }
+        else for (int i = 1; i < rest; i++) {    /* (the last break that fits) */
+            int e = s[at + i] == ' ' ? i : s[at + i - 1] == '-' ? i : -1;
+            if (e > 0 && text_width(s + at, e) * k <= w) { end = e; next = s[at + i] == ' ' ? i + 1 : i; }
+        }
+        if (end < 0) { end = rest; next = rest; }   /* (one word too long: the rest, cut) */
+        snprintf(out[n++], 64, "%.*s", end, s + at);
+        at += next;
+    }
+    return n;
+}
 static float text_width(const char *s, int n) {
     float w = 0;
     for (int i = 0; i < n && s[i]; i++) { unsigned c = (unsigned char)s[i]; if (c < 0x20 || c > 0x7e) c = '?'; w += FONT0[c - 0x20].adv - 1; }
@@ -1146,7 +1169,10 @@ static void draw_ours_(void) {
     /* the zone's name above the map, in a row of its own: its padding (or the window's) above its text and below it
      * (at least 7 with a title, whose letters reach that far below the window's top) */
     int zon = g_zname[0] && g_t[T_FONT] && win;
-    float zp = fmaxf(g_zpad >= 0 ? g_zpad : g_pad, g_title[0] && g_t[T_TITLE] ? 7 : 2), zrow = zon ? 2 * zp + ceilf(11 * tn) - g_pad : 0;
+    char zl[ZLINES][64]; int zn = 0;
+    if (zon) { if (g_zwrap) zn = wrap_lines(g_zname, (X1 - 8) - (X0 + 8), tn, zl); else { snprintf(zl[0], 64, "%s", g_zname); zn = 1; } }
+    float zstep = ceilf(12 * tn);                /* (from one of its lines to the next) */
+    float zp = fmaxf(g_zpad >= 0 ? g_zpad : g_pad, g_title[0] && g_t[T_TITLE] ? 7 : 2), zrow = zon ? 2 * zp + ceilf(11 * tn) + (zn - 1) * zstep - g_pad : 0;
     Y0 -= zrow;
     float rows = (beside ? BTN : 0) + labrow + namerow;
     if (rows > 0) Y1 += rows + bm;                  /* (the rows, then the window's padding below them) */
@@ -1216,7 +1242,7 @@ static void draw_ours_(void) {
         }
     }
     if (name) draw_text(X0 + 8, floorf(Y1 - bm - 11 * tn) + 0.5f, g_name, X1 - 8, 0xc0808080, tn);
-    if (zon) draw_text(X0 + 8, floorf(Y0 + zp) + 0.5f, g_zname, X1 - 8, 0xc0808080, tn);
+    for (int i = 0; zon && i < zn; i++) draw_text(X0 + 8, floorf(Y0 + zp + i * zstep) + 0.5f, zl[i], X1 - 8, 0xc0808080, tn);
     draw_btn_cursor();
     states_set(&keep); states_release(&keep);
     g_alpha = keep_alpha;

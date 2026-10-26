@@ -29,7 +29,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.15.10';
+addon.version   = '0.15.11';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -59,6 +59,7 @@ ffi.cdef[[
     int mmn_restacks(void);
     void mmn_zone_name(const char* s);
     void mmn_zone_pad(float p);
+    void mmn_zone_wrap(int on);
     void mmn_prof(int on);
     int mmn_effect_length(void);
     int mmn_effect_info(double* out, int n);
@@ -104,6 +105,7 @@ local defaults = T{
     label_place = true,                       -- ... and where you are ("(K-7)")
     zone_name = false,                        -- the zone's name above the map, in the window
     zone_pad = -1,                            -- ... the room above it and below it (-1: the window's padding)
+    zone_wrap = false,                        -- ... wrapped at its spaces (or after a dash) when too long, else cut
     text_size = 1,                            -- the window's text (time, place, tracked name): 1 its size for the window
     compass = true,                           -- the compass's N E S W on the map's edge
     compass_north = false,                    -- ... only its N
@@ -444,6 +446,7 @@ present = function ()
     local zn = s.zone_name and zone_text(zone) or '';
     if (zn ~= zone_sent) then lib.mmn_zone_name(zn); zone_sent = zn; end
     lib.mmn_zone_pad(s.zone_pad or -1);
+    lib.mmn_zone_wrap(s.zone_wrap and 1 or 0);
     lib.mmn_label(s.replace_compass and 3 or ((s.label_time and 1 or 0) + (s.label_place and 2 or 0)));   -- (the compass's line: in the window, its only place)
     if (track.dirty and os.clock() - (track.saved or 0) > 10) then track.dirty = false; track.saved = os.clock(); save(); end
     local gv = lib.mmn_sound_volume(1);
@@ -517,10 +520,11 @@ ashita.events.register('command', 'mmn_command', function (e)
         lib.mmn_prof(1); perf = { t0 = os.clock(), lua = 0, max = 0, n = 0 };
         say('Measuring for ten seconds: play as usual (open menus, move about).');
     elseif (c == 'zone' and (v == 'on' or v == 'off')) then s.zone_name = v == 'on'; save();
+    elseif (c == 'zonewrap' and (v == 'on' or v == 'off')) then s.zone_wrap = v == 'on'; save();
     elseif (c == 'zonepad' and tonumber(v)) then s.zone_pad = math.max(-1, math.min(40, tonumber(v))); save();
     elseif (c == 'effect' and (v == 'game' or v == 'fade' or v == 'instant')) then s.show_motion = v; save();
     elseif (c == 'text' and tonumber(v)) then s.text_size = math.max(0.4, math.min(2, tonumber(v))); save();
     elseif (c == 'compass' and (v == 'on' or v == 'off' or v == 'north')) then s.compass = v ~= 'off'; s.compass_north = v == 'north'; save();
     elseif (c == 'title' and v ~= nil) then s.title = v == 'none' and '' or table.concat(args, ' ', 3):gsub('[^%a ]', ''); save();
-    else say('/mmn, /mmn status, /mmn on | off, /mmn size <n>, /mmn pad <n>, /mmn title <word> | none, /mmn radius <n>, /mmn vignette <0..1>, /mmn border <RRGGBB> | off, /mmn turn north | me | camera, /mmn buttons on | off, /mmn compass on | north | off | replace | keep, /mmn frame <0..1>, /mmn text <0.4..2>, /mmn effect game | fade | instant, /mmn time on | off, /mmn place on | off, /mmn zone on | off, /mmn zonepad <n> | -1, /mmn perf'); end
+    else say('/mmn, /mmn status, /mmn on | off, /mmn size <n>, /mmn pad <n>, /mmn title <word> | none, /mmn radius <n>, /mmn vignette <0..1>, /mmn border <RRGGBB> | off, /mmn turn north | me | camera, /mmn buttons on | off, /mmn compass on | north | off | replace | keep, /mmn frame <0..1>, /mmn text <0.4..2>, /mmn effect game | fade | instant, /mmn time on | off, /mmn place on | off, /mmn zone on | off, /mmn zonepad <n> | -1, /mmn zonewrap on | off, /mmn perf'); end
 end);

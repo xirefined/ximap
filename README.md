@@ -104,7 +104,9 @@ right; below them, while you track a target, its name. The text grows and shrink
 would be too small beside the buttons it takes a row of its own. The window is a row taller only while there is a
 name. Above the map, the zone's name, if you want it (`/mmn zone on | off`, or "Zone name" in `/mmn`): in a row of
 its own, with its own padding above it and below it ("Zone name padding", or `/mmn zonepad <n>`; until set, the
-window's padding; at least 7 with a title).
+window's padding; at least 7 with a title). Too long for the window it is cut with "...", or, if you like ("Wrap a
+long zone name", `/mmn zonewrap on | off`), on up to three lines broken at its spaces or after a dash (one word too
+long is still cut).
 
 Replacing the game's compass (`/mmn compass replace | keep`, or "Replace the game's compass" in `/mmn`): the
 compass and the line under it are not drawn, and the map's window takes their place, docked as the game docks
