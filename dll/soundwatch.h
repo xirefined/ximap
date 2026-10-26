@@ -1,7 +1,9 @@
-/* For finding the game's own sound for a thing it does (its buttons' click): while on, every sound buffer the game
- * starts playing (DirectSound's IDirectSoundBuffer::Play, patched in its class's vtable, which all secondary buffers
- * share: found from a buffer of our own) is written out once as a WAV in a folder, numbered in the order they are
- * first played, with a log line and the time. A research tool: off unless asked for, put back when off. */
+/* For finding the game's own sound for a thing it does (its buttons' hover and click): while on, every sound buffer
+ * the game starts playing (DirectSound's IDirectSoundBuffer::Play, patched in its class's vtable, which all secondary
+ * buffers share: found from a buffer of our own) is written out as a WAV in a folder, once for each speed it is played
+ * at (the game plays one sound at different pitches by its frequency: the WAV's rate is that frequency, so it sounds as
+ * the game played it), numbered in the order they are first played; every play is logged with its time and frequency.
+ * A research tool: off unless asked for, put back when off. */
 #include <mmsystem.h>
 #include <dsound.h>
 
@@ -9,18 +11,31 @@ typedef HRESULT(__stdcall *DSBPlay_t)(IDirectSoundBuffer *, DWORD, DWORD, DWORD)
 static DSBPlay_t g_dsb_play;                  /* the original */
 static void **g_dsb_slot;                     /* the vtable slot patched */
 static char g_sw_dir[MAX_PATH];
-static void *g_sw_seen[512]; static int g_sw_nseen, g_sw_count;
+static struct { void *b; DWORD hz; int n; } g_sw_seen[512];
+static int g_sw_nseen, g_sw_count;
 
+static void sw_log(int n, DWORD hz, DWORD bytes) {
+    char path[MAX_PATH]; snprintf(path, sizeof path, "%s\\sounds.log", g_sw_dir);
+    FILE *f = fopen(path, "a");
+    if (!f) return;
+    SYSTEMTIME t; GetLocalTime(&t);
+    fprintf(f, "%02d:%02d:%02d.%03d played sound%03d.wav at %lu Hz (%lu bytes)\n", t.wHour, t.wMinute, t.wSecond, t.wMilliseconds, n,
+            (unsigned long)hz, (unsigned long)bytes);
+    fclose(f);
+}
 static void sw_dump(IDirectSoundBuffer *b) {
-    for (int i = 0; i < g_sw_nseen; i++) if (g_sw_seen[i] == b) return;
-    if (g_sw_nseen < 512) g_sw_seen[g_sw_nseen++] = b;
+    DWORD hz = 0;
+    IDirectSoundBuffer_GetFrequency(b, &hz);
+    for (int i = 0; i < g_sw_nseen; i++) if (g_sw_seen[i].b == b && g_sw_seen[i].hz == hz) { sw_log(g_sw_seen[i].n, hz, 0); return; }
     WAVEFORMATEX wf; DWORD got = 0; DSBCAPS caps = { sizeof caps };
     if (FAILED(IDirectSoundBuffer_GetFormat(b, &wf, sizeof wf, &got)) || FAILED(IDirectSoundBuffer_GetCaps(b, &caps))) return;
     if (wf.wFormatTag != WAVE_FORMAT_PCM || caps.dwBufferBytes == 0 || caps.dwBufferBytes > (8u << 20)) return;
+    if (hz) { wf.nSamplesPerSec = hz; wf.nAvgBytesPerSec = hz * wf.nBlockAlign; }   /* (as the game plays it) */
     void *p1, *p2; DWORD n1, n2;
     if (FAILED(IDirectSoundBuffer_Lock(b, 0, 0, &p1, &n1, &p2, &n2, DSBLOCK_ENTIREBUFFER))) return;
-    char path[MAX_PATH]; int n = ++g_sw_count;
-    snprintf(path, sizeof path, "%s\\sound%03d.wav", g_sw_dir, n);
+    int n = ++g_sw_count;
+    if (g_sw_nseen < 512) { g_sw_seen[g_sw_nseen].b = b; g_sw_seen[g_sw_nseen].hz = hz; g_sw_seen[g_sw_nseen++].n = n; }
+    char path[MAX_PATH]; snprintf(path, sizeof path, "%s\\sound%03d.wav", g_sw_dir, n);
     FILE *f = fopen(path, "wb");
     if (f) {
         uint32_t bytes = n1 + (p2 ? n2 : 0), riff = 36 + bytes, fl = 16;
@@ -30,13 +45,7 @@ static void sw_dump(IDirectSoundBuffer *b) {
         fclose(f);
     }
     IDirectSoundBuffer_Unlock(b, p1, n1, p2, n2);
-    snprintf(path, sizeof path, "%s\\sounds.log", g_sw_dir);
-    if ((f = fopen(path, "a")) != NULL) {
-        SYSTEMTIME t; GetLocalTime(&t);
-        fprintf(f, "%02d:%02d:%02d.%03d sound%03d.wav %lu Hz, %u ch, %lu bytes\n", t.wHour, t.wMinute, t.wSecond, t.wMilliseconds, n,
-                (unsigned long)wf.nSamplesPerSec, wf.nChannels, (unsigned long)caps.dwBufferBytes);
-        fclose(f);
-    }
+    sw_log(n, hz, caps.dwBufferBytes);
 }
 static HRESULT __stdcall sw_Play(IDirectSoundBuffer *b, DWORD r, DWORD p, DWORD fl) {
     if (g_sw_dir[0]) sw_dump(b);
@@ -58,7 +67,7 @@ EXPORT int mmn_debug_watch_sounds(const char *dir) {
     if (!create || FAILED(create(NULL, &d, NULL))) return 1;
     IDirectSound_SetCooperativeLevel(d, GetDesktopWindow(), DSSCL_NORMAL);
     WAVEFORMATEX wf = { WAVE_FORMAT_PCM, 1, 22050, 44100, 2, 16, 0 };
-    DSBUFFERDESC bd = { sizeof bd, 0, 4096, 0, &wf };
+    DSBUFFERDESC bd = { sizeof bd, DSBCAPS_CTRLFREQUENCY, 4096, 0, &wf };
     if (FAILED(IDirectSound_CreateSoundBuffer(d, &bd, &buf, NULL))) { IDirectSound_Release(d); return 2; }
     void **vt = *(void ***)buf;
     g_dsb_slot = &vt[offsetof(IDirectSoundBufferVtbl, Play) / sizeof(void *)];

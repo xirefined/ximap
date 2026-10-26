@@ -24,7 +24,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.6.0';
+addon.version   = '0.6.1';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -66,7 +66,8 @@ local defaults = T{
     turn = '',                                -- 'north', 'me' (the plugin turns it), 'camera'; '': as the plugin is set
     buttons = true,                           -- the zoom buttons under the map
     zoom_step = 0.25,                         -- how much one press zooms
-    click = '',                               -- the click they make: a WAV in the addon's folder ('' for none)
+    click = '',                               -- the sound a press makes: a WAV in the addon's folder ('' for none)
+    hover = '',                               -- the sound when the mouse comes onto one
     x = -1, y = -1,                           -- where the map is (interface units); -1: where the plugin has it
     opacity = T{ map = 1, arrow = 1, monsters = 1, npcs = 1, players = 1 },
     show_when = T{ moving = true, during_events = false, in_combat = false, any_menu_open = false, window_open = false,
@@ -230,16 +231,17 @@ ashita.events.register('d3d_present', 'mmn_present', function ()
               rules = control.RULES, resend = control.resend, status_lines = status_lines, hex_color = hex_color });
 end);
 
--- the buttons' click: the game's own sound, caught as it played it (see /mmn soundcatch), from the addon's folder
-local function click()
-    if (s.click == nil or s.click == '') then return; end
-    local p = dir .. '\\' .. s.click;
+-- the buttons' sounds: the game's own, caught as it played them (see /mmn soundcatch), from the addon's folder
+local function sound(which)
+    local f = s[which];
+    if (f == nil or f == '') then return; end
+    local p = dir .. '\\' .. f;
     if (ashita.fs.exists(p)) then ashita.misc.play_sound(p); end
 end
 
 ashita.events.register('mouse', 'mmn_mouse', function (e)
     if (lib == nil or s == nil) then return; end
-    local env = { s = s, zone = zone, ini = plugin.read_ini, command = plugin.command, save = save, click = click };
+    local env = { s = s, zone = zone, ini = plugin.read_ini, command = plugin.command, save = save, sound = sound };
     if (buttons.mouse(e, env)) then e.blocked = true; end
 end);
 
@@ -275,19 +277,19 @@ ashita.events.register('command', 'mmn_command', function (e)
             say(r == 0 and ('Writing each sound the game plays to %s\\sounds (sounds.log has the times). Click one of the game\'s buttons, then /mmn soundcatch off.'):fmt(dir)
                 or ('The sounds could not be watched (%d).'):fmt(r));
         else lib.mmn_debug_watch_sounds(nil); say('Sound catching off.'); end
-    elseif (c == 'click' and v ~= nil) then
-        if (v == 'none') then s.click = ''; save(); say('The buttons make no sound.');
+    elseif ((c == 'click' or c == 'hover') and v ~= nil) then
+        if (v == 'none') then s[c] = ''; save(); say(('No %s sound.'):fmt(c));
         else
             local from = ('%s\\sounds\\%s.wav'):fmt(dir, v:gsub('%.wav$', ''));
             local fi = io.open(from, 'rb');
             if (fi == nil) then say(('No %s.'):fmt(from));
             else
                 local data = fi:read('*a'); fi:close();
-                local fo = io.open(dir .. '\\click.wav', 'wb');
-                if (fo ~= nil) then fo:write(data); fo:close(); s.click = 'click.wav'; save(); click(); say('The buttons click with that sound.'); end
+                local fo = io.open(('%s\\%s.wav'):fmt(dir, c), 'wb');
+                if (fo ~= nil) then fo:write(data); fo:close(); s[c] = c .. '.wav'; save(); sound(c); say(('The buttons\' %s sound is that one.'):fmt(c)); end
             end
         end
     elseif (c == 'buttons' and (v == 'on' or v == 'off')) then s.buttons = v == 'on'; save();
     elseif (c == 'title' and v ~= nil) then s.title = v == 'none' and '' or table.concat(args, ' ', 3):gsub('[^%a ]', ''); save();
-    else say('/mmn, /mmn status, /mmn on | off, /mmn shape square | circle, /mmn size <n>, /mmn pad <n>, /mmn title <word> | none, /mmn radius <n>, /mmn vignette <0..1>, /mmn border <RRGGBB> | off, /mmn turn north | me | camera, /mmn buttons on | off, /mmn click <soundNNN> | none, /mmn soundcatch on | off'); end
+    else say('/mmn, /mmn status, /mmn on | off, /mmn shape square | circle, /mmn size <n>, /mmn pad <n>, /mmn title <word> | none, /mmn radius <n>, /mmn vignette <0..1>, /mmn border <RRGGBB> | off, /mmn turn north | me | camera, /mmn buttons on | off, /mmn click <soundNNN> | none, /mmn hover <soundNNN> | none, /mmn soundcatch on | off'); end
 end);

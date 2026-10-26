@@ -1,6 +1,7 @@
 --[[
 * minimapnative - the zoom buttons under the map: the mouse over them (hover, press, release), the zoom they change
-* (the plugin's, kept for the zone), and the game's own click sound when one is pressed.
+* (the plugin's, kept for the zone), and the game's own sounds: one when the mouse comes onto a button, one when it
+* is pressed.
 --]]
 
 require 'common';
@@ -27,7 +28,7 @@ function buttons.update(lib, s)
     lib.mmn_buttons(s.buttons and 1 or 0, buttons.hover, buttons.press);
 end
 
--- the zoom one step out (0) or in (1), for this zone; env: s, zone, ini (the plugin's settings), command, save, click
+-- the zoom one step out (0) or in (1), for this zone; env: s, zone, ini (the plugin's settings), command, save, sound
 local function zoom(env, i)
     local s = env.s;
     local t = env.ini();
@@ -37,7 +38,7 @@ local function zoom(env, i)
     z = math.floor(z * 100 + 0.5) / 100;
     env.command(('/minimap zoom %.2f'):fmt(z));
     if (env.zone ~= nil) then s.zoom[tostring(env.zone)] = z; env.save(); end
-    env.click();
+    env.sound('click');
 end
 
 -- the mouse: over a button it is the button's (the game does not see it); returns true when it was
@@ -45,6 +46,7 @@ function buttons.mouse(e, env)
     if (not env.s.buttons) then return false; end
     local b = hit(e.x, e.y);
     if (e.message == WM_MOUSEMOVE) then
+        if (b >= 0 and b ~= buttons.hover) then env.sound('hover'); end   -- (onto a button: the game's hover sound)
         buttons.hover = b;
         return false;
     elseif (e.message == WM_LBUTTONDOWN) then
