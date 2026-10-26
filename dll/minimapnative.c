@@ -85,6 +85,10 @@ static int g_eff_on, g_eff_want = 1, g_eff_frozen; static float g_eff_n = 25; st
  * function in the game's place it runs by real time, 240 steps a second; else as the game's, at least a step a frame,
  * a step a 60 Hz tick. Only read: the game's int and the call at the opening's site, found by the addon) */
 static const volatile int *g_eff_np; static const uint8_t *g_eff_site; static int g_eff_N = 25, g_eff_timed;
+static float g_eff_rate = 240;               /* (steps a second, timed) */
+/* hdui's state, as hdui shares it ("Local\hdui_state_<pid>", read only; a seqlock: seq odd while it writes) */
+typedef struct { uint32_t abi, size, seq, live, frame; float winspeed; int32_t wfx_hdui, wfx_n, wfx_steps_per_tick; char version[16]; } hdui_state_t;
+static const volatile uint8_t *g_hs; static hdui_state_t g_hsc; static int g_hs_ok;   /* (the block; its last good copy; that copy is) */
 static void effect_source(void);
 
 /* --- the plugin's draws, held from one frame and drawn in the next frame's canvas ---------------------------------- */
@@ -1440,7 +1444,7 @@ static HRESULT hk_Present_(int inst, IDirect3DDevice8 *self, const RECT *a, cons
         float dt = g_eff_t ? fminf((float)(now.QuadPart - g_eff_t) / (float)qf.QuadPart, 0.1f) : 0; g_eff_t = now.QuadPart;
         effect_source();
         if (g_eff_on && !g_eff_frozen && g_eff_N > 0) {
-            float steps = g_eff_timed ? dt * 240 : fmaxf(1, floorf(dt * 60 + 1e-3f));   /* (steps of N this frame) */
+            float steps = g_eff_timed ? dt * g_eff_rate : fmaxf(1, floorf(dt * 60 + 1e-3f));   /* (steps of N this frame) */
             g_eff_n = fmaxf(0, fminf(25, g_eff_n + (g_eff_want ? 25 : -25) * steps / g_eff_N));
         }
     }
@@ -1534,7 +1538,36 @@ static const uint8_t *game_find(const char *pat) {
 }
 /* N, as last read: 0 with the game's option off */
 EXPORT int mmn_effect_length(void) { return g_eff_N; }
+/* hdui's state read (g_hs_ok: a whole, current copy in g_hsc); the block opened when hdui has made it */
+static void hdui_state(void) {
+    static DWORD tried;
+    g_hs_ok = 0;
+    if (!g_hs) {
+        if (tried && GetTickCount() - tried < 2000) return;
+        tried = GetTickCount() | 1;
+        char name[64]; snprintf(name, sizeof name, "Local\\hdui_state_%lu", (unsigned long)GetCurrentProcessId());
+        HANDLE h = OpenFileMappingA(FILE_MAP_READ, FALSE, name);
+        if (!h) return;
+        g_hs = MapViewOfFile(h, FILE_MAP_READ, 0, 0, 4096);
+        CloseHandle(h);                          /* (the view keeps the mapping) */
+        if (!g_hs) return;
+    }
+    for (int i = 0; i < 3 && !g_hs_ok; i++) {
+        uint32_t s0 = *(const volatile uint32_t *)(g_hs + 8);
+        MemoryBarrier();
+        hdui_state_t c; memcpy(&c, (const void *)g_hs, sizeof c);
+        MemoryBarrier();
+        uint32_t s1 = *(const volatile uint32_t *)(g_hs + 8);
+        if (s0 == s1 && !(s0 & 1) && c.abi == 1 && c.size >= sizeof c) { g_hsc = c; g_hs_ok = 1; }
+    }
+}
 static void effect_source(void) {
+    hdui_state();
+    if (g_hs_ok && g_hsc.live && g_hsc.wfx_hdui && g_hsc.wfx_n >= 0 && g_hsc.wfx_steps_per_tick > 0) {   /* (hdui says: use it) */
+        g_eff_N = g_hsc.wfx_n > 1000 ? 1000 : g_hsc.wfx_n; g_eff_timed = 1; g_eff_rate = 60.0f * g_hsc.wfx_steps_per_tick;
+        return;
+    }
+    g_eff_rate = 240;
     static DWORD tried; static int tries;       /* (looked for once, and again every few seconds until found: six times) */
     if ((!g_eff_np || !g_eff_site) && tries < 6 && (!tried || GetTickCount() - tried > 5000)) {
         tried = GetTickCount() | 1; tries++;
@@ -1558,17 +1591,26 @@ static void effect_source(void) {
     if (g_eff_N > 0 && g_eff_N != 25) g_eff_timed = 1;   /* (the game's own is 25: any other length is hdui's, which times it) */
 }
 /* (for /mmn status) [0] N, [1] timed (hdui's), [2] N's address found, [3] the opening's call found, [4] its target
- * outside the game's code */
+ * outside the game's code, [5] hdui's shared state: -1 none, 0 not live, 1 live, 2 live and driving the Window
+ * Effect (what is used then), [6] steps a second (timed) */
 EXPORT int mmn_effect_info(double *out, int n) {
-    double o[5] = { g_eff_N, g_eff_timed, g_eff_np != NULL, g_eff_site != NULL, 0 };
+    double o[7] = { g_eff_N, g_eff_timed, g_eff_np != NULL, g_eff_site != NULL, 0,
+                    !g_hs_ok ? -1 : !g_hsc.live ? 0 : g_hsc.wfx_hdui ? 2 : 1, g_eff_rate };
     if (g_eff_site && !IsBadReadPtr(g_eff_site, 5) && g_eff_site[0] == 0xE8) {
         int32_t rel; memcpy(&rel, g_eff_site + 1, 4);
         HMODULE g = GetModuleHandleA("FFXiMain.dll"); uintptr_t to = (uintptr_t)g_eff_site + 5 + rel, lo = (uintptr_t)g;
         uintptr_t hi = g ? lo + ((const IMAGE_NT_HEADERS *)((const uint8_t *)g + ((const IMAGE_DOS_HEADER *)g)->e_lfanew))->OptionalHeader.SizeOfImage : 0;
         o[4] = g ? (to < lo || to >= hi) : -1;
     } else if (g_eff_site) o[4] = -2;           /* (not a call there) */
-    for (int i = 0; i < n && i < 5; i++) out[i] = o[i];
-    return 5;
+    for (int i = 0; i < n && i < 7; i++) out[i] = o[i];
+    return 7;
+}
+/* hdui's version, from its shared state ('' when there is none) */
+EXPORT int mmn_hdui_version(char *out, int n) {
+    if (!out || n <= 0) return 0;
+    out[0] = 0;
+    if (g_hs_ok) snprintf(out, n, "%.*s", (int)sizeof g_hsc.version, g_hsc.version);
+    return (int)strlen(out);
 }
 EXPORT void mmn_effect(int on, int want) {
     if (!on) g_eff_n = 25; else if (!g_eff_on) g_eff_n = want ? 25 : 0;   /* (switched on: where it is, not animated) */

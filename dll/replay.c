@@ -11,6 +11,7 @@
  * the state: forcemap (the plugin's draws opaque), squaremask, hover=<0|1>, press=<0|1>, cursor=<0|1>,
  *            label=<text>,<orb> (_ for spaces), name=<text>, track=<du>,<dv>, replace, compass=<x>,<y>,
  * timing:    bench=<n> (the frame played n times), prof (minimapnative's own time a frame, from the third)
+ * hdui:      hduistate=<n>,<steps a tick> (hdui's shared state, live and timing the Window Effect)
  *            effect=<step>,<opening> (the Window Effect held at a step), zone=<text> (the zone's name above the map), zonepad=
  * The frame is played three times (the map is held from one frame and drawn in the next); the third is saved. A line
  * "LAYOUT window ... map ... buttons ..." reports where things went (tests\test_layout.py reads it). */
@@ -242,6 +243,13 @@ int main(int argc, char **argv) {
     }
 
     if (hdui_after && install_hdui(dev, argc, argv)) return 2;
+    /* "hduistate=<n>,<steps a tick>": hdui's shared state as hdui 0.12.3 makes it, live and timing the Window Effect */
+    for (int a = 4; a < argc; a++) { int hn, hs; if (sscanf(argv[a], "hduistate=%d,%d", &hn, &hs) == 2) {
+        char nm[64]; snprintf(nm, sizeof nm, "Local\\hdui_state_%lu", (unsigned long)GetCurrentProcessId());
+        HANDLE h = CreateFileMappingA(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0, 4096, nm);
+        uint32_t *b = h ? MapViewOfFile(h, FILE_MAP_WRITE, 0, 0, 4096) : NULL;
+        if (b) { b[0] = 1; b[1] = 52; b[2] = 2; b[3] = 1; b[4] = 1; float k = 1; memcpy(&b[5], &k, 4); b[6] = 1; b[7] = hn; b[8] = hs; memcpy(&b[9], "test", 5); }
+    } }
     /* "restack": as if hdui had been above a while, so minimapnative goes above it again at the first frame's end */
     for (int a = 4; a < argc; a++) if (!strcmp(argv[a], "restack") && strcmp(argv[3], "-")) {
         void (*trs)(void) = (void *)GetProcAddress(GetModuleHandleA(argv[3]), "mmn_test_restack");
@@ -409,6 +417,8 @@ int main(int argc, char **argv) {
         int (*brects)(double *, int) = (void *)GetProcAddress(mm2, "mmn_button_rects");
         float (*cseen)(void) = (void *)GetProcAddress(mm2, "mmn_compass_seen");
         if (cseen) printf("compass seen %.3f\n", cseen());
+        int (*einfo)(double *, int) = (void *)GetProcAddress(mm2, "mmn_effect_info");
+        if (einfo) { double e[7] = { 0 }; einfo(e, 7); printf("EFFECT n %g timed %g hdui %g rate %g\n", e[0], e[1], e[5], e[6]); }
         double pl[3] = { 0 }, br[9] = { 0 };
         if (placed) placed(pl, 3);
         if (brects) brects(br, 9);

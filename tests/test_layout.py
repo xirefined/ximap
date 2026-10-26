@@ -125,6 +125,16 @@ def main():
     rmid = r25 and (r25['map'][0] + r25['map'][2] / 2, r25['map'][1] + r25['map'][2] / 2)
     check('Window Effect replacing the compass: opening in its place, empty', r12 and r25 and r12['shown'] == 0 and r25['shown'] == 1 and pixel(r12, *rmid) != pixel(r25, *rmid))
 
+    # hdui's shared state (hdui 0.12.3): when live and timing the Window Effect, its length and pace are used
+    def effect(opts):
+        r = subprocess.run([os.path.join(DLLDIR, 'replay.exe'), cap, os.path.join(OUT, 'e.bmp'), dll] + opts, capture_output=True, text=True, timeout=120, cwd=DLLDIR)
+        m = re.search(r'EFFECT n (\S+) timed (\S+) hdui (\S+) rate (\S+)', r.stdout)
+        return m and [float(x) for x in m.groups()]
+    e0, e50, e2 = effect([]), effect(['hduistate=50,4']), effect(['hduistate=50,2'])
+    check('hdui\'s shared state: none, the game\'s 25 steps a frame', e0 == [25, 0, -1, 240], str(e0))
+    check('hdui\'s shared state: live and timing, its length at 240 steps a second', e50 == [50, 1, 2, 240], str(e50))
+    check('hdui\'s shared state: its steps a tick followed', e2 and e2[3] == 120, str(e2))
+
     rp0 = run(dll, cap, ['replace'])
     rp = run(dll, cap, PLACE + [LABEL, 'replace', 'compass=1840,600'])
     check('replacing the compass: docked at the left margin (15.5)', rp and near(rp['win'][0], 15.5, 0.01), rp and str(rp['win']))

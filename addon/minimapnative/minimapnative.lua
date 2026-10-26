@@ -29,7 +29,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.15.6';
+addon.version   = '0.15.7';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -62,6 +62,7 @@ ffi.cdef[[
     void mmn_prof(int on);
     int mmn_effect_length(void);
     int mmn_effect_info(double* out, int n);
+    int mmn_hdui_version(char* out, int n);
     int mmn_prof_read(double* out, int n);
     int QueryPerformanceCounter(int64_t* c);
     int QueryPerformanceFrequency(int64_t* f);
@@ -263,7 +264,11 @@ local function status_lines()
         out[#out + 1] = hidden.since ~= nil and ('Hidden now (%.1f s) by %s.'):fmt(os.clock() - hidden.since, hidden.why)
             or ('Last hidden %d s ago, for %.1f s, by %s.'):fmt(os.time() - (hidden.at or os.time()), hidden.long or 0, hidden.why);
     end
-    local ei = ffi.new('double[5]'); lib.mmn_effect_info(ei, 5);
+    local ei = ffi.new('double[7]'); lib.mmn_effect_info(ei, 7);
+    local hv = ffi.new('char[24]'); lib.mmn_hdui_version(hv, 24);
+    out[#out + 1] = ei[5] == -1 and 'hdui\'s shared state: none (hdui 0.12.3 or later not loaded).'
+        or ('hdui %s\'s shared state: %s.'):fmt(ffi.string(hv), ei[5] == 2 and ('live, timing the Window Effect (%d steps, %d a second): used') :fmt(ei[0], ei[6])
+            or ei[5] == 1 and 'live, the Window Effect the game\'s' or 'not live (off or unloaded)');
     out[#out + 1] = ('Window Effect length %d steps (%s); its length %s, the opening\'s call %s%s.'):fmt(ei[0],
         ei[1] == 1 and 'hdui\'s speed: by real time, 240 steps a second' or 'the game\'s pace: a step a frame',
         ei[2] == 1 and 'found' or 'NOT found', ei[3] == 1 and 'found' or 'NOT found',
