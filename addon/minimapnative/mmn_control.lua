@@ -38,8 +38,8 @@ local MAIN_MENU = { M.menu1, M.menu2, M.config_menu, M.moghouse, M.misson_catego
 -- the rules, as minimapcontrol's settings name them: true shows the map in that state
 control.RULES = {
     { 'moving', 'While moving' }, { 'during_events', 'During cutscenes and events' }, { 'in_combat', 'In a fight' },
-    { 'any_menu_open', 'With any menu open' }, { 'window_open', 'With a window open (inventory, equipment...)' },
-    { 'command_menu_open', 'With a command menu open (magic, abilities...)' }, { 'main_menu_open', 'With the main menu open' },
+    { 'main_menu_open', 'With the main menu (Commands) open' }, { 'window_open', 'With a window open (inventory, equipment...)' },
+    { 'command_menu_open', 'With an action menu open (magic, abilities, trade...)' }, { 'any_menu_open', 'With any other menu open' },
     { 'map_open', 'With the map open' }, { 'auction_open', 'At the auction house' }, { 'chat_expanded', 'With the chat log expanded' },
 };
 
@@ -50,6 +50,7 @@ local pHidden = ashita.memory.find('FFXiMain.dll', 0, '8B4424046A016A0050B9?????
 local pChat = ashita.memory.find('FFXiMain.dll', 0, '83EC??B9????????E8????????0FBF4C24??84C0', 0x04, 0);
 
 local function menu_name()
+    if (control.menu_stand_in ~= nil) then return control.menu_stand_in; end   -- (the tests')
     if (pMenu == 0) then return ''; end
     local p = ashita.memory.read_uint32(pMenu);
     local v = p ~= 0 and ashita.memory.read_uint32(p) or 0;
@@ -134,12 +135,16 @@ function control.visible(s)
     local w = s.show_when;
     if (not w.moving and moving) then return false; end
     if (not w.during_events and in_event()) then return false; end
-    if (not w.any_menu_open and state.any) then return false; end
-    if (not w.map_open and state.map) then return false; end
-    if (not w.window_open and state.window) then return false; end
-    if (not w.command_menu_open and state.command) then return false; end
-    if (not w.main_menu_open and state.main) then return false; end
-    if (not w.auction_open and state.auction) then return false; end
+    -- the menu open now decides by its own rule (the main menu by its, a window by its...); "any other menu" is for a
+    -- menu none of them names (minimapcontrol hid the map if any rule that matched was off: the main menu is also "a
+    -- menu", so its rule alone could not show the map)
+    local rule = state.map and w.map_open or nil;
+    if (rule == nil and state.auction) then rule = w.auction_open; end
+    if (rule == nil and state.window) then rule = w.window_open; end
+    if (rule == nil and state.command) then rule = w.command_menu_open; end
+    if (rule == nil and state.main) then rule = w.main_menu_open; end
+    if (rule == nil and state.any) then rule = w.any_menu_open; end
+    if (rule == false) then return false; end
     if (not w.in_combat and not mounted() and fighting(ent, party, me)) then return false; end
     if (not w.chat_expanded and chat_expanded()) then return false; end
     return true;

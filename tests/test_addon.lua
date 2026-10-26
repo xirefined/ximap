@@ -219,6 +219,21 @@ game_sound_on = 0; played = nil
 events.mouse({ message = 0x201, x = 125, y = 205, blocked = false }); events.mouse({ message = 0x202, x = 125, y = 205, blocked = false })
 check('no sound when the game\'s sound is off', played == nil)
 game_sound_on = 1
+-- the rules: the open menu decides by its own (the main menu, "Commands", by "With the main menu open" alone)
+do
+    local ctl = package.loaded['mmn_control']
+    local rules = { show_when = { moving = true, during_events = false, in_combat = true, any_menu_open = false, window_open = false,
+        command_menu_open = false, main_menu_open = true, map_open = false, auction_open = false, chat_expanded = true } }
+    ctl.menu_stand_in = 'menuwind'
+    check('the main menu open, its rule on, "any other menu" off: the map shows', ctl.visible(rules) == true)
+    rules.show_when.main_menu_open = false; ctl.menu_stand_in = ''; ctl.visible(rules); ctl.menu_stand_in = 'menuwind'
+    check('the main menu\'s rule off: the map hides', ctl.visible(rules) == false)
+    ctl.menu_stand_in = 'inventor'
+    check('a window (the inventory) by its rule: off, hidden', ctl.visible(rules) == false)
+    rules.show_when.window_open = true; ctl.menu_stand_in = 'equip'
+    check('... on, shown (whatever "any other menu" is)', ctl.visible(rules) == true)
+    ctl.menu_stand_in = nil
+end
 events.unload()
 check('the status read with its room given', status_room == 16)
 check('unloaded', true)
