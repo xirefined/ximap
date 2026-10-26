@@ -571,12 +571,14 @@ static float crop_dist(float x, float y, float cx, float cy, float h, float rr) 
     return hypotf(fmaxf(qx, 0), fmaxf(qy, 0)) + fminf(fmaxf(qx, qy), 0) - rr;
 }
 
+/* where positions go: 1 in the canvas; on the screen (the sharp map, below), screen pixels per canvas texel */
+static float g_okx = 1, g_oky = 1;
 typedef struct { float cx, cy, h, rr; float pcx, pcy, k, c, s; } place_t;   /* ours; the plugin's middle; plugin per ours;
                                                                                 * the turn (cos, sin: clockwise on screen) */
 static void map_vertex(mvtx_t *o, float x, float y, const maff_t *m, const place_t *p, DWORD c) {
     float dx = x - p->cx, dy = y - p->cy;                       /* the same spot on the plugin's map (turned) */
     float px = p->pcx + (dx * p->c - dy * p->s) * p->k, py = p->pcy + (dx * p->s + dy * p->c) * p->k;
-    *o = (mvtx_t){ x, y, 0, 1, c, maff(m, 0, px, py), maff(m, 1, px, py), 0.5f, 0.5f };   /* (the mask's white middle) */
+    *o = (mvtx_t){ x * g_okx, y * g_oky, 0, 1, c, maff(m, 0, px, py), maff(m, 1, px, py), 0.5f, 0.5f };   /* (the mask's white middle) */
 }
 static DWORD with_alpha(DWORD c, float a) { DWORD x = (DWORD)((c >> 24) * a + 0.5f); return (x > 255 ? 255 : x) << 24 | (c & 0xffffff); }
 static void draw_map(const rec_t *r, const uint8_t *v, const maff_t *m, const place_t *p) {
@@ -610,20 +612,47 @@ static void band(const place_t *p, float d0, float d1, DWORD c0, DWORD c1) {
     outline(p->cx, p->cy, p->h, p->rr, d0, a); outline(p->cx, p->cy, p->h, p->rr, d1, b);
     vtx_t s[2 * NOUT + 2];
     for (int i = 0; i <= NOUT; i++) {
-        s[2 * i] = (vtx_t){ a[i % NOUT][0], a[i % NOUT][1], 0, 1, col(c0), 0, 0 };
-        s[2 * i + 1] = (vtx_t){ b[i % NOUT][0], b[i % NOUT][1], 0, 1, col(c1), 0, 0 };
+        s[2 * i] = (vtx_t){ a[i % NOUT][0] * g_okx, a[i % NOUT][1] * g_oky, 0, 1, col(c0), 0, 0 };
+        s[2 * i + 1] = (vtx_t){ b[i % NOUT][0] * g_okx, b[i % NOUT][1] * g_oky, 0, 1, col(c1), 0, 0 };
     }
     strip(s, 2 * NOUT + 2);
 }
-/* the vignette: darker toward the crop's edge, over a third of the way in */
+/* the vignette: darker toward the crop's edge, over a third of the way in (and the map's soft edge, three quarters of
+ * a texel outside it, as dark as the edge). A texture of its darkness over the crop's square, made again when the
+ * map's size, its corners or the strength change, drawn smoothly (bands of geometry show steps and facets at the
+ * screen's resolution). */
+#define VT 256
+static IDirect3DTexture8 *g_vtex; static float g_vkey[3];
 static void vignette(const place_t *p) {
-    float w = p->h * 0.35f;
-    enum { N = 6 };
-    for (int i = 0; i < N; i++) {
-        float t0 = i / (float)N, t1 = (i + 1) / (float)N;
-        float a0 = g_vignette * (1 - t0) * (1 - t0), a1 = g_vignette * (1 - t1) * (1 - t1);
-        band(p, t0 * w, t1 * w, (DWORD)(a0 * 255 + 0.5f) << 24, (DWORD)(a1 * 255 + 0.5f) << 24);
+    const float m = 1;                           /* (the square reaches a texel past the crop, for its soft edge) */
+    float w = p->h * 0.35f, H = p->h + m;
+    if (!g_vtex || g_vkey[0] != p->h || g_vkey[1] != p->rr || g_vkey[2] != g_vignette) {
+        if (!g_vtex && FAILED(IDirect3DDevice8_CreateTexture(g_dev, VT, VT, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &g_vtex))) { g_vtex = NULL; return; }
+        D3DLOCKED_RECT lr;
+        if (FAILED(IDirect3DTexture8_LockRect(g_vtex, 0, &lr, NULL, 0))) return;
+        for (int y = 0; y < VT; y++) for (int x = 0; x < VT; x++) {
+            float dx = ((x + 0.5f) / VT * 2 - 1) * H, dy = ((y + 0.5f) / VT * 2 - 1) * H;
+            float in = -crop_dist(dx, dy, 0, 0, p->h, p->rr);          /* (how far inside the crop) */
+            float t = fminf(fmaxf((in + 0.75f) / (w + 0.75f), 0), 1), a = in < -0.75f ? 0 : g_vignette * (1 - t) * (1 - t);
+            ((uint32_t *)((uint8_t *)lr.pBits + y * lr.Pitch))[x] = (uint32_t)(a * 255 + 0.5f) << 24;
+        }
+        IDirect3DTexture8_UnlockRect(g_vtex, 0);
+        g_vkey[0] = p->h; g_vkey[1] = p->rr; g_vkey[2] = g_vignette;
     }
+    IDirect3DDevice8 *d = g_dev;
+    ui_states(0);
+    IDirect3DDevice8_SetTexture(d, 0, (IDirect3DBaseTexture8 *)g_vtex);
+    IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
+    IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+    IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_ALPHAOP, D3DTOP_MODULATE);
+    IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
+    IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_MIPFILTER, D3DTEXF_NONE);
+    IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
+    IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
+    DWORD c = col(0xff000000u);                  /* (the window's fade) */
+    float x0 = (p->cx - H) * g_okx, y0 = (p->cy - H) * g_oky, x1 = (p->cx + H) * g_okx, y1 = (p->cy + H) * g_oky;
+    vtx_t q[4] = { { x0, y0, 0, 1, c, 0, 0 }, { x1, y0, 0, 1, c, 1, 0 }, { x0, y1, 0, 1, c, 0, 1 }, { x1, y1, 0, 1, c, 1, 1 } };
+    strip(q, 4);
 }
 static void border(const place_t *p) {
     band(p, 0.25f, -g_border_w, g_border, g_border);
@@ -649,12 +678,49 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
         if (crop_dist(nx, ny, p->cx, p->cy, p->h, p->rr) > 0) continue;
         for (UINT o = 0; o < r->bytes; o += r->stride) {
             float *q = (float *)(buf + o), dx = q[0] - mx, dy = q[1] - my;
-            q[0] = nx + dx * p->c + dy * p->s; q[1] = ny - dx * p->s + dy * p->c;
+            q[0] = (nx + dx * p->c + dy * p->s) * g_okx; q[1] = (ny - dx * p->s + dy * p->c) * g_oky;
         }
         states_set(&r->st);
         IDirect3DDevice8_DrawPrimitiveUP(g_dev, r->pt, r->count, buf, r->stride);
         g_stats[1]++;
     }
+}
+
+/* The sharp map. The game copies the 3D scene into its canvas with alpha 0, and the canvas onto the screen with an
+ * alpha test that skips alpha 0: wherever its interface has drawn nothing, the screen keeps the scene at full
+ * resolution. The map does the same: drawn in the canvas (for whatever the game draws over it), then its shape's alpha
+ * set back to 0 there, and just before the game copies the canvas onto the screen, drawn again on the screen at full
+ * resolution. Where a game window covers it, the canvas has alpha again and the window is copied over it; the
+ * window around the map stays the game's. (If the copy were drawn without that test, it covers this: as before.) */
+static struct { int on; const frame_t *f; const rec_t *mr; const uint8_t *mv; maff_t m; place_t p; float sx, sy, d; } g_hr;
+static void clear_alpha(const place_t *p, float d) {
+    float o[NOUT][2];
+    outline(p->cx, p->cy, p->h, p->rr, d, o);
+    flat_states();
+    IDirect3DDevice8_SetRenderState(g_dev, D3DRS_ALPHABLENDENABLE, FALSE);
+    IDirect3DDevice8_SetRenderState(g_dev, D3DRS_ALPHATESTENABLE, FALSE);
+    IDirect3DDevice8_SetRenderState(g_dev, D3DRS_COLORWRITEENABLE, D3DCOLORWRITEENABLE_ALPHA);
+    vtx_t fan[NOUT + 2];
+    fan[0] = (vtx_t){ p->cx, p->cy, 0, 1, 0, 0, 0 };
+    for (int i = 0; i <= NOUT; i++) fan[1 + i] = (vtx_t){ o[i % NOUT][0], o[i % NOUT][1], 0, 1, 0, 0, 0 };
+    IDirect3DDevice8_DrawPrimitiveUP(g_dev, D3DPT_TRIANGLEFAN, NOUT, fan, sizeof(vtx_t));
+    IDirect3DDevice8_SetRenderState(g_dev, D3DRS_COLORWRITEENABLE, 15);
+}
+/* on the screen, before the game's copy of the canvas */
+static void draw_sharp(void) {
+    if (!g_hr.on) return;
+    g_hr.on = 0;
+    g_self++;
+    states_t keep; states_get(&keep);
+    g_okx = g_hr.sx; g_oky = g_hr.sy;
+    float a = g_alpha; g_alpha = g_hr.d;          /* (the map's fade, as in the canvas) */
+    draw_map(g_hr.mr, g_hr.mv, &g_hr.m, &g_hr.p);
+    if (g_vignette > 0.004f) vignette(&g_hr.p);
+    if ((g_border >> 24) && g_border_w > 0) { flat_states(); border(&g_hr.p); }
+    draw_marks(g_hr.f, g_hr.sx, g_hr.sy, &g_hr.p);
+    g_okx = g_oky = 1; g_alpha = a;
+    states_set(&keep); states_release(&keep);
+    g_self--;
 }
 
 #include "soundwatch.h"
@@ -699,9 +765,13 @@ static void draw_ours(void) {
     }
     if (win) { if (g_shape) window_circle(rc, p.cx, p.cy, p.h - 0.5f, R); else window_square(rc, X0, Y0, X1, Y1); }
     draw_map(mr, mv, &m, &p);
-    if (g_vignette > 0.004f) { flat_states(); vignette(&p); }
+    /* (the vignette: only on the screen, with the sharp map; in the canvas it would be cleared with the map anyway) */
     if ((g_border >> 24) && g_border_w > 0) { flat_states(); border(&p); }
     draw_marks(f, sx, sy, &p);
+    /* the map's place in the canvas cleared to alpha 0 (to the border's outer edge when it is opaque), for the sharp
+     * map drawn on the screen before the canvas is copied over it */
+    clear_alpha(&p, (g_border >> 24) == 0xff && g_border_w > 0 ? -g_border_w : 0);
+    g_hr.on = 1; g_hr.f = f; g_hr.mr = mr; g_hr.mv = mv; g_hr.m = m; g_hr.p = p; g_hr.sx = sx; g_hr.sy = sy; g_hr.d = g_alpha;
     if (win) { if (g_shape) trim_circle(rc, p.cx, p.cy, R); else trim_square(rc, X0, Y0, X1, Y1); g_stats[3]++; }
     if (btns && win) draw_buttons(); else g_btn_shown = 0;
     states_set(&keep); states_release(&keep);
@@ -770,6 +840,12 @@ static HRESULT hk_DrawPrimitiveUP_(int inst, IDirect3DDevice8 *self, D3DPRIMITIV
     }
     /* the game's own windows: their background tells the window type it is set to */
     if (!g_rt_bb && pt == D3DPT_TRIANGLESTRIP && count == 2) { IDirect3DBaseTexture8 *t = game_tex0(self); if (t) find_type(t); }
+    /* the game's copy of the canvas onto the screen: the sharp map goes on the screen first */
+    if (g_rt_bb && g_hr.on && covers(v, nv, stride)) {
+        IDirect3DBaseTexture8 *t = game_tex0(self); D3DSURFACE_DESC td;
+        if (t && IDirect3DBaseTexture8_GetType(t) == D3DRTYPE_TEXTURE && SUCCEEDED(IDirect3DTexture8_GetLevelDesc((IDirect3DTexture8 *)t, 0, &td)) &&
+            td.Width == g_cw && td.Height == g_ch) draw_sharp();
+    }
     /* the plugin's map: a screen-space strip of two textures (the map, its mask) on the back buffer */
     if (g_rt_bb && !g_plugin && pt == D3DPT_TRIANGLESTRIP && count == 2 && stride == 36) {
         IDirect3DBaseTexture8 *t1 = NULL;
@@ -813,7 +889,7 @@ static HRESULT hk_EndScene_(int inst, IDirect3DDevice8 *self) {
 static HRESULT hk_Present_(int inst, IDirect3DDevice8 *self, const RECT *a, const RECT *b, HWND w, const RGNDATA *r) {
     PASS(Present_t, H_PRESENT, self, a, b, w, r);
     g_cur ^= 1; frame_clear(&g_fr[g_cur]);       /* this frame's held draws are drawn in the next */
-    g_drawn = 0; g_plugin = 0; g_view_seen = 0;
+    g_drawn = 0; g_plugin = 0; g_view_seen = 0; g_hr.on = 0;
     return NEXT(Present_t, H_PRESENT, self, a, b, w, r);
 }
 static void release_all(void) {
@@ -870,6 +946,7 @@ EXPORT int mmn_uninstall(void) {
     }
     release_all();
     textures_release(); dat_free();
+    if (g_vtex) { IDirect3DTexture8_Release(g_vtex); g_vtex = NULL; }
     return clean;
 }
 /* on: hold the plugin's draws and draw them (and the window) in the canvas; shape 0 square, 1 circle; pad in canvas
