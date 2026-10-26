@@ -1,22 +1,22 @@
 /* The game's own window pieces, read from its DAT files (read-only; nothing copied or written beside them): the eight
  * window types' background, lines, corners and sides (ROM\0\14 to ROM\0\21, type 1 to 8), and from the menu sheets
  * (ROM\119\51, or another language's copy) the title letters (menu2fon), the round buttons (buttonto), the menu
- * font (font) and the menu cursor (anc: its arrow, six frames). Each is found by its name in the DAT's chunks, so a game update that moves them still works. The DXT
+ * font (font), the menu cursor (anc: its arrow, six frames) and the compass's tracking arrow (btwait: six frames). Each is found by its name in the DAT's chunks, so a game update that moves them still works. The DXT
  * blocks are kept as they are in the file: the same bytes the game uploads (and hdui's pack knows them by).
  *
  * A DAT is a list of chunks: 16 bytes (a 4-byte name, then a dword: the type in its low 7 bits, the size in 16-byte
  * units above them), then the chunk. A texture chunk (type 0x20): a flag (0xA1: DXT), an 8-byte category, an 8-byte
  * name, a BITMAPINFOHEADER, the fourcc (reversed), its size and pitch, then the blocks. */
 
-enum { DP_BG, DP_LINE, DP_CORNER, DP_SIDE, DP_TITLE, DP_ROUND, DP_FONT, DP_CURSOR, DP_N };
-static const char *const DP_NAME[DP_N] = { "newtex", "hfr1", "corner", "vfr1", "menu2fon", "buttonto", "font", "anc" };
+enum { DP_BG, DP_LINE, DP_CORNER, DP_SIDE, DP_TITLE, DP_ROUND, DP_FONT, DP_CURSOR, DP_ARROW, DP_N };
+static const char *const DP_NAME[DP_N] = { "newtex", "hfr1", "corner", "vfr1", "menu2fon", "buttonto", "font", "anc", "btwait" };
 static const struct { int w, h, dxt; } DP_SIZE[DP_N] = { { 128, 128, 1 }, { 32, 32, 1 }, { 32, 32, 1 }, { 32, 32, 1 },
-                                                          { 256, 256, 3 }, { 64, 64, 1 }, { 256, 256, 3 }, { 64, 64, 3 } };
+                                                          { 256, 256, 3 }, { 64, 64, 1 }, { 256, 256, 3 }, { 64, 64, 3 }, { 64, 64, 3 } };
 #define DAT_TYPES 8
 typedef struct { uint8_t *blocks; DWORD bytes; uint64_t hash; } datpiece_t;
 static datpiece_t g_win_dat[DAT_TYPES][4];      /* each window type's background, line, corner, side */
-#define DAT_SHEETS 4
-static datpiece_t g_sheet_dat[DAT_SHEETS];      /* title letters, round buttons, menu font, menu cursor */
+#define DAT_SHEETS 5
+static datpiece_t g_sheet_dat[DAT_SHEETS];      /* title letters, round buttons, menu font, menu cursor, tracking arrow */
 static unsigned g_dat_mask; static int g_dat_sheets, g_dat_read;   /* what was read; read at all */
 
 static uint64_t dat_fnv(const uint8_t *p, DWORD n) { uint64_t h = 1469598103934665603ULL; for (DWORD i = 0; i < n; i++) { h ^= p[i]; h *= 1099511628211ULL; } return h; }
@@ -85,7 +85,7 @@ EXPORT unsigned mmn_dat_load(const char *ffxi, int *sheets) {
     }
     /* the menu sheets: the Western set, then the other languages' copies of it */
     static const char *const SETS[] = { "119\\51", "176\\75", "178\\14", "91\\15" };
-    static const int SH[DAT_SHEETS] = { DP_TITLE, DP_ROUND, DP_FONT, DP_CURSOR };
+    static const int SH[DAT_SHEETS] = { DP_TITLE, DP_ROUND, DP_FONT, DP_CURSOR, DP_ARROW };
     for (int s = 0; s < 4; s++) {
         int want[DAT_SHEETS], need = 0;
         for (int i = 0; i < DAT_SHEETS; i++) { want[i] = g_sheet_dat[i].blocks ? -1 : SH[i]; need += want[i] >= 0; }
@@ -99,7 +99,7 @@ EXPORT unsigned mmn_dat_load(const char *ffxi, int *sheets) {
     g_dat_mask = mask; g_dat_sheets = sm; g_dat_read = 1;   /* (the textures are made at the next frame) */
     return mask;
 }
-/* (for the tests) a piece's hash: type 0-7 and piece 0-3, or type -1 and sheet 0-3; 0 when not read */
+/* (for the tests) a piece's hash: type 0-7 and piece 0-3, or type -1 and sheet 0-4; 0 when not read */
 EXPORT uint64_t mmn_dat_hash(int type, int piece) {
     const datpiece_t *p = type < 0 ? (piece >= 0 && piece < DAT_SHEETS ? &g_sheet_dat[piece] : NULL)
                                    : (type < DAT_TYPES && piece >= 0 && piece < 4 ? &g_win_dat[type][piece] : NULL);

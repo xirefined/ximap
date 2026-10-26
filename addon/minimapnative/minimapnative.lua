@@ -23,7 +23,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.9.7';
+addon.version   = '0.9.8';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -71,7 +71,7 @@ local defaults = T{
     vignette = 0,                             -- darker toward the map's edge (0..1)
     turn = '',                                -- 'north', 'me' (the plugin turns it), 'camera'; '': as the plugin is set
     buttons = true,                           -- the zoom buttons under the map
-    track_color = 0xc02080a0,                 -- the tracked target's marker (ARGB; 0x80 a channel's own)
+    track_color = 0xc02080f0,                 -- the tracked target's marker (ARGB; 0x80 a channel's own): the compass's
     track_fit = T{},                          -- per zone: how the world maps onto its map (learned as you move)
     zoom_step = 0.25,                         -- how much one press zooms
     click = '',                               -- a press's sound until the game has played its own click (a WAV here)
@@ -175,7 +175,7 @@ local function status_lines()
     if (lib == nil) then return { 'minimapnative is not running.' }; end
     if (not s.on) then out[#out + 1] = 'Off: the Minimap plugin draws its map itself.'; end
     if (not plugin.loaded()) then out[#out + 1] = 'The Minimap plugin is not loaded.'; end
-    if (st.dat ~= 0xffffffff or st.sheets ~= 15) then
+    if (st.dat ~= 0xffffffff or st.sheets ~= 31) then
         out[#out + 1] = ('Some of the game\'s window pieces could not be read from its files in %s\\ROM (window pieces %08x, sheets %x): the window is not drawn without them.'):fmt(st.ffxi or '?', st.dat or 0, st.sheets or 0);
     end
     out[#out + 1] = st.map and ('The map is in the game\'s interface (%dx%d interface units, %d x %d on screen).'):fmt(st.cw, st.ch, st.bw, st.bh)

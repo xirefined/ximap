@@ -73,7 +73,7 @@ local cfg = {}
 ffi.load = function () return {
     mmn_install = function () return 0 end, mmn_uninstall = function () return 1 end,
     mmn_config = function (on, shape, pad, alpha, title) cfg = { on = on, shape = shape, pad = pad, alpha = alpha, title = ffi.string(title) } end,
-    mmn_dat_load = function (dir, sh) sh[0] = 15; return 0xffffffff end,
+    mmn_dat_load = function (dir, sh) sh[0] = 31; return 0xffffffff end,
     mmn_button_cursor = function (w) cfg.cursor = w end,
     mmn_map_point = function (o, n)              -- (a stand-in map: u = 0.5 + x / 1000, v = 0.5 - y / 1000)
         local v = { [0] = 1, 0.5 + player_x / 1000, 0.5 - player_y / 1000, 7 }

@@ -98,7 +98,7 @@ function track.update(lib, s, zone)
             return e:GetLocalPositionX(track.index), e:GetLocalPositionY(track.index), e:GetRenderFlags0(track.index);
         end);
         if (ok and ren ~= nil and bit.band(ren, 0x200) ~= 0 and (ex ~= 0 or ey ~= 0)) then tx, ty = ex, ey; end   -- (near: live)
-        lib.mmn_track(1, fit.a * tx + fit.b, fit.c * ty + fit.d, s.track_color or 0xc02080a0);
+        lib.mmn_track(1, fit.a * tx + fit.b, fit.c * ty + fit.d, s.track_color or 0xc02080f0);
     else
         lib.mmn_track(0, 0, 0, 0);
     end

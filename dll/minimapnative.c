@@ -37,6 +37,7 @@
 
 #define EXPORT __declspec(dllexport)
 #define VSLOT(m) (offsetof(IDirect3DDevice8Vtbl, m) / sizeof(void *))
+typedef struct { float x, y, z, rhw; DWORD c; float u, v; } vtx_t;   /* the game's interface vertices */
 
 typedef HRESULT(__stdcall *Reset_t)(IDirect3DDevice8 *, D3DPRESENT_PARAMETERS *);
 typedef HRESULT(__stdcall *Present_t)(IDirect3DDevice8 *, const RECT *, const RECT *, HWND, const RGNDATA *);
@@ -134,12 +135,13 @@ static void read_bb(void) {
  * textures by their bytes (hdui's HD pack) knows these too. Where the device cannot make a DXT texture (the replay
  * tool under Windows' own d3d8 has no DXT3), the blocks are decoded to A8R8G8B8 instead. */
 #include "dat.h"
-enum { T_BG, T_LINE, T_CORNER, T_SIDE, T_TITLE, T_ROUND, T_FONT, T_CURSOR, NT };
+enum { T_BG, T_LINE, T_CORNER, T_SIDE, T_TITLE, T_ROUND, T_FONT, T_CURSOR, T_ARROW, NT };
 static IDirect3DBaseTexture8 *g_t[NT];       /* drawn with now: the window type's four, then the sheets (not held here) */
 static IDirect3DTexture8 *g_wt[DAT_TYPES][4], *g_st[DAT_SHEETS];   /* made from the DAT (ours) */
 static int g_type;                           /* the window type drawn (0..7: types 1..8) */
 static int g_made;                           /* the textures are made (or were tried) */
 static uint32_t *g_bgpx[DAT_TYPES];          /* the eight backgrounds, decoded (A8R8G8B8) */
+static uint32_t *g_anpx[2];                  /* the menu cursor's and the tracking arrow's sheets, decoded */
 #define NTSEEN 128
 static struct { void *t; int type; } g_tseen[NTSEEN]; static int g_ntseen;
 static unsigned g_tseen_age;
@@ -205,16 +207,19 @@ static void textures_release(void) {
     for (int i = 0; i < DAT_SHEETS; i++) if (g_st[i]) { IDirect3DTexture8_Release(g_st[i]); g_st[i] = NULL; }
     for (int i = 0; i < NT; i++) g_t[i] = NULL;
     for (int t = 0; t < DAT_TYPES; t++) { free(g_bgpx[t]); g_bgpx[t] = NULL; }
+    for (int a = 0; a < 2; a++) { free(g_anpx[a]); g_anpx[a] = NULL; }
     g_ntseen = 0; g_made = 0;
 }
 /* (from the first frame after the DAT is read: the device is ready then) */
 static void textures_make(void) {
     if (g_made || !g_dat_read) return;
-    static const int WIN[4] = { DP_BG, DP_LINE, DP_CORNER, DP_SIDE }, SH[DAT_SHEETS] = { DP_TITLE, DP_ROUND, DP_FONT, DP_CURSOR };
+    static const int WIN[4] = { DP_BG, DP_LINE, DP_CORNER, DP_SIDE }, SH[DAT_SHEETS] = { DP_TITLE, DP_ROUND, DP_FONT, DP_CURSOR, DP_ARROW };
     for (int t = 0; t < DAT_TYPES; t++) for (int i = 0; i < 4; i++) g_wt[t][i] = make_tex(&g_win_dat[t][i], WIN[i]);
     for (int i = 0; i < DAT_SHEETS; i++) g_st[i] = make_tex(&g_sheet_dat[i], SH[i]);
     for (int t = 0; t < DAT_TYPES; t++) if (g_win_dat[t][0].blocks && (g_bgpx[t] = malloc(128 * 128 * 4)) != NULL)
         dxt_decode(g_win_dat[t][0].blocks, 128, 128, 1, g_bgpx[t]);
+    for (int a = 0; a < 2; a++) if (g_sheet_dat[3 + a].blocks && (g_anpx[a] = malloc(64 * 64 * 4)) != NULL)
+        dxt_decode(g_sheet_dat[3 + a].blocks, 64, 64, 3, g_anpx[a]);
     g_made = 1;
     use_type(g_type);
 }
@@ -233,23 +238,23 @@ static uint32_t px16(unsigned c, D3DFORMAT f) {
     r = c >> 10 & 31; g = c >> 5 & 31; b = c & 31;   /* (A1R5G5B5, X1R5G5B5) */
     return (r << 3 | r >> 2) << 16 | (g << 3 | g >> 2) << 8 | (b << 3 | b >> 2);
 }
-/* a 128x128 texture's level 0 as A8R8G8B8 into out; 0 when its format is not one of these */
-static int tex_pixels(IDirect3DTexture8 *t, D3DFORMAT f, uint32_t *out) {
+/* a w x w texture's level 0 as A8R8G8B8 into out; 0 when its format is not one of these */
+static int tex_pixels(IDirect3DTexture8 *t, D3DFORMAT f, int w, uint32_t *out) {
     D3DLOCKED_RECT lr;
     if (f != D3DFMT_DXT1 && f != D3DFMT_DXT3 && f != D3DFMT_A8R8G8B8 && f != D3DFMT_X8R8G8B8 && f != D3DFMT_A1R5G5B5 &&
         f != D3DFMT_X1R5G5B5 && f != D3DFMT_R5G6B5 && f != D3DFMT_A4R4G4B4) return 0;
     if (FAILED(IDirect3DTexture8_LockRect(t, 0, &lr, NULL, D3DLOCK_READONLY))) return 0;
     const uint8_t *p = lr.pBits;
     if (f == D3DFMT_DXT1 || f == D3DFMT_DXT3) {
-        UINT rb = 32 * (f == D3DFMT_DXT1 ? 8 : 16);
-        uint8_t *bl = malloc(rb * 32);
-        if (bl) { for (int y = 0; y < 32; y++) memcpy(bl + y * rb, p + y * lr.Pitch, rb); dxt_decode(bl, 128, 128, f == D3DFMT_DXT1 ? 1 : 3, out); free(bl); }
+        UINT rb = w / 4 * (f == D3DFMT_DXT1 ? 8 : 16);
+        uint8_t *bl = malloc(rb * (w / 4));
+        if (bl) { for (int y = 0; y < w / 4; y++) memcpy(bl + y * rb, p + y * lr.Pitch, rb); dxt_decode(bl, w, w, f == D3DFMT_DXT1 ? 1 : 3, out); free(bl); }
         IDirect3DTexture8_UnlockRect(t, 0);
         return bl != NULL;
     }
-    for (int y = 0; y < 128; y++) for (int x = 0; x < 128; x++) {
+    for (int y = 0; y < w; y++) for (int x = 0; x < w; x++) {
         const uint8_t *q = p + y * lr.Pitch;
-        out[y * 128 + x] = f == D3DFMT_A8R8G8B8 || f == D3DFMT_X8R8G8B8 ? ((const uint32_t *)q)[x] : px16(((const uint16_t *)q)[x], f);
+        out[y * w + x] = f == D3DFMT_A8R8G8B8 || f == D3DFMT_X8R8G8B8 ? ((const uint32_t *)q)[x] : px16(((const uint16_t *)q)[x], f);
     }
     IDirect3DTexture8_UnlockRect(t, 0);
     return 1;
@@ -268,29 +273,76 @@ static int bg_type(const uint32_t *px) {
 }
 static int g_find_type = 1;                  /* (off only in the replay tool, to draw a given type) */
 EXPORT void mmn_test_find_type(int on) { g_find_type = on; }
-static void find_type(IDirect3DBaseTexture8 *b) {
-    if (!g_find_type) return;
-    textures_make();                             /* (the backgrounds decoded once the game's files are read) */
-    if (!g_made) return;
+/* the menu cursor's or the tracking arrow's sheet (0, 1), or -1: its colours' mean difference from the one read under
+ * 6 (of 255) */
+static int anim_sheet(const uint32_t *px) {
+    for (int a = 0; a < 2; a++) {
+        if (!g_anpx[a]) continue;
+        double d = 0, lim = 6.0 * 3 * 64 * 64;
+        for (int i = 0; i < 64 * 64 && d < lim; i++)
+            for (int s = 0; s < 24; s += 8) d += abs((int)(px[i] >> s & 255) - (int)(g_anpx[a][i] >> s & 255));
+        if (d < lim) return a;
+    }
+    return -1;
+}
+/* what a texture the game draws its interface with is to us: a window type's background (0..7: that type is the one
+ * in use), the menu cursor's sheet (100) or the tracking arrow's (101), or nothing (-1); each looked at once */
+static int tex_kind(IDirect3DBaseTexture8 *b) {
+    if (!g_find_type) return -1;
+    textures_make();                             /* (the sheets decoded once the game's files are read) */
+    if (!g_made) return -1;
     if (++g_tseen_age > 60 * 5 * 50) { g_ntseen = 0; g_tseen_age = 0; }   /* (forgotten now and then) */
-    for (int i = 0; i < g_ntseen; i++) if (g_tseen[i].t == b) {
-        if (g_tseen[i].type >= 0 && g_tseen[i].type != g_type) use_type(g_tseen[i].type);
-        return;
+    int kind = -2;
+    for (int i = 0; i < g_ntseen && kind == -2; i++) if (g_tseen[i].t == b) kind = g_tseen[i].type;
+    if (kind == -2) {
+        kind = -1;
+        D3DSURFACE_DESC d;
+        if (IDirect3DBaseTexture8_GetType(b) == D3DRTYPE_TEXTURE && SUCCEEDED(IDirect3DTexture8_GetLevelDesc((IDirect3DTexture8 *)b, 0, &d)) &&
+            d.Width == d.Height && (d.Width == 128 || d.Width == 64)) {
+            uint32_t *px = malloc(d.Width * d.Width * 4);
+            if (px && tex_pixels((IDirect3DTexture8 *)b, d.Format, d.Width, px)) {
+                if (d.Width == 128) kind = bg_type(px);
+                else { int a = anim_sheet(px); if (a >= 0) kind = 100 + a; }
+            }
+            free(px);
+        }
+        if (g_ntseen < NTSEEN) { g_tseen[g_ntseen].t = b; g_tseen[g_ntseen++].type = kind; }
     }
-    int type = -1;
-    D3DSURFACE_DESC d;
-    if (IDirect3DBaseTexture8_GetType(b) == D3DRTYPE_TEXTURE && SUCCEEDED(IDirect3DTexture8_GetLevelDesc((IDirect3DTexture8 *)b, 0, &d)) &&
-        d.Width == 128 && d.Height == 128) {
-        uint32_t *px = malloc(128 * 128 * 4);
-        if (px && tex_pixels((IDirect3DTexture8 *)b, d.Format, px)) type = bg_type(px);
-        free(px);
-    }
-    if (g_ntseen < NTSEEN) { g_tseen[g_ntseen].t = b; g_tseen[g_ntseen++].type = type; }
-    if (type >= 0) { if (type != g_type) use_type(type); g_type_seen = 1; }
+    if (kind >= 0 && kind < DAT_TYPES) { if (kind != g_type) use_type(kind); g_type_seen = 1; }
+    return kind;
+}
+
+/* --- the game's animations: its menu cursor and the compass's tracking arrow ---------------------------------------
+ * Six frames each, on their sheets. When the game draws one, the frame it draws (its rectangle on the sheet) is the
+ * one ours shows; the frames' order and how long each is shown are learned from it, so ours go on the same way while
+ * the game draws none (until then: the frame seen in a capture). */
+typedef struct { float r[6][4]; int n, cur; DWORD changed, seen; float dur; } anim_t;
+static anim_t g_anim[2];
+static const float ANIM_FIRST[2][4] = { { 0, 22, 32, 42 }, { 22, 9, 42, 32 } };   /* (texels) */
+static void anim_note(int a, const vtx_t *q) {
+    anim_t *m = &g_anim[a];
+    float r[4] = { roundf(fminf(q[0].u, q[3].u) * 64), roundf(fminf(q[0].v, q[3].v) * 64), roundf(fmaxf(q[0].u, q[3].u) * 64), roundf(fmaxf(q[0].v, q[3].v) * 64) };
+    if (r[0] < 0 || r[1] < 0 || r[2] > 64 || r[3] > 64 || r[2] - r[0] < 8 || r[2] - r[0] > 40 || r[3] - r[1] < 8 || r[3] - r[1] > 40) return;   /* (a frame of the sheet) */
+    DWORD now = GetTickCount();
+    m->seen = now;
+    if (m->n > 0 && !memcmp(r, m->r[m->cur], sizeof r)) return;
+    int k = -1;
+    for (int i = 0; i < m->n && k < 0; i++) if (!memcmp(r, m->r[i], sizeof r)) k = i;
+    if (k < 0) { if (m->n >= 6) return; k = m->n++; memcpy(m->r[k], r, sizeof r); }   /* (in the order the game shows them) */
+    if (m->changed && now - m->changed < 1000) m->dur = m->dur > 0 ? m->dur * 0.8f + (now - m->changed) * 0.2f : (float)(now - m->changed);
+    m->cur = k; m->changed = now;
+}
+/* the frame to show now (texels on the sheet) */
+static void anim_rect(int a, float r[4]) {
+    const anim_t *m = &g_anim[a];
+    if (m->n == 0) { memcpy(r, ANIM_FIRST[a], 4 * sizeof(float)); return; }
+    int k = m->cur;
+    DWORD now = GetTickCount();
+    if (now - m->seen > 250 && m->n == 6 && m->dur > 0) k = (m->cur + (int)((now - m->changed) / m->dur)) % 6;   /* (the game draws none) */
+    memcpy(r, m->r[k], 4 * sizeof(float));
 }
 
 /* --- drawing the window, as the game draws window type 1 --------------------------------------------------------- */
-typedef struct { float x, y, z, rhw; DWORD c; float u, v; } vtx_t;
 #define FVF_UI (D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX1)
 static DWORD col(DWORD c) {                  /* the window's fade on a vertex colour */
     DWORD a = (DWORD)((c >> 24) * g_alpha + 0.5f);
@@ -689,15 +741,14 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
 /* --- the tracked target (the game's Wide Scan track), as the compass shows it ---------------------------------------
  * The addon knows the map point under the player (the plugin's middle: g_mp) and learns from it how the world maps
  * onto the map texture; it gives the target's map point. That point is put where it is on our map (the plugin's map
- * point to its screen, then turned and moved as the marks are); out of the map's crop it goes to the crop's edge,
- * on the line from the player. The marker is the compass's: the head of the game's menu cursor's arrow (its sheet,
- * texels 10-32, 22-42), tinted, pointing from the player toward the target. */
+ * point to its screen, then turned and moved as the marks are). The marker is the compass's (measured from a
+ * capture of the compass tracking): the tracking arrow (btwait), upright, pointing down, half its sheet's size, tinted
+ * c02080f0, in the frame the game's own shows; its tip on the target, or, further than the map shows, at the map's
+ * edge on the line from the player. */
 static struct { int on; float u, v; DWORD c; } g_track;
 static double g_mp[4];                       /* the map point under the player: have, u, v, and the map's texture (an id) */
-#define TRACK_W 11.0f                        /* the marker's size, canvas texels (half the cursor's arrowhead) */
-#define TRACK_H 10.0f
 static void draw_track(const maff_t *m, const place_t *p) {
-    if (!g_track.on || !g_t[T_CURSOR]) return;
+    if (!g_track.on || !g_t[T_ARROW]) return;
     /* the plugin's screen point (canvas texels) for the map point: the map's mapping turned round */
     float a = m->g[0][1], b = m->g[0][2], c = m->g[1][1], d = m->g[1][2], det = a * d - b * c;
     if (fabsf(det) < 1e-12f) return;
@@ -705,23 +756,20 @@ static void draw_track(const maff_t *m, const place_t *p) {
     float x = m->px + (d * du - b * dv) / det, y = m->py + (-c * du + a * dv) / det;
     float ox = (x - p->pcx) / p->k, oy = (y - p->pcy) / p->k;            /* (as the marks: turned with the map) */
     float dx = ox * p->c + oy * p->s, dy = -ox * p->s + oy * p->c;
-    float dist = hypotf(dx, dy), r = TRACK_W * 0.5f + 1;
-    float ang = dist > 0.01f ? atan2f(dy, dx) : -1.5707963f;             /* (on the player: pointing up) */
-    if (crop_dist(p->cx + dx, p->cy + dy, p->cx, p->cy, p->h, p->rr) > -r) {   /* out of the map: to its edge */
+    float r[4]; anim_rect(1, r);
+    float w = (r[2] - r[0]) * 0.5f, h = (r[3] - r[1]) * 0.5f, rad = fmaxf(w, h) * 0.5f + 1;
+    /* (the arrow's middle, half its height above its tip, kept inside the crop) */
+    if (crop_dist(p->cx + dx, p->cy + dy - h / 2, p->cx, p->cy, p->h, p->rr) > -rad) {
         float lo = 0, hi = 1;
-        for (int i = 0; i < 24; i++) { float t = (lo + hi) / 2; if (crop_dist(p->cx + dx * t, p->cy + dy * t, p->cx, p->cy, p->h, p->rr) > -r) hi = t; else lo = t; }
+        for (int i = 0; i < 24; i++) { float t = (lo + hi) / 2; if (crop_dist(p->cx + dx * t, p->cy + dy * t - h / 2, p->cx, p->cy, p->h, p->rr) > -rad) hi = t; else lo = t; }
         dx *= lo; dy *= lo;
     }
-    float cx = p->cx + dx, cy = p->cy + dy, co = cosf(ang), si = sinf(ang);
-    static const float QX[4] = { -0.5f, 0.5f, -0.5f, 0.5f }, QY[4] = { -0.5f, -0.5f, 0.5f, 0.5f };
-    static const float QU[4] = { 10, 32, 10, 32 }, QV[4] = { 22, 22, 42, 42 };
-    vtx_t q[4];
-    for (int i = 0; i < 4; i++) {
-        float lx = QX[i] * TRACK_W, ly = QY[i] * TRACK_H;
-        q[i] = (vtx_t){ (cx + lx * co - ly * si) * g_okx, (cy + lx * si + ly * co) * g_oky, 0, 1, col(g_track.c), QU[i] / 64, QV[i] / 64 };
-    }
+    float tx = p->cx + dx, ty = p->cy + dy;       /* (its tip) */
+    float x0 = tx - w / 2, y0 = ty - h;
+    vtx_t q[4] = { { x0 * g_okx, y0 * g_oky, 0, 1, col(g_track.c), r[0] / 64, r[1] / 64 }, { (x0 + w) * g_okx, y0 * g_oky, 0, 1, col(g_track.c), r[2] / 64, r[1] / 64 },
+                   { x0 * g_okx, (y0 + h) * g_oky, 0, 1, col(g_track.c), r[0] / 64, r[3] / 64 }, { (x0 + w) * g_okx, (y0 + h) * g_oky, 0, 1, col(g_track.c), r[2] / 64, r[3] / 64 } };
     ui_states(0);
-    IDirect3DDevice8_SetTexture(g_dev, 0, g_t[T_CURSOR]);
+    IDirect3DDevice8_SetTexture(g_dev, 0, g_t[T_ARROW]);
     IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
     strip(q, 4);
 }
@@ -887,7 +935,11 @@ static HRESULT hk_DrawPrimitiveUP_(int inst, IDirect3DDevice8 *self, D3DPRIMITIV
         return NEXT(DPUP_t, H_DPUP, self, pt, count, v, stride);
     }
     /* the game's own windows: their background tells the window type it is set to */
-    if (!g_rt_bb && pt == D3DPT_TRIANGLESTRIP && count == 2) { IDirect3DBaseTexture8 *t = game_tex0(self); if (t) find_type(t); }
+    if (!g_rt_bb && pt == D3DPT_TRIANGLESTRIP && count == 2) {
+        IDirect3DBaseTexture8 *t = game_tex0(self);
+        int k = t ? tex_kind(t) : -1;
+        if (k >= 100 && stride == sizeof(vtx_t)) anim_note(k - 100, (const vtx_t *)v);   /* (its cursor or arrow: the frame it shows) */
+    }
     /* the game's copy of the canvas onto the screen: the sharp map goes on the screen first */
     if (g_rt_bb && g_hr.on && covers(v, nv, stride)) {
         IDirect3DBaseTexture8 *t = game_tex0(self); D3DSURFACE_DESC td;

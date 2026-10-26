@@ -77,9 +77,10 @@ when it is open), right after the buffs, while the map is shown. Left and right 
 and Y moves on (B gives the cursor back where it was); while the buttons have the cursor the game does not see those
 presses, and any other button goes to the game and gives it the cursor back. The sticks are left to the game.
 
-The tracked target (the game's Wide Scan track) is on the map as the compass shows it: the head of the game's menu
-cursor's arrow, tinted, pointing from you toward the target, at the target's place, or at the map's edge when it is
-further than the map shows. Where a place is on the map is learned as you walk (the Minimap plugin keeps you at its
+The tracked target (the game's Wide Scan track) is on the map as the compass shows it: the compass's tracking arrow,
+pointing down, its tip at the target's place, or at the map's edge (on the line toward it) when it is further than
+the map shows. It and the menu cursor on the zoom buttons animate as the game's own do: in the frame the game shows,
+and when the game shows none, on in the order and at the pace learned from it. Where a place is on the map is learned as you walk (the Minimap plugin keeps you at its
 middle; your position against the map there gives the map's scale and place), and kept for each zone: in a zone not
 seen yet, walk a few yalms first.
 

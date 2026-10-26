@@ -40,15 +40,17 @@ static void draw_buttons(void) {
         quad(gx, gy, gx + BTN_GLYPH[i].w, gy + BTN_GLYPH[i].h, u0, v0, u1, v1, gc, gc, gc, gc);
     }
     /* the game's menu cursor on the button the controller has: as the game draws it at a menu's item (measured from a
-     * capture): one of its arrow's frames (texels 0-32, 22-42), 32x20, its right edge at the item's left, level with
-     * its middle */
+     * capture): its arrow, in the frame the game's own shows (anim_rect), its texels at a canvas texel each, its right
+     * edge at the item's left, level with its middle */
     if (g_btn_cursor >= 0 && g_btn_cursor < 2 && g_t[T_CURSOR]) {
         int i = g_btn_cursor, up = (i == g_btn_hover && i != g_btn_press) ? 3 : 2;
+        float r[4]; anim_rect(0, r);
+        float w = r[2] - r[0], h = r[3] - r[1];
         float bx = g_btn[i].x - up, my = g_btn[i].y - up + BTN / 2.0f;
-        float x1 = bx + 1, x0 = x1 - 32, y0 = floorf(my - 10) + 0.5f;
+        float x1 = bx + 1, x0 = x1 - w, y0 = floorf(my - h / 2) + 0.5f;
         ui_states(0);
         IDirect3DDevice8_SetTexture(g_dev, 0, g_t[T_CURSOR]);
-        quad(x0, y0, x1, y0 + 20, 0, 22 / 64.0f, 32 / 64.0f, 42 / 64.0f, 0xc0808080, 0xc0808080, 0xc0808080, 0xc0808080);
+        quad(x0, y0, x1, y0 + h, r[0] / 64, r[1] / 64, r[2] / 64, r[3] / 64, 0xc0808080, 0xc0808080, 0xc0808080, 0xc0808080);
     }
 }
 
