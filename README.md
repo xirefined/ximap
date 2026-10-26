@@ -89,16 +89,17 @@ the map, so they turn with it, or only N (`/mmn compass on | north | off`, or in
 interface (in HD with hdui). Their size and the tracked target's marker's
 are sliders in `/mmn` (1: the game's compass's own).
 
-The square window's bottom row: the line from under the game's compass (its day's orb, the time and where you are:
-the game's own draws, moved; with hdui its HD text) at the left (`/mmn label on | off`, or in `/mmn`), the zoom
-buttons at the right; below them, while you track a target, its name in the game's font. The window is a row taller
-only while there is a name. (Not on the circle, which has no room: the line stays under the compass. Not while hdui is
-loaded after minimapnative: its canvas reaches minimapnative in its own units.)
+The square window's bottom row: what the line under the game's compass says (its day's orb and the time, and where
+you are, each on or off: `/mmn time on | off`, `/mmn place on | off`, or in `/mmn`), read from the game's own drawing
+of it (the compass's line is left as it is) and drawn again in the game's font, at the left; the zoom buttons at the
+right; below them, while you track a target, its name. The text grows and shrinks with the window; where the line
+would be too small beside the buttons it takes a row of its own. The window is a row taller only while there is a
+name. (Not on the circle, which has no room.)
 
 With the game's Window Effect off (Config > Windows > Shared), the map shows and hides at once, as the game's windows do.
 
 Commands: `/mmn`, `/mmn status`, `/mmn on | off`, `/mmn shape square | circle`, `/mmn size <n>`, `/mmn pad <n>`,
-`/mmn title <word> | none`, `/mmn radius <n>`, `/mmn vignette <0..1>`, `/mmn border <RRGGBB | AARRGGBB | off>`, `/mmn turn north | me | camera`, `/mmn buttons on | off`, `/mmn compass on | north | off`, `/mmn label on | off`.
+`/mmn title <word> | none`, `/mmn radius <n>`, `/mmn vignette <0..1>`, `/mmn border <RRGGBB | AARRGGBB | off>`, `/mmn turn north | me | camera`, `/mmn buttons on | off`, `/mmn compass on | north | off`, `/mmn time on | off`, `/mmn place on | off`.
 Sizes are in the game's interface units (a 95-unit map is about 360 pixels at 4K).
 
 The map's size is minimapnative's: a larger map shows the same part of the map larger (the zoom shows more or less of

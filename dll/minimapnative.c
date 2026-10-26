@@ -38,6 +38,7 @@
 #define EXPORT __declspec(dllexport)
 #define VSLOT(m) (offsetof(IDirect3DDevice8Vtbl, m) / sizeof(void *))
 typedef struct { float x, y, z, rhw; DWORD c; float u, v; } vtx_t;   /* the game's interface vertices */
+#include "font0.h"
 
 typedef HRESULT(__stdcall *Reset_t)(IDirect3DDevice8 *, D3DPRESENT_PARAMETERS *);
 typedef HRESULT(__stdcall *Present_t)(IDirect3DDevice8 *, const RECT *, const RECT *, HWND, const RGNDATA *);
@@ -135,7 +136,7 @@ static void read_bb(void) {
  * textures by their bytes (hdui's HD pack) knows these too. Where the device cannot make a DXT texture (the replay
  * tool under Windows' own d3d8 has no DXT3), the blocks are decoded to A8R8G8B8 instead. */
 #include "dat.h"
-enum { T_BG, T_LINE, T_CORNER, T_SIDE, T_TITLE, T_ROUND, T_FONT, T_CURSOR, T_ARROW, T_NEWS, T_DIAL, NT };
+enum { T_BG, T_LINE, T_CORNER, T_SIDE, T_TITLE, T_ROUND, T_FONT, T_CURSOR, T_ARROW, T_NEWS, T_DIAL, T_DAYS, NT };
 static IDirect3DBaseTexture8 *g_t[NT];       /* drawn with now: the window type's four, then the sheets (not held here) */
 static IDirect3DTexture8 *g_wt[DAT_TYPES][4], *g_st[DAT_SHEETS];   /* made from the DAT (ours) */
 static int g_type;                           /* the window type drawn (0..7: types 1..8) */
@@ -215,7 +216,7 @@ static void textures_release(void) {
 /* (from the first frame after the DAT is read: the device is ready then) */
 static void textures_make(void) {
     if (g_made || !g_dat_read) return;
-    static const int WIN[4] = { DP_BG, DP_LINE, DP_CORNER, DP_SIDE }, SH[DAT_SHEETS] = { DP_TITLE, DP_ROUND, DP_FONT, DP_CURSOR, DP_ARROW, DP_NEWS, DP_DIAL };
+    static const int WIN[4] = { DP_BG, DP_LINE, DP_CORNER, DP_SIDE }, SH[DAT_SHEETS] = { DP_TITLE, DP_ROUND, DP_FONT, DP_CURSOR, DP_ARROW, DP_NEWS, DP_DIAL, DP_DAYS };
     for (int t = 0; t < DAT_TYPES; t++) for (int i = 0; i < 4; i++) g_wt[t][i] = make_tex(&g_win_dat[t][i], WIN[i]);
     for (int i = 0; i < DAT_SHEETS; i++) g_st[i] = make_tex(&g_sheet_dat[i], SH[i]);
     for (int t = 0; t < DAT_TYPES; t++) if (g_win_dat[t][0].blocks && (g_bgpx[t] = malloc(128 * 128 * 4)) != NULL)
@@ -887,54 +888,62 @@ static void draw_after(void) {
     g_self--;
 }
 
-/* --- the game's line under its compass (its day, the time, where you are), moved into the map's window --------------
- * The game draws it right after its compass's dial, just below it: the day's orb and the text. While the map's window
- * is shown (and the option is on), those draws (any just below the dial, after it, in the canvas) are kept instead of
- * drawn, and drawn again, moved, in the square window's bottom row the next frame: the game's own draws, so with hdui they are
- * its HD text, as they were. Not while a hook above ours has the canvas larger (hdui loaded after minimapnative): its
- * draws reach us in its own units. */
-#define LABREC 48
-typedef struct { rec_t r[LABREC]; uint8_t v[LABREC * 4 * sizeof(vtx_t)]; int n; UINT used; float box[4]; } label_t;
-static label_t g_lab[2];                     /* this frame's kept draws, and last frame's (drawn) */
-static int g_label_on = 1, g_label_take;     /* the option; this frame the line is ours */
-static float g_dial[4]; static int g_dial_seen;   /* the dial's box this frame */
-static UINT g_rt_arg_w;                      /* the width of the target that reached us (another hook's, if above) */
-static void label_clear(label_t *l) {
-    for (int i = 0; i < l->n; i++) states_release(&l->r[i].st);
-    l->n = 0; l->used = 0; l->box[0] = l->box[1] = 1e9f; l->box[2] = l->box[3] = -1e9f;
-}
-/* last frame's line, its top left at x, y */
-static void draw_label(float x, float y) {
-    const label_t *l = &g_lab[g_cur ^ 1];
-    static uint8_t buf[4 * 64 * sizeof(vtx_t)];
-    float dx = x - l->box[0], dy = y - l->box[1];
-    for (int i = 0; i < l->n; i++) {
-        const rec_t *r = &l->r[i];
-        if (r->bytes > sizeof buf) continue;
-        memcpy(buf, l->v + r->off, r->bytes);
-        for (UINT o = 0; o < r->bytes; o += r->stride) { vtx_t *q = (vtx_t *)(buf + o); q->x += dx; q->y += dy; q->c = col(q->c); }
-        states_set(&r->st);
-        IDirect3DDevice8_DrawPrimitiveUP(g_dev, r->pt, r->count, buf, r->stride);
+/* --- the game's line under its compass (its day, the time, where you are), shown again in the map's window --------
+ * The game draws it right after its compass's dial, below its middle: the day's orb (a 16-texel cell of its colorbal
+ * sheet) and the text, glyph by glyph. Those draws are only read, never changed: each glyph is known by its place on
+ * the font sheet (font0.h), the orb by its cell; the next frame the square window's bottom row shows the same, drawn by
+ * us (the orb from the sheet read from the game's files, the text in the game's font). */
+static int g_label_on = 3;                   /* the options: 1 the day and time, 2 the place */
+static float g_dial[3]; static int g_dial_seen;   /* the dial's vertices summed this frame (x, y, how many): its middle */
+static struct { float x; char c; } g_lch[48]; static int g_nlch;   /* this frame's glyphs below the dial */
+static int g_lorb = -1;                      /* this frame's orb (its cell: row * 4 + column), or -1 */
+static char g_ltext[48]; static int g_ldays = -1;   /* last frame's line, and its orb */
+static int g_ltest;                          /* (the replay tool set the line) */
+/* a quad of the game's below the dial: a glyph (its texels a character's on the font sheet) or the orb */
+static void label_note(const vtx_t *q) {
+    float u0 = fminf(q[0].u, q[3].u) * 256, v0 = fminf(q[0].v, q[3].v) * 256, u1 = fmaxf(q[0].u, q[3].u) * 256, v1 = fmaxf(q[0].v, q[3].v) * 256;
+    for (int c = 0; c < 95; c++) {
+        if (fabsf(FONT0[c].u0 - u0) < 0.6f && fabsf(FONT0[c].v0 - v0) < 0.6f && fabsf(FONT0[c].u1 - u1) < 0.6f && fabsf(FONT0[c].v1 - v1) < 0.6f) {
+            if (g_nlch < 48) { g_lch[g_nlch].x = fminf(q[0].x, q[3].x); g_lch[g_nlch++].c = (char)(0x20 + c); }
+            return;
+        }
     }
+    /* (the orb: a 14-texel square in a 16-texel cell of the colorbal sheet's top half; on a 64-texel sheet, its u, v
+     * are a quarter of the font sheet's) */
+    float ou0 = u0 / 4, ov0 = v0 / 4, ou1 = u1 / 4, ov1 = v1 / 4;
+    if (ou1 - ou0 > 12 && ou1 - ou0 < 16 && ov1 - ov0 > 12 && ov1 - ov0 < 16 && ov1 <= 32) g_lorb = (int)(ov0 / 16) * 4 + (int)(ou0 / 16);
+}
+/* at the end of a frame: its line, in order */
+static void label_frame(void) {
+    if (g_ltest) { g_nlch = 0; g_lorb = -1; g_dial_seen = 0; return; }
+    for (int i = 1; i < g_nlch; i++) for (int j = i; j > 0 && g_lch[j - 1].x > g_lch[j].x; j--) { float x = g_lch[j].x; char c = g_lch[j].c; g_lch[j] = g_lch[j - 1]; g_lch[j - 1].x = x; g_lch[j - 1].c = c; }
+    int n = 0;
+    for (int i = 0; i < g_nlch && n < (int)sizeof g_ltext - 1; i++) g_ltext[n++] = g_lch[i].c;
+    g_ltext[n] = 0;
+    char *close = strchr(g_ltext, ')');               /* (the time and the place: what follows is not ours) */
+    if (close) close[1] = 0;
+    n = (int)strlen(g_ltext);
+    while (n > 0 && g_ltext[n - 1] == ' ') g_ltext[--n] = 0;
+    g_ldays = g_lorb;
+    g_nlch = 0; g_lorb = -1; g_dial_seen = 0;
 }
 
-/* --- text in the game's menu font (the tracked target's name) --------------------------------------------------- */
-#include "font0.h"
+/* --- text in the game's menu font (the line from under the compass, the tracked target's name) --------------------- */
 static char g_name[64];                      /* the tracked target's name ('': none) */
 static float text_width(const char *s, int n) {
     float w = 0;
     for (int i = 0; i < n && s[i]; i++) { unsigned c = (unsigned char)s[i]; if (c < 0x20 || c > 0x7e) c = '?'; w += FONT0[c - 0x20].adv - 1; }
     return w + 1;
 }
-/* s from x (its top at y), shortened with "..." to end by xmax; colour as the game's interface text (c0808080: white
- * under its x2) */
-static void draw_text(float x, float y, const char *s, float xmax, DWORD c) {
+/* s from x (its top at y), k times the game's size, shortened with "..." to end by xmax; colour as the game's
+ * interface text (c0808080: white under its x2) */
+static void draw_text(float x, float y, const char *s, float xmax, DWORD c, float k) {
     if (!g_t[T_FONT]) return;
     char cut[96];
     int n = (int)strlen(s);
-    if (x + text_width(s, n) > xmax) {
-        float dots = text_width("...", 3) - 1;
-        while (n > 0 && x + text_width(s, n) + dots > xmax) n--;
+    if (x + text_width(s, n) * k > xmax) {
+        float dots = (text_width("...", 3) - 1) * k;
+        while (n > 0 && x + text_width(s, n) * k + dots > xmax) n--;
         while (n > 0 && s[n - 1] == ' ') n--;
         snprintf(cut, sizeof cut, "%.*s...", n, s); s = cut;
     }
@@ -943,15 +952,19 @@ static void draw_text(float x, float y, const char *s, float xmax, DWORD c) {
     for (; *s; s++) {
         unsigned ch = (unsigned char)*s; if (ch < 0x20 || ch > 0x7e) ch = '?';
         const struct { unsigned char u0, v0, u1, v1, adv; } *g = (const void *)&FONT0[ch - 0x20];
-        int k = g->v0 >= 128 ? 2 : 1;                /* (the sheet's finer letters: two texels a unit) */
-        float w = (float)((g->u1 - g->u0) / k), h = (float)((g->v1 - g->v0) / k);
-        if (x + w > xmax) break;
+        int fine = g->v0 >= 128 ? 2 : 1;             /* (the sheet's finer letters: two texels a unit) */
+        float w = (float)((g->u1 - g->u0) / fine) * k, h = (float)((g->v1 - g->v0) / fine) * k;
+        if (x + w > xmax + 0.5f) break;
         if (ch != ' ') quad(x, y, x + w, y + h, g->u0 / 256.0f, g->v0 / 256.0f, g->u1 / 256.0f, g->v1 / 256.0f, c, c, c, c);
-        x += g->adv - 1;
+        x += (g->adv - 1) * k;
     }
 }
-/* the game's line under its compass moved into the window (on) */
+/* the game's line under its compass shown in the window too: on, bits: 1 its day and time, 2 its place */
 EXPORT void mmn_label(int on) { g_label_on = on; }
+/* the line read last frame (its text into out, n bytes at most), and its orb's cell (-1: none) */
+EXPORT int mmn_label_read(char *out, int n) { if (out && n > 0) snprintf(out, n, "%s", g_ltext); return g_ldays; }
+/* (for the replay tool) a line as if read from the game's */
+EXPORT void mmn_test_label(const char *text, int orb) { snprintf(g_ltext, sizeof g_ltext, "%s", text ? text : ""); g_ldays = orb; g_ltest = 1; }
 /* the tracked target's name ('' or NULL: none) */
 EXPORT void mmn_track_name(const char *name) { snprintf(g_name, sizeof g_name, "%s", name ? name : ""); }
 
@@ -994,12 +1007,32 @@ static void draw_ours(void) {
     /* the square's bottom row (below the map: the window grows to hold it): the game's line from under its compass at
      * the left, the zoom buttons at the right; below them, while a target is tracked, its name. (The circle has room for
      * the buttons only, in its bounding corner: the line stays under the compass.) */
-    g_label_take = g_label_on && win && !g_shape && g_rt_arg_w == g_cw;
-    int lab = g_label_take && g_lab[g_cur ^ 1].n > 0;
+    /* the line, as chosen: the day's orb and the time (what comes before the place's bracket), the place ("(K-7)") */
+    char ltxt[48] = ""; int lorb = (g_label_on & 1) ? g_ldays : -1;
+    {
+        const char *b = strchr(g_ltext, '(');
+        int tn = b ? (int)(b - g_ltext) : (int)strlen(g_ltext);
+        while (tn > 0 && g_ltext[tn - 1] == ' ') tn--;
+        if (g_label_on & 1) snprintf(ltxt, sizeof ltxt, "%.*s", tn, g_ltext);
+        if ((g_label_on & 2) && b) snprintf(ltxt + strlen(ltxt), sizeof ltxt - strlen(ltxt), "%s%s", ltxt[0] ? "  " : "", b);
+    }
+    int lab = win && !g_shape && (ltxt[0] || lorb >= 0) && g_t[T_FONT];
     int name = !g_shape && g_track.on && g_name[0] && g_t[T_FONT] && win;
-    float namerow = name ? NAME_ROOM : 0;
-    if (!g_shape) Y1 += ((btns || lab) ? BTN_ROOM : 0) + namerow;
-    float rowb = (g_shape ? p.cy + R : Y1 - namerow) - 7;   /* (the row's bottom) */
+    /* the text's size: with the window's (tk: the game's own at a 123-texel window). The line goes beside the buttons,
+     * smaller if it must (tl); if it would be under three quarters of tk there, it gets a row of its own below them */
+    float tk = fminf(fmaxf((X1 - X0) / 123.0f, 0.6f), 1.6f), tl = tk;
+    float lx0 = X0 + 8, lx1 = btns ? X1 - 8 - BTN + 2 - BTN_STEP - 5 : X1 - 8;
+    int lown = 0;
+    if (lab) {
+        float need = (lorb >= 0 ? 12 : 0) + text_width(ltxt, 99);
+        if (need * tl > lx1 - lx0) {
+            tl = (lx1 - lx0) / need;
+            if (btns && tl < tk * 0.75f) { lown = 1; lx1 = X1 - 8; tl = fminf(tk, (lx1 - lx0) / need); }
+        }
+    }
+    float labrow = lown ? ceilf(NAME_ROOM * tl) : 0, namerow = name ? ceilf(NAME_ROOM * tk) : 0;
+    if (!g_shape) Y1 += ((btns || lab) ? BTN_ROOM : 0) + labrow + namerow;
+    float rowb = (g_shape ? p.cy + R : Y1 - namerow - labrow) - 7;   /* (the buttons' row's bottom) */
     if (btns) {
         float bx = (g_shape ? p.cx + R : X1) - 8 - BTN, by = rowb - BTN;
         g_btn[1].x = bx + 2; g_btn[1].y = by + 2; g_btn[0].x = bx + 2 - BTN_STEP; g_btn[0].y = by + 2;
@@ -1018,12 +1051,17 @@ static void draw_ours(void) {
     if (win) { if (g_shape) trim_circle(rc, p.cx, p.cy, R); else trim_square(rc, X0, Y0, X1, Y1); g_stats[3]++; }
     if (g_alpha > 0.004f) draw_news(&m, &p);
     if (btns && win) draw_buttons(); else g_btn_shown = 0;
-    if (lab) {
-        const label_t *l = &g_lab[g_cur ^ 1];
-        float lh = l->box[3] - l->box[1];
-        draw_label(X0 + 8, floorf(rowb - BTN / 2.0f - lh / 2) + 0.5f);
+    if (lab) {                                   /* (the orb 10x10 at 61808080, then the text a texel after, as the game's) */
+        float lx = lx0, ly = floorf(lown ? Y1 - namerow - 7 - 11 * tl : rowb - BTN / 2.0f - 5.5f * tl) + 0.5f;
+        if (lorb >= 0 && g_t[T_DAYS]) {
+            float u = (lorb % 4) * 16 / 64.0f, v = (lorb / 4) * 16 / 64.0f, e = 1 / 64.0f;
+            ui_states(0); IDirect3DDevice8_SetTexture(g_dev, 0, g_t[T_DAYS]);
+            quad(lx, ly + tl, lx + 10 * tl, ly + 11 * tl, u, v + e, u + 14 * e, v + 15 * e, 0x61808080, 0x61808080, 0x61808080, 0x61808080);
+            lx += 12 * tl;
+        }
+        draw_text(lx, ly, ltxt, lx1, 0xc0808080, tl);
     }
-    if (name) draw_text(X0 + 8, Y1 - 7 - 11, g_name, X1 - 8, 0xc0808080);
+    if (name) draw_text(X0 + 8, floorf(Y1 - 7 - 11 * tk) + 0.5f, g_name, X1 - 8, 0xc0808080, tk);
     states_set(&keep); states_release(&keep);
     g_alpha = keep_alpha;
     g_stats[0]++;
@@ -1059,7 +1097,7 @@ static HRESULT hk_SetRenderTarget_(int inst, IDirect3DDevice8 *self, IDirect3DSu
          * then a hook above has set it) */
         D3DSURFACE_DESC d;
         if (SUCCEEDED(IDirect3DSurface8_GetDesc(rt, &d)) && d.Width == g_bbw && d.Height == g_bbh) { g_rtw = d.Width; g_rth = d.Height; g_rt_bb = 1; }
-        else { g_rt_bb = 0; g_rt_ask = 1; g_rt_arg_w = d.Width; }
+        else { g_rt_bb = 0; g_rt_ask = 1; }
     }
     return hr;
 }
@@ -1094,26 +1132,19 @@ static HRESULT hk_DrawPrimitiveUP_(int inst, IDirect3DDevice8 *self, D3DPRIMITIV
         int k = t ? tex_kind(t) : -1;
         if (k >= 100 && k < 102 && stride == sizeof(vtx_t)) anim_note(k - 100, (const vtx_t *)v);   /* (its cursor or arrow: the frame it shows) */
         if (k == 102 && stride == sizeof(vtx_t)) {                       /* (the compass's dial: where it is) */
-            const vtx_t *q = v;
-            if (!g_dial_seen) { g_dial[0] = g_dial[1] = 1e9f; g_dial[2] = g_dial[3] = -1e9f; g_dial_seen = 1; }
-            for (int i = 0; i < 4; i++) { g_dial[0] = fminf(g_dial[0], q[i].x); g_dial[1] = fminf(g_dial[1], q[i].y); g_dial[2] = fmaxf(g_dial[2], q[i].x); g_dial[3] = fmaxf(g_dial[3], q[i].y); }
+            const vtx_t *q = v;                                          /* (a tilted disc that turns: its middle stays) */
+            if (!g_dial_seen) { g_dial[0] = g_dial[1] = g_dial[2] = 0; g_dial_seen = 1; }
+            for (int i = 0; i < 4; i++) { g_dial[0] += q[i].x; g_dial[1] += q[i].y; g_dial[2] += 1; }
         }
     }
-    /* the game's line under its compass: kept, to be drawn in the map's window */
-    if (!g_rt_bb && g_label_take && g_dial_seen && stride == sizeof(vtx_t) && nv >= 3 && nv <= 64) {
+    /* the game's line under its compass: read (its glyphs and orb), to be shown in the map's window */
+    if (!g_rt_bb && g_dial_seen && stride == sizeof(vtx_t) && pt == D3DPT_TRIANGLESTRIP && count == 2) {
         float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
         for (UINT i = 0; i < nv; i++) { const vtx_t *q = (const vtx_t *)((const uint8_t *)v + i * stride);
             x0 = fminf(x0, q->x); y0 = fminf(y0, q->y); x1 = fmaxf(x1, q->x); y1 = fmaxf(y1, q->y); }
-        label_t *l = &g_lab[g_cur];
-        if (x0 >= g_dial[0] - 12 && x1 <= g_dial[2] + 24 && y0 >= g_dial[3] - 1.5f && y1 <= g_dial[3] + 14 &&
-            l->n < LABREC && l->used + nv * stride <= sizeof l->v) {
-            rec_t *r = &l->r[l->n++];
-            r->pt = pt; r->count = count; r->stride = stride; r->off = l->used; r->bytes = nv * stride;
-            memcpy(l->v + l->used, v, r->bytes); l->used += r->bytes;
-            g_self++; states_get(&r->st); g_self--;
-            l->box[0] = fminf(l->box[0], x0); l->box[1] = fminf(l->box[1], y0); l->box[2] = fmaxf(l->box[2], x1); l->box[3] = fmaxf(l->box[3], y1);
-            return D3D_OK;                                               /* (drawn in the window next frame) */
-        }
+        /* (the line: from 62 left of the dial's middle and 25.6 below it, as the game places it) */
+        float cx = g_dial[0] / g_dial[2], cy = g_dial[1] / g_dial[2];
+        if (x0 >= cx - 75 && x1 <= cx + 70 && y0 >= cy + 22 && y1 <= cy + 40) label_note((const vtx_t *)v);
     }
     /* the game's copy of the canvas onto the screen: the sharp map goes on the screen first */
     if (g_rt_bb && g_hr.on && covers(v, nv, stride)) {
@@ -1169,12 +1200,12 @@ static HRESULT hk_EndScene_(int inst, IDirect3DDevice8 *self) {
 static HRESULT hk_Present_(int inst, IDirect3DDevice8 *self, const RECT *a, const RECT *b, HWND w, const RGNDATA *r) {
     PASS(Present_t, H_PRESENT, self, a, b, w, r);
     g_cur ^= 1; frame_clear(&g_fr[g_cur]);       /* this frame's held draws are drawn in the next */
-    label_clear(&g_lab[g_cur]); g_dial_seen = 0;
+    label_frame();
     g_drawn = 0; g_plugin = 0; g_view_seen = 0; g_hr.on = g_hr.after = 0;
     return NEXT(Present_t, H_PRESENT, self, a, b, w, r);
 }
 static void release_all(void) {
-    frame_clear(&g_fr[0]); frame_clear(&g_fr[1]); label_clear(&g_lab[0]); label_clear(&g_lab[1]);
+    frame_clear(&g_fr[0]); frame_clear(&g_fr[1]);
 }
 static HRESULT hk_Reset_(int inst, IDirect3DDevice8 *self, D3DPRESENT_PARAMETERS *pp) {
     PASS(Reset_t, H_RESET, self, pp);

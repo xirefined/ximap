@@ -73,7 +73,7 @@ local cfg = {}
 ffi.load = function () return {
     mmn_install = function () return 0 end, mmn_uninstall = function () return 1 end,
     mmn_config = function (on, shape, pad, alpha, title) cfg = { on = on, shape = shape, pad = pad, alpha = alpha, title = ffi.string(title) } end,
-    mmn_dat_load = function (dir, sh) sh[0] = 127; return 0xffffffff end,
+    mmn_dat_load = function (dir, sh) sh[0] = 255; return 0xffffffff end,
     mmn_compass = function (on, l, t) cfg.compass = { on, l, t } end,
     mmn_label = function (on) cfg.label = on end,
     mmn_track_name = function (n) cfg.name = ffi.string(n) end,
@@ -200,9 +200,11 @@ events.command({ command = '/mmn compass north', blocked = false }); events.d3d_
 check('/mmn compass north: only N', cfg.compass[1] == 2)
 events.command({ command = '/mmn compass off', blocked = false }); events.d3d_present()
 check('/mmn compass off', cfg.compass[1] == 0)
-check('the line under the compass in the window by default', cfg.label == 1)
-events.command({ command = '/mmn label off', blocked = false }); events.d3d_present()
-check('/mmn label off', cfg.label == 0)
+check('the day, time and place in the window by default', cfg.label == 3)
+events.command({ command = '/mmn time off', blocked = false }); events.d3d_present()
+check('/mmn time off: the place only', cfg.label == 2)
+events.command({ command = '/mmn place off', blocked = false }); events.d3d_present()
+check('/mmn place off: none', cfg.label == 0)
 game_sound_on = 0; played = nil
 events.mouse({ message = 0x201, x = 125, y = 205, blocked = false }); events.mouse({ message = 0x202, x = 125, y = 205, blocked = false })
 check('no sound when the game\'s sound is off', played == nil)

@@ -38,9 +38,13 @@ function ui.draw(env)
             if (imgui.RadioButton(shape:gsub('^%l', string.upper) .. '##mmn_shape', s.shape == shape)) then s.shape = shape; env.save(); end
         end
         if (s.shape == 'square') then
-            local lb = { s.label };
-            if (imgui.Checkbox('Day, time and place in the window##mmn_label', lb)) then s.label = lb[1]; env.save(); end
-            tip('The line under the game\'s compass (its day, the time and where you are) moved into the window\'s bottom row, beside the zoom buttons. Square window only.');
+            local lt = { s.label_time };
+            if (imgui.Checkbox('Day and time##mmn_ltime', lt)) then s.label_time = lt[1]; env.save(); end
+            tip('The day and the time from under the game\'s compass, in the window\'s bottom row. Square window only.');
+            imgui.SameLine();
+            local lp = { s.label_place };
+            if (imgui.Checkbox('Where you are##mmn_lplace', lp)) then s.label_place = lp[1]; env.save(); end
+            tip('Your place on the map ("(K-7)") from under the game\'s compass, in the window\'s bottom row. Square window only.');
         end
         local ch, v = int_slider('Map size##mmn_size', s.size, 40, 260, '%d');
         if (ch) then s.size = v; env.save(); end

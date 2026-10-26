@@ -259,6 +259,14 @@ int main(int argc, char **argv) {
         for (char *c = nm; *c; c++) if (*c == '_') *c = ' ';
         namef(nm);
     }
+    /* label=<text>,<orb>: a line as if read from under the game's compass (_ for spaces) */
+    void (*labelf)(const char *, int) = mm ? (void *)GetProcAddress(mm, "mmn_test_label") : NULL;
+    for (int a = 4; a < argc; a++) if (!strncmp(argv[a], "label=", 6) && labelf) {
+        static char lt[64]; int orb = -1; snprintf(lt, sizeof lt, "%s", argv[a] + 6);
+        char *c = strrchr(lt, ','); if (c) { orb = atoi(c + 1); *c = 0; }
+        for (char *q = lt; *q; q++) if (*q == '_') *q = ' ';
+        labelf(lt, orb);
+    }
     for (int pass = 0; pass < 3; pass++) {
         if (track && trackf && mapptf) { double mp[4]; mapptf(mp, 4); if (mp[0]) trackf(1, (float)mp[1] + tdu, (float)mp[2] + tdv, 0xc02080f0); }
         IDirect3DDevice8_BeginScene(dev);
@@ -351,6 +359,8 @@ int main(int argc, char **argv) {
         printf("textures found %#x (all: 0x1f), map %g,%g..%g,%g, canvas %gx%g, frames %g, replayed %g, held %g, windows %g\n",
                (int)s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7], s[8], s[9], s[10]);
         printf("window: type %d, pieces read %08lx, sheets %#x\n", (int)s[13], (unsigned long)s[14], (int)s[15]);
+        int (*lread)(char *, int) = (void *)GetProcAddress(GetModuleHandleA(argv[3]), "mmn_label_read");
+        if (lread) { char lt[64]; int orb = lread(lt, sizeof lt); printf("the line under the compass: \"%s\", orb %d\n", lt, orb); }
     }
     return save_bmp(bb, argv[2]);
 }
