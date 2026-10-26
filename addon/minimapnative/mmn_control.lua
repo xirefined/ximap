@@ -154,8 +154,10 @@ end
 -- they change). force: shown whatever the rules say (the settings window is open)
 local fade, sent, last = 1, nil, 0;
 -- instant: the game's Window Effect is off (its windows come and go at once): so does the map. shown_by: when not nil,
--- how much it shows (0..1), whatever the rules (the game's compass replaced: as much as the compass, as it animates)
-function control.update(s, force, instant, shown_by)
+-- how much it shows (0..1), whatever the rules (the game's compass replaced: as much as the compass, as it animates).
+-- hold: the plugin's map kept drawn whatever the fade (the window closing with the game's Window Effect: the map
+-- places it)
+function control.update(s, force, instant, shown_by, hold)
     local t = os.clock();
     if (t - last < 0.05 and not instant) then return fade; end
     last = t;
@@ -166,8 +168,8 @@ function control.update(s, force, instant, shown_by)
         local step = instant and 1 or 0.4;
         fade = math.max(0, math.min(1, fade + (shown and step or -step)));
     end
-    local o = s.opacity;
-    local now = { o.map * fade, 0, o.arrow * fade, o.monsters * fade, o.npcs * fade, o.players * fade };
+    local o, f = s.opacity, hold and 1 or fade;
+    local now = { o.map * f, 0, o.arrow * f, o.monsters * f, o.npcs * f, o.players * f };
     local same = sent ~= nil;
     for i = 1, 6 do if (same and math.abs(now[i] - sent[i]) > 1e-4) then same = false; end end
     if (not same) then

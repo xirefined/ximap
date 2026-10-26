@@ -109,6 +109,11 @@ place options and "When the map shows". It comes and goes at once with the game'
 with the compass's own animation with it on, or always one way (`/mmn motion auto | instant | animate`).
 
 With the game's Window Effect off (Config > Windows > Shared), the map shows and hides at once, as the game's windows do.
+With it on, the window opens and closes as the game's windows do (measured from the game's own drawing): it grows
+from its middle, empty, over about 0.4 s, with a faint copy of it growing past it and fading, and the map, buttons
+and text show once it is open; closing, the same backwards at half opacity, its contents gone at once. Or it fades
+in and out (`/mmn effect game | fade`, or "Opens and closes" in `/mmn`). With the window's opacity at 0 there is no
+window to animate: the map comes and goes at once.
 
 The window's own opacity (its background, frame and title) is apart from the map's, the buttons' and the text's: a
 slider in `/mmn`, or `/mmn frame <0..1>` (0: no window, only what is in it).

@@ -37,6 +37,7 @@ local party = { GetMemberTargetIndex = function () return 1 end, GetMemberIsActi
                 GetMemberName = function () return 'Tester' end, GetMemberZone = function () return 249 end }
 local plugin_loaded = true
 game_sound_on = 1
+effect_step = 0                                   -- (the DLL's Window Effect step: 0 closed)
 AshitaCore = {
     GetConfigurationManager = function () return { GetInt32 = function (_, f, sec, k, d)
         if f == 'boot' and sec == 'ffxi.registry' and k == '0007' then return game_sound_on end return d end } end,
@@ -75,6 +76,9 @@ ffi.load = function () return {
     mmn_text_size = function (k) cfg.textk = k end,
     mmn_sound_last = function (o, n) return 7 end,
     mmn_restacks = function () return 1 end,
+    mmn_winlog = function () return 1 end,
+    mmn_effect = function (on, want) effect_sent = { on, want } end,
+    mmn_effect_step = function () return effect_step end,
     mmn_replace = function (on, snap) cfg.replace = on; cfg.snap = snap end,
     mmn_compass_seen = function () return compass_seen end,
     mmn_placed = function (o, n) o[0] = 15; o[1] = 300; o[2] = 107; return 3 end,
@@ -256,6 +260,22 @@ do
 end
 events.command({ command = '/mmn text 5', blocked = false }); events.d3d_present()
 check('/mmn text 5: no larger than 2', cfg.textk == 2)
+-- the game's Window Effect on (its config unread here: on): the window opens and closes as the game's do, in the DLL
+do
+    local ctl, ui = package.loaded['mmn_control'], package.loaded['mmn_ui']
+    events.command({ command = '/mmn frame 1', blocked = false })   -- (left at 0 above: no window, no effect)
+    ui.open[1] = false; effect_step = 25; events.d3d_present()
+    check('Window Effect: shown, the DLL told to open it', effect_sent and effect_sent[1] == 1 and effect_sent[2] == 1 and cfg.alpha == 1)
+    ctl.menu_stand_in = 'inventor'; events.d3d_present()
+    check('... a menu its rule hides: the DLL told to close it, the map kept while it does', effect_sent[2] == 0 and cfg.alpha == 1)
+    effect_step = 0; events.d3d_present()
+    check('... closed: hidden', effect_sent[2] == 0 and cfg.alpha == 0)
+    events.command({ command = '/mmn effect fade', blocked = false }); events.d3d_present()
+    check('/mmn effect fade: the DLL\'s effect off (the fade here)', effect_sent[1] == 0)
+    events.command({ command = '/mmn effect game', blocked = false }); events.command({ command = '/mmn frame 0', blocked = false }); events.d3d_present()
+    check('the window\'s opacity 0: no effect (at once)', effect_sent[1] == 0)
+    events.command({ command = '/mmn frame 1', blocked = false }); ctl.menu_stand_in = nil; effect_step = 25; events.d3d_present()
+end
 events.command({ command = '/mmn text 0.1', blocked = false }); events.d3d_present()
 check('/mmn text 0.1: no smaller than 0.4', math.abs(cfg.textk - 0.4) < 1e-6)
 -- the compass replaced: the line in the window, placed and shown as the compass, whatever the rules

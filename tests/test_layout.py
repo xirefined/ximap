@@ -103,6 +103,17 @@ def main():
     edge = (X0 + 3, Y1 - 3)
     check('window opacity 0: the window\'s corner is the game behind it', nf and pixel(nf, *edge) != pixel(run(dll, cap, PLACE + [LABEL], 'base2'), *edge))
 
+    # the game's Window Effect: the window grows from its middle, empty, and its contents show once it is open
+    mid = (mx + ms / 2, my + ms / 2); wc = (X0 + 3, Y0 + 3)
+    full = run(dll, cap, PLACE + [LABEL], 'full')
+    e12 = run(dll, cap, PLACE + [LABEL, 'effect=12,1'], 'e12')
+    e25 = run(dll, cap, PLACE + [LABEL, 'effect=25,1'], 'e25')
+    c20, o20 = run(dll, cap, PLACE + [LABEL, 'effect=20,0'], 'c20'), run(dll, cap, PLACE + [LABEL, 'effect=20,1'], 'o20')
+    check('Window Effect, opening: no buttons and no map in it yet', e12 and e12['shown'] == 0 and pixel(e12, *mid) != pixel(full, *mid))
+    check('Window Effect, opening: not yet out to its corners', e12 and pixel(e12, *wc) == pixel(nf, *wc), e12 and '%s %s' % (pixel(e12, *wc), pixel(nf, *wc)))
+    check('Window Effect, open: as without it', e25 and e25['shown'] == 1 and pixel(e25, *mid) == pixel(full, *mid) and pixel(e25, *wc) == pixel(full, *wc))
+    check('Window Effect, closing: fainter than opening at the same step', c20 and o20 and pixel(c20, *mid) != pixel(o20, *mid))
+
     rp0 = run(dll, cap, ['replace'])
     rp = run(dll, cap, PLACE + [LABEL, 'replace', 'compass=1840,600'])
     check('replacing the compass: docked at the left margin (15.5)', rp and near(rp['win'][0], 15.5, 0.01), rp and str(rp['win']))

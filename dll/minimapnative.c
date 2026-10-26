@@ -67,7 +67,12 @@ static volatile int g_active;
 static int g_on = 1;
 static float g_pad = 8, g_alpha = 1;         /* pad: canvas texels between the map and the window's edge */
 static char g_title[32] = "Map";
-static float g_win_k = 1;                    /* the window's own opacity (its background, frame and title), apart from the rest */
+static float g_win_k = 1;
+/* the game's Window Effect, as it opens and closes its windows (measured from its draws): step n of 25, 60 a second.
+ * Opening, the window grows from its middle by (n/25)^2, and a copy of it by 1.6 n/25 at (0.75 - n/25) of its
+ * opacity (gone below 0); what is in it shows once it is open. Closing, the same backwards at half opacity, what is
+ * in it gone at once. */
+static int g_eff_on, g_eff_want = 1, g_eff_frozen; static float g_eff_n = 25; static DWORD g_eff_t;                    /* the window's own opacity (its background, frame and title), apart from the rest */
 
 /* --- the plugin's draws, held from one frame and drawn in the next frame's canvas ---------------------------------- */
 static const D3DRENDERSTATETYPE RS[] = { D3DRS_ZENABLE, D3DRS_ZWRITEENABLE, D3DRS_ALPHATESTENABLE, D3DRS_SRCBLEND,
@@ -371,7 +376,15 @@ static DWORD col(DWORD c) {                  /* the window's fade on a vertex co
     DWORD a = (DWORD)((c >> 24) * g_alpha + 0.5f);
     return (a > 255 ? 255 : a) << 24 | (c & 0xffffff);
 }
-static void strip(const vtx_t *v, int n) { IDirect3DDevice8_DrawPrimitiveUP(g_dev, D3DPT_TRIANGLESTRIP, n - 2, v, sizeof(vtx_t)); }
+static int g_xf; static float g_xs, g_xcx, g_xcy;   /* the window's pieces scaled about (g_xcx, g_xcy) by g_xs (the Window Effect) */
+static void strip(const vtx_t *v, int n) {
+    vtx_t t[256];
+    if (g_xf && n <= 256) {
+        for (int i = 0; i < n; i++) { t[i] = v[i]; t[i].x = g_xcx + (v[i].x - g_xcx) * g_xs; t[i].y = g_xcy + (v[i].y - g_xcy) * g_xs; }
+        v = t;
+    }
+    IDirect3DDevice8_DrawPrimitiveUP(g_dev, D3DPT_TRIANGLESTRIP, n - 2, v, sizeof(vtx_t));
+}
 static void quad(float x0, float y0, float x1, float y1, float u0, float v0, float u1, float v1, DWORD c00, DWORD c10, DWORD c01, DWORD c11) {
     vtx_t q[4] = { { x0, y0, 0, 1, col(c00), u0, v0 }, { x1, y0, 0, 1, col(c10), u1, v0 },
                    { x0, y1, 0, 1, col(c01), u0, v1 }, { x1, y1, 0, 1, col(c11), u1, v1 } };
@@ -1110,6 +1123,24 @@ static void draw_ours(void) {
         g_btn_k[0] = sx; g_btn_k[1] = sy;
     }
     float a_all = g_alpha;                       /* (the window's own pieces at its own opacity: background, frame, title) */
+    if (g_eff_on && (!g_eff_want || g_eff_n < 25)) {   /* (the Window Effect: the window growing or shrinking, empty) */
+        float n = g_eff_n / 25, A = g_eff_want ? 1 : 0.5f;
+        if (win && g_win_k > 0.004f && n > 0) {
+            g_xf = 1; g_xcx = (X0 + X1) / 2; g_xcy = (Y0 + Y1) / 2;
+            g_xs = n * n; g_alpha = a_all * g_win_k * A;
+            window_square(rc, X0, Y0, X1, Y1); trim_square(rc, X0, Y0, X1, Y1);
+            if (0.75f - n > 0) {                 /* (its copy, growing past it and fading, over it) */
+                g_xs = 1.6f * n; g_alpha = a_all * g_win_k * A * (0.75f - n);
+                window_square(rc, X0, Y0, X1, Y1); trim_square(rc, X0, Y0, X1, Y1);
+            }
+            g_xf = 0;
+        }
+        g_btn_shown = 0;
+        states_set(&keep); states_release(&keep);
+        g_alpha = keep_alpha;
+        g_self--;
+        return;
+    }
     g_alpha = a_all * g_win_k;
     if (win && g_win_k > 0.004f) window_square(rc, X0, Y0, X1, Y1);
     g_alpha = a_all;
@@ -1216,6 +1247,9 @@ static int covers(const void *v, UINT nv, UINT stride) {
         x0 = fminf(x0, q[0]); y0 = fminf(y0, q[1]); x1 = fmaxf(x1, q[0]); y1 = fmaxf(y1, q[1]); }
     return x0 <= 1 && y0 <= 1 && x1 >= g_rtw - 2 && y1 >= g_rth - 2;
 }
+static FILE *g_wlog;                         /* (TEMPORARY research: /mmn winlog, below) */
+static void winlog_draw(IDirect3DDevice8 *self, const vtx_t *q, UINT nv);
+static void winlog_frame(void);
 static HRESULT hk_DrawPrimitiveUP_(int inst, IDirect3DDevice8 *self, D3DPRIMITIVETYPE pt, UINT count, const void *v, UINT stride) {
     PASS(DPUP_t, H_DPUP, self, pt, count, v, stride);
     const void *vcall = v;                       /* (what is passed on: as it reached us) */
@@ -1231,6 +1265,7 @@ static HRESULT hk_DrawPrimitiveUP_(int inst, IDirect3DDevice8 *self, D3DPRIMITIV
         for (UINT k = 0; k < nv; k++) { float *q = (float *)(scaled + k * stride); q[0] *= kx; q[1] *= ky; }
         v = scaled;
     }
+    if (g_wlog && !g_rt_bb && stride == sizeof(vtx_t) && nv >= 4 && pt == D3DPT_TRIANGLESTRIP) winlog_draw(self, (const vtx_t *)v, nv);
     /* the canvas: our draws go in once, right after the game's copy of the scene (or before its first draw) */
     if (!g_rt_bb && !g_drawn && g_rtw >= 640 && g_rtw < g_bbw) {
         g_cw = g_rtw; g_ch = g_rth; g_drawn = 1;
@@ -1335,6 +1370,31 @@ static HRESULT hk_EndScene_(int inst, IDirect3DDevice8 *self) {
  * us (hdui draws the game's text its own way: the line under the compass could not be read). Once one has been there
  * a while (done loading), ours goes in again above it, on the slots it covers; the instance below stays in the chain
  * passing calls through. A few times at most, so two hooks that each want the top do not take turns forever. */
+/* TEMPORARY (0.13 research, /mmn winlog): the game's interface draws for a few seconds, frame by frame (each quad
+ * strip's texture, kind, box, UV box and corner colours), to see how its Window Effect opens and closes windows */
+static FILE *g_wlog; static int g_wlog_frames;
+static void winlog_draw(IDirect3DDevice8 *self, const vtx_t *q, UINT nv) {
+    IDirect3DBaseTexture8 *t = game_tex0(self);
+    int k = t ? tex_kind(t) : -1;
+    for (UINT s = 0; s + 3 < nv; s += 4) {          /* (a strip of quads: each four) */
+        const vtx_t *p = q + s;
+        float x0 = fminf(fminf(p[0].x, p[1].x), fminf(p[2].x, p[3].x)), x1 = fmaxf(fmaxf(p[0].x, p[1].x), fmaxf(p[2].x, p[3].x));
+        float y0 = fminf(fminf(p[0].y, p[1].y), fminf(p[2].y, p[3].y)), y1 = fmaxf(fmaxf(p[0].y, p[1].y), fmaxf(p[2].y, p[3].y));
+        fprintf(g_wlog, "d %p %d %.1f %.1f %.1f %.1f %.4f %.4f %.4f %.4f %08lx %08lx\n", (void *)t, k, x0, y0, x1, y1,
+                p[0].u, p[0].v, p[3].u, p[3].v, (unsigned long)p[0].c, (unsigned long)p[3].c);
+        if (nv != 4) break;
+    }
+}
+static void winlog_frame(void) {
+    fprintf(g_wlog, "f %lu\n", GetTickCount());
+    if (++g_wlog_frames >= 60 * 12) { fclose(g_wlog); g_wlog = NULL; }   /* (twelve seconds or so) */
+}
+EXPORT int mmn_winlog(const char *path) {
+    if (g_wlog) { fclose(g_wlog); g_wlog = NULL; }
+    if (path && path[0]) { g_wlog = fopen(path, "w"); g_wlog_frames = 0; }
+    return g_wlog != NULL;
+}
+EXPORT int mmn_winlog_on(void) { return g_wlog != NULL; }
 static int g_cover_frames, g_restacks;
 static void put(int h, void *fn);
 static void restack(void) {
@@ -1354,6 +1414,11 @@ EXPORT void mmn_test_restack(void) { g_cover_frames = 1000; }
 static HRESULT hk_Present_(int inst, IDirect3DDevice8 *self, const RECT *a, const RECT *b, HWND w, const RGNDATA *r) {
     PASS(Present_t, H_PRESENT, self, a, b, w, r);
     restack();
+    {                                            /* (the Window Effect's step: toward open or closed) */
+        DWORD now = GetTickCount(); float dt = fminf((now - g_eff_t) / 1000.0f, 0.1f); g_eff_t = now;
+        if (g_eff_on && !g_eff_frozen) g_eff_n = fmaxf(0, fminf(25, g_eff_n + (g_eff_want ? 60 : -60) * dt));
+    }
+    if (g_wlog) winlog_frame();
     g_cur ^= 1; frame_clear(&g_fr[g_cur]);       /* this frame's held draws are drawn in the next */
     g_presents++;
     label_frame();
@@ -1417,6 +1482,16 @@ EXPORT int mmn_uninstall(void) {
     if (g_vtex) { IDirect3DTexture8_Release(g_vtex); g_vtex = NULL; }
     return clean;
 }
+/* the Window Effect: on (else the window just as it is, shown or not by its alpha), and whether it is wanted shown (it
+ * then opens, else closes, from where it is) */
+EXPORT void mmn_effect(int on, int want) {
+    if (!on) g_eff_n = 25; else if (!g_eff_on) g_eff_n = want ? 25 : 0;   /* (switched on: where it is, not animated) */
+    g_eff_on = on; g_eff_want = want;
+}
+/* how far open (0..25): while closing and above 0 the map must still be drawn by the plugin (it places the window) */
+EXPORT float mmn_effect_step(void) { return g_eff_n; }
+/* (for replay: a step held still) */
+EXPORT void mmn_test_effect(float n) { g_eff_n = n; g_eff_frozen = 1; }
 /* the window's own opacity (0..1: its background, frame and title; 0 none), apart from the map, buttons and text */
 EXPORT void mmn_window_alpha(float a) { g_win_k = a < 0 ? 0 : a > 1 ? 1 : a; }
 /* on: hold the plugin's draws and draw them (and the window) in the canvas; pad in canvas texels; alpha 0..1 (the

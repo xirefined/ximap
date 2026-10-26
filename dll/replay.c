@@ -205,6 +205,10 @@ int main(int argc, char **argv) {
             if (!strcmp(argv[a], "buttonsabove") && btop) btop(1);
             void (*repl)(int, int) = (void *)GetProcAddress(m, "mmn_replace");
             if (!strcmp(argv[a], "replace") && repl) repl(1, 1);              /* the game's compass replaced */
+            void (*effect)(int, int) = (void *)GetProcAddress(m, "mmn_effect");
+            void (*teffect)(float) = (void *)GetProcAddress(m, "mmn_test_effect");
+            float en; int ew;                                                 /* the Window Effect at step n, opening (1) or closing (0) */
+            if (sscanf(argv[a], "effect=%f,%d", &en, &ew) == 2 && effect && teffect) { effect(1, ew); teffect(en); }
             void (*labelon)(int) = (void *)GetProcAddress(m, "mmn_label");
             if (!strcmp(argv[a], "nolabel") && labelon) labelon(0);           /* no time or place in the window */
             void (*tsize)(float) = (void *)GetProcAddress(m, "mmn_text_size");

@@ -158,6 +158,14 @@ function ui.draw(env)
         end
 
         section('When the map shows');
+        if (not s.replace_compass) then
+            imgui.Text('Opens and closes:');
+            for _, m in ipairs({ { 'game', 'As the game\'s windows' }, { 'fade', 'Fades' } }) do
+                imgui.SameLine();
+                if (imgui.RadioButton(m[2] .. '##mmn_smotion_' .. m[1], (s.show_motion or 'game') == m[1])) then s.show_motion = m[1]; env.save(); end
+            end
+            tip('With the game\'s Window Effect on: the window grows from its middle and shrinks back as the game\'s windows do, or fades in and out. With Window Effect off, or the window\'s opacity 0, it comes and goes at once.');
+        end
         imgui.TextDisabled('(While this window is open the map always shows; they apply once it is closed.)');
         for _, r in ipairs(env.rules) do
             local c = { s.show_when[r[1]] == true };
