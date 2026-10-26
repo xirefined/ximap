@@ -10,7 +10,16 @@ local imgui = require 'imgui';
 local ui = T{ open = { false } };
 
 
-local function tip(t) if (imgui.IsItemHovered()) then imgui.SetTooltip(t); end end
+-- a hovered setting's tooltip: each sentence on a line of its own, wrapped at about 24 characters' widths
+local function tip(t)
+    if (not imgui.IsItemHovered()) then return; end
+    local fs = imgui.GetFontSize();
+    imgui.BeginTooltip();
+    imgui.PushTextWrapPos((type(fs) == 'number' and fs or 13) * 24);
+    imgui.TextUnformatted((t:gsub('([%.%?!]) +([%u%d])', '%1\n%2')));   -- (a sentence ends, the next begins)
+    imgui.PopTextWrapPos();
+    imgui.EndTooltip();
+end
 local function int_slider(label, v, lo, hi, fmt)
     local c = { v };
     local ch = imgui.SliderInt(label, c, lo, hi, fmt or '%d');
