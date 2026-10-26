@@ -105,6 +105,15 @@ def main():
         th = zz and (zz['map'][1] - zz['win'][1]) - 2 * zp    # (what is left for the text: its 11 texels at the text's size)
         check('pad %d, zone pad %s: the zone\'s name as far from the window\'s top as from the map' % (pad, zpad), zz and 8 <= th <= 16, zz and '%s %.1f' % (zz['win'], th))
 
+    wide = run(dll, cap, [o if not o.startswith('size=') else 'size=160' for o in PLACE] + ['height=90'], 'wide')
+    r = subprocess.run([os.path.join(DLLDIR, 'replay.exe'), cap, os.path.join(OUT, 'w2.bmp'), dll] + [o if not o.startswith('size=') else 'size=160' for o in PLACE] + ['height=90'],
+                       capture_output=True, text=True, timeout=120, cwd=DLLDIR)
+    mh = re.search(r'mapheight (\S+)', r.stdout)
+    check('a rectangle (160 x 90): the map that wide and tall, the window around it', wide and mh and near(wide['map'][2], 160, 0.5) and near(float(mh.group(1)), 90, 0.5)
+          and near(wide['win'][2] - wide['win'][0], 160 + 16, 1.5), wide and '%s %s' % (wide['win'], mh and mh.group(1)))
+    below = (400 + 80, 150 + 90 + 4)             # (just below the map's bottom edge, where a square's map would be)
+    check('a rectangle: no map below its height', wide and pixel(wide, *below) != pixel(run(dll, cap, [o if not o.startswith('size=') else 'size=160' for o in PLACE], 'wsq'), *below))
+
     sq = run(dll, cap, PLACE + ['radius=0'], 'square')
     rd = run(dll, cap, PLACE + ['radius=53.5'], 'round')
     corner, middle = (mx + 2, my + 2), (mx + ms / 2, my + ms / 2)

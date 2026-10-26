@@ -587,7 +587,7 @@ static void trim_square(const recipe_t *r, float X0, float Y0, float X1, float Y
  * part of the map the plugin shows is known as a mapping from the screen to the map texture, whatever the plugin
  * turned or scaled; minimapnative draws that map again, in its own place and size, cropped to its own shape (a
  * square, its corners rounded as chosen, up to a circle) that never turns: turning the map turns it behind the crop. */
-static float g_lx, g_ly, g_lsize;           /* where the map goes, canvas texels (size 0: where the plugin has it) */
+static float g_lx, g_ly, g_lsize, g_lheight;   /* where the map goes, canvas texels (size 0: where the plugin has it); its height (0: square) */
 static float g_radius, g_border_w, g_vignette;
 static int g_turn;                           /* the map turned to the camera's facing */
 static float g_fwd[2] = { 0, 1 };           /* the camera's facing on the ground: x, z of the view's third column */
@@ -624,24 +624,24 @@ static int mask_place(const maff_t *m, float *cx, float *cy, float *size) {
  * radius rr (rr = h: a circle) */
 #define KC 12
 #define NOUT (4 * (KC + 1))
-static void outline(float cx, float cy, float h, float rr, float d, float o[NOUT][2]) {
+static void outline(float cx, float cy, float hx, float hy, float rr, float d, float o[NOUT][2]) {
     static const float SX[4] = { 1, -1, -1, 1 }, SY[4] = { 1, 1, -1, -1 };
-    float rad = fmaxf(rr - d, 0), off = h - d - rad;
+    float rad = fmaxf(rr - d, 0), offx = hx - d - rad, offy = hy - d - rad;
     int n = 0;
     for (int c = 0; c < 4; c++) for (int k = 0; k <= KC; k++) {
         float a = (c * 90 + k * 90.0f / KC) * 0.01745329f;
-        o[n][0] = cx + SX[c] * off + rad * cosf(a); o[n][1] = cy + SY[c] * off + rad * sinf(a); n++;
+        o[n][0] = cx + SX[c] * offx + rad * cosf(a); o[n][1] = cy + SY[c] * offy + rad * sinf(a); n++;
     }
 }
 /* how far a point is outside the crop (negative inside) */
-static float crop_dist(float x, float y, float cx, float cy, float h, float rr) {
-    float qx = fabsf(x - cx) - (h - rr), qy = fabsf(y - cy) - (h - rr);
+static float crop_dist(float x, float y, float cx, float cy, float hx, float hy, float rr) {
+    float qx = fabsf(x - cx) - (hx - rr), qy = fabsf(y - cy) - (hy - rr);
     return hypotf(fmaxf(qx, 0), fmaxf(qy, 0)) + fminf(fmaxf(qx, qy), 0) - rr;
 }
 
 /* where positions go: 1 in the canvas; on the screen (the sharp map, below), screen pixels per canvas texel */
 static float g_okx = 1, g_oky = 1;
-typedef struct { float cx, cy, h, rr; float pcx, pcy, k, c, s; } place_t;   /* ours; the plugin's middle; plugin per ours;
+typedef struct { float cx, cy, hx, hy, rr; float pcx, pcy, k, c, s; } place_t;   /* ours (half its width, height); the plugin's middle; plugin per ours;
                                                                                 * the turn (cos, sin: clockwise on screen) */
 static void map_vertex(mvtx_t *o, float x, float y, const maff_t *m, const place_t *p, DWORD c) {
     float dx = x - p->cx, dy = y - p->cy;                       /* the same spot on the plugin's map (turned) */
@@ -652,8 +652,8 @@ static DWORD with_alpha(DWORD c, float a) { DWORD x = (DWORD)((c >> 24) * a + 0.
 static void draw_map(const rec_t *r, const uint8_t *v, const maff_t *m, const place_t *p) {
     DWORD c = ((const mvtx_t *)v)->c;
     float o[NOUT][2], e[NOUT][2];
-    outline(p->cx, p->cy, p->h, p->rr, 0, o);
-    outline(p->cx, p->cy, p->h, p->rr, -0.75f, e);             /* (a soft edge, three quarters of a texel) */
+    outline(p->cx, p->cy, p->hx, p->hy, p->rr, 0, o);
+    outline(p->cx, p->cy, p->hx, p->hy, p->rr, -0.75f, e);             /* (a soft edge, three quarters of a texel) */
     states_set(&r->st);
     mvtx_t fan[NOUT + 2], ring[2 * NOUT + 2];
     map_vertex(&fan[0], p->cx, p->cy, m, p, c);
@@ -677,7 +677,7 @@ static void flat_states(void) {
 }
 static void band(const place_t *p, float d0, float d1, DWORD c0, DWORD c1) {
     float a[NOUT][2], b[NOUT][2];
-    outline(p->cx, p->cy, p->h, p->rr, d0, a); outline(p->cx, p->cy, p->h, p->rr, d1, b);
+    outline(p->cx, p->cy, p->hx, p->hy, p->rr, d0, a); outline(p->cx, p->cy, p->hx, p->hy, p->rr, d1, b);
     vtx_t s[2 * NOUT + 2];
     for (int i = 0; i <= NOUT; i++) {
         s[2 * i] = (vtx_t){ a[i % NOUT][0] * g_okx, a[i % NOUT][1] * g_oky, 0, 1, col(c0), 0, 0 };
@@ -690,22 +690,22 @@ static void band(const place_t *p, float d0, float d1, DWORD c0, DWORD c1) {
  * map's size, its corners or the strength change, drawn smoothly (bands of geometry show steps and facets at the
  * screen's resolution). */
 #define VT 256
-static IDirect3DTexture8 *g_vtex; static float g_vkey[3];
+static IDirect3DTexture8 *g_vtex; static float g_vkey[4];
 static void vignette(const place_t *p) {
     const float m = 1;                           /* (the square reaches a texel past the crop, for its soft edge) */
-    float w = p->h * 0.35f, H = p->h + m;
-    if (!g_vtex || g_vkey[0] != p->h || g_vkey[1] != p->rr || g_vkey[2] != g_vignette) {
+    float w = fminf(p->hx, p->hy) * 0.35f, Hx = p->hx + m, Hy = p->hy + m;
+    if (!g_vtex || g_vkey[0] != p->hx || g_vkey[3] != p->hy || g_vkey[1] != p->rr || g_vkey[2] != g_vignette) {
         if (!g_vtex && FAILED(IDirect3DDevice8_CreateTexture(g_dev, VT, VT, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &g_vtex))) { g_vtex = NULL; return; }
         D3DLOCKED_RECT lr;
         if (FAILED(IDirect3DTexture8_LockRect(g_vtex, 0, &lr, NULL, 0))) return;
         for (int y = 0; y < VT; y++) for (int x = 0; x < VT; x++) {
-            float dx = ((x + 0.5f) / VT * 2 - 1) * H, dy = ((y + 0.5f) / VT * 2 - 1) * H;
-            float in = -crop_dist(dx, dy, 0, 0, p->h, p->rr);          /* (how far inside the crop) */
+            float dx = ((x + 0.5f) / VT * 2 - 1) * Hx, dy = ((y + 0.5f) / VT * 2 - 1) * Hy;
+            float in = -crop_dist(dx, dy, 0, 0, p->hx, p->hy, p->rr);          /* (how far inside the crop) */
             float t = fminf(fmaxf((in + 0.75f) / (w + 0.75f), 0), 1), a = in < -0.75f ? 0 : g_vignette * (1 - t) * (1 - t);
             ((uint32_t *)((uint8_t *)lr.pBits + y * lr.Pitch))[x] = (uint32_t)(a * 255 + 0.5f) << 24;
         }
         IDirect3DTexture8_UnlockRect(g_vtex, 0);
-        g_vkey[0] = p->h; g_vkey[1] = p->rr; g_vkey[2] = g_vignette;
+        g_vkey[0] = p->hx; g_vkey[3] = p->hy; g_vkey[1] = p->rr; g_vkey[2] = g_vignette;
     }
     IDirect3DDevice8 *d = g_dev;
     ui_states(0);
@@ -718,7 +718,7 @@ static void vignette(const place_t *p) {
     IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
     IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
     DWORD c = col(0xff000000u);                  /* (the window's fade) */
-    float x0 = (p->cx - H) * g_okx, y0 = (p->cy - H) * g_oky, x1 = (p->cx + H) * g_okx, y1 = (p->cy + H) * g_oky;
+    float x0 = (p->cx - Hx) * g_okx, y0 = (p->cy - Hy) * g_oky, x1 = (p->cx + Hx) * g_okx, y1 = (p->cy + Hy) * g_oky;
     vtx_t q[4] = { { x0, y0, 0, 1, c, 0, 0 }, { x1, y0, 0, 1, c, 1, 0 }, { x0, y1, 0, 1, c, 0, 1 }, { x1, y1, 0, 1, c, 1, 1 } };
     strip(q, 4);
 }
@@ -749,10 +749,10 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
         for (UINT o = 0; o < r->bytes; o += r->stride) { float *q = (float *)(buf + o); q[0] /= sx; q[1] /= sy; mx += q[0]; my += q[1];
             x0 = fminf(x0, q[0]); x1 = fmaxf(x1, q[0]); }
         mx /= nv; my /= nv;
-        if (x1 - x0 > p->k * p->h) continue;               /* (larger than half the map: the plugin's frame, not a mark) */
+        if (x1 - x0 > p->k * fmaxf(p->hx, p->hy)) continue;               /* (larger than half the map: the plugin's frame, not a mark) */
         float ox = (mx - p->pcx) / p->k, oy = (my - p->pcy) / p->k;   /* (turned back: the map turns, so do they) */
         float nx = p->cx + ox * p->c + oy * p->s, ny = p->cy - ox * p->s + oy * p->c;
-        if (crop_dist(nx, ny, p->cx, p->cy, p->h, p->rr) > 0) continue;
+        if (crop_dist(nx, ny, p->cx, p->cy, p->hx, p->hy, p->rr) > 0) continue;
         for (UINT o = 0; o < r->bytes; o += r->stride) {
             float *q = (float *)(buf + o), dx = q[0] - mx, dy = q[1] - my;
             q[0] = (nx + dx * p->c + dy * p->s) * g_okx; q[1] = (ny - dx * p->s + dy * p->c) * g_oky;
@@ -799,11 +799,11 @@ static void draw_track(const maff_t *m, const place_t *p, int when) {
     float w = (r[2] - r[0]) * 0.5f * g_track_k, h = (r[3] - r[1]) * 0.5f * g_track_k;
     /* the target inside the crop: the arrow's tip on it; past the crop's edge: the arrow's middle on the edge, where the
      * line from the player (the map's middle) to the target crosses it (into the corners of a square) */
-    int off = crop_dist(p->cx + dx, p->cy + dy, p->cx, p->cy, p->h, p->rr) > 0;
+    int off = crop_dist(p->cx + dx, p->cy + dy, p->cx, p->cy, p->hx, p->hy, p->rr) > 0;
     if (off != when) return;
     if (off) {
         float lo = 0, hi = 1;
-        for (int i = 0; i < 24; i++) { float t = (lo + hi) / 2; if (crop_dist(p->cx + dx * t, p->cy + dy * t, p->cx, p->cy, p->h, p->rr) > 0) hi = t; else lo = t; }
+        for (int i = 0; i < 24; i++) { float t = (lo + hi) / 2; if (crop_dist(p->cx + dx * t, p->cy + dy * t, p->cx, p->cy, p->hx, p->hy, p->rr) > 0) hi = t; else lo = t; }
         dx *= lo; dy = dy * lo + h / 2;
     }
     float tx = p->cx + dx, ty = p->cy + dy;       /* (its tip) */
@@ -835,9 +835,9 @@ static void draw_news(const maff_t *m, const place_t *p) {
         float ox = (d * DU[i] - b * DV[i]) / det, oy = (-c * DU[i] + a * DV[i]) / det;
         float dx = ox * p->c + oy * p->s, dy = -ox * p->s + oy * p->c, n = hypotf(dx, dy);
         if (n < 1e-9f) continue;
-        dx *= (p->h * 3) / n; dy *= (p->h * 3) / n;                                 /* (well past the edge) */
+        dx *= (fmaxf(p->hx, p->hy) * 3) / n; dy *= (fmaxf(p->hx, p->hy) * 3) / n;                                 /* (well past the edge) */
         float lo = 0, hi = 1;
-        for (int k = 0; k < 24; k++) { float t = (lo + hi) / 2; if (crop_dist(p->cx + dx * t, p->cy + dy * t, p->cx, p->cy, p->h, p->rr) > 0) hi = t; else lo = t; }
+        for (int k = 0; k < 24; k++) { float t = (lo + hi) / 2; if (crop_dist(p->cx + dx * t, p->cy + dy * t, p->cx, p->cy, p->hx, p->hy, p->rr) > 0) hi = t; else lo = t; }
         float x0 = p->cx + dx * lo - s / 2, y0 = p->cy + dy * lo - s / 2;
         DWORD col0 = col(i == 0 ? 0xc0804141u : 0xc0616161u);
         vtx_t q[4] = { { x0 * g_okx, y0 * g_oky, 0, 1, col0, CU[i] / 32, CV[i] / 32 }, { (x0 + s) * g_okx, y0 * g_oky, 0, 1, col0, (CU[i] + 16) / 32, CV[i] / 32 },
@@ -869,7 +869,7 @@ EXPORT int mmn_map_point(double *out, int n) {
 static struct { int on, after; const frame_t *f; const rec_t *mr; const uint8_t *mv; maff_t m; place_t p; float sx, sy, d; } g_hr;
 static void clear_alpha(const place_t *p, float d) {
     float o[NOUT][2];
-    outline(p->cx, p->cy, p->h, p->rr, d, o);
+    outline(p->cx, p->cy, p->hx, p->hy, p->rr, d, o);
     flat_states();
     IDirect3DDevice8_SetRenderState(g_dev, D3DRS_ALPHABLENDENABLE, FALSE);
     IDirect3DDevice8_SetRenderState(g_dev, D3DRS_ALPHATESTENABLE, FALSE);
@@ -962,7 +962,7 @@ static int g_cmp_last;                       /* the game drew its compass in the
  * change), and its alpha against its own (192) */
 static float g_cmp_vis, g_cmp_full, g_cmp_prev; static int g_cmp_steady;
 static float g_wins[2][24][4]; static int g_nwins[2];   /* the game's windows (their backgrounds' boxes): this frame, last */
-static float g_placed[3];                    /* where the map is (its left, top and size, canvas texels), for the addon */
+static float g_placed[4];                    /* where the map is (its left, top, width, height, canvas texels), for the addon */
 /* the game's own window's background (a 128x128 tiled 1:1 from its top left): its box, this frame */
 static void note_window(const vtx_t *q) {
     float x0 = fminf(q[0].x, q[3].x), y0 = fminf(q[0].y, q[3].y), x1 = fmaxf(q[0].x, q[3].x), y1 = fmaxf(q[0].y, q[3].y);
@@ -991,7 +991,7 @@ EXPORT void mmn_test_compass(float cx, float cy) { g_cmp_c[0] = cx; g_cmp_c[1] =
 EXPORT float mmn_compass_seen(void) { return (LONG)(GetTickCount() - g_cmp_seen) < 0 ? 1 : g_cmp_vis; }
 /* where the map is (its left, top and size, canvas texels): out[0..2]; no more than n are written */
 static float g_winrect[4];                   /* the window's last place (canvas texels: x0, y0, x1, y1) */
-EXPORT int mmn_placed(double *out, int n) { for (int i = 0; i < n && i < 3; i++) out[i] = g_placed[i]; return 3; }
+EXPORT int mmn_placed(double *out, int n) { for (int i = 0; i < n && i < 4; i++) out[i] = g_placed[i]; return 4; }
 
 /* at the end of a frame: its line, in order */
 static void label_frame(void) {
@@ -1119,22 +1119,23 @@ static void draw_ours_(void) {
     const uint8_t *mv = f->v + mr->off;
     maff_t m; place_t p; float psize;
     if (mr->stride != sizeof(mvtx_t) || !map_affine(mv, mr->stride, sx, sy, &m) || !mask_place(&m, &p.pcx, &p.pcy, &psize) || psize < 1) return;
-    float size = g_lsize > 0 ? g_lsize : psize;
-    p.cx = g_lsize > 0 ? g_lx + size / 2 : p.pcx; p.cy = g_lsize > 0 ? g_ly + size / 2 : p.pcy;
-    p.h = size / 2; p.k = psize / size;
+    /* (a rectangle: the plugin told the larger side, its square, so it draws all the rectangle shows) */
+    float size = g_lsize > 0 ? g_lsize : psize, height = g_lsize > 0 && g_lheight > 0 ? g_lheight : size;
+    p.cx = g_lsize > 0 ? g_lx + size / 2 : p.pcx; p.cy = g_lsize > 0 ? g_ly + height / 2 : p.pcy;
+    p.hx = size / 2; p.hy = height / 2; p.k = psize / fmaxf(size, height);
     /* the window as visible as the map: whoever fades the map (the addon's rules, the plugin, another addon), the
      * window fades with it */
     float keep_alpha = g_alpha;
     g_alpha *= (((const mvtx_t *)mv)->c >> 24) / 255.0f;
     float turn = g_turn ? atan2f(g_fwd[0], g_fwd[1]) : 0;      /* camera: its facing up (measured: +x east, +z north) */
     p.c = cosf(turn); p.s = sinf(turn);
-    p.rr = fminf(fmaxf(g_radius, 0), p.h);
+    p.rr = fminf(fmaxf(g_radius, 0), fminf(p.hx, p.hy));
     g_mp_at = g_presents; g_mp[0] = 1; g_mp[1] = maff(&m, 0, p.pcx, p.pcy); g_mp[2] = maff(&m, 1, p.pcx, p.pcy); g_mp[3] = (double)(uintptr_t)mr->st.tex[0];
     g_self++;
     states_t keep; states_get(&keep);
     const recipe_t *rc = recipe();
     int win = g_alpha > 0.004f && rc != NULL;
-    float mx0 = p.cx - p.h, my0 = p.cy - p.h, mx1 = p.cx + p.h, my1 = p.cy + p.h;
+    float mx0 = p.cx - p.hx, my0 = p.cy - p.hy, mx1 = p.cx + p.hx, my1 = p.cy + p.hy;
     float X0 = floorf(mx0 - g_pad) + 0.5f, Y0 = floorf(my0 - g_pad) + 0.5f, X1 = ceilf(mx1 + g_pad) - 0.5f, Y1 = ceilf(my1 + g_pad) - 0.5f;
     int btns = g_btn_on && g_t[T_ROUND] && g_t[T_FONT];
     /* the window's rows (it grows to hold them): below the map the zoom buttons at the right, beside the game's line
@@ -1181,7 +1182,7 @@ static void draw_ours_(void) {
         float dx = ax - X0, dy = floorf(ay - Y1);
         X0 += dx; X1 += dx; lx0 += dx; lx1 += dx; Y0 += dy; Y1 += dy; p.cx += dx; p.cy += dy;
     }
-    g_placed[0] = p.cx - p.h; g_placed[1] = p.cy - p.h; g_placed[2] = 2 * p.h;
+    g_placed[0] = p.cx - p.hx; g_placed[1] = p.cy - p.hy; g_placed[2] = 2 * p.hx; g_placed[3] = 2 * p.hy;
     g_winrect[0] = X0; g_winrect[1] = Y0; g_winrect[2] = X1; g_winrect[3] = Y1;
     float rowb = Y1 - namerow - labrow - bm;        /* (the buttons' row's bottom) */
     if (btns) {
@@ -1678,6 +1679,8 @@ EXPORT void mmn_config(int on, float pad, float alpha, const char *title) {
 /* where the map goes, in canvas texels (the game's interface units): its left, top and size (size 0: where and as
  * large as the plugin draws it) */
 EXPORT void mmn_layout(float x, float y, float size) { g_lx = x; g_ly = y; g_lsize = size; }
+/* the map's height, apart from its width (size) (0: square) */
+EXPORT void mmn_layout_height(float h) { g_lheight = h < 0 ? 0 : h; }
 /* turn: 0 as the plugin draws it (north up, or the plugin's own turn with the character), 1 to the camera's facing;
  * flip: the other way round */
 EXPORT void mmn_turn(int turn) { g_turn = turn; }

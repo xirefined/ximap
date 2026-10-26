@@ -5,7 +5,7 @@
  * hdui:      hdui=<dll>,<sheet>,<glyphs>,<textures> (installed first, as loaded in order), hduiafter (after: hdui
  *            reloaded), restack (minimapnative back above it), reload (minimapnative unloaded and loaded again)
  * the files: dat=<the game's folder>, type=<1..8> with nofind (that window type, not the capture's)
- * the look:  pad=, title=<word|->, alpha=<0..1>, x= y= size= (canvas texels), radius=, border=<AARRGGBB>, bw=,
+ * the look:  pad=, title=<word|->, alpha=<0..1>, x= y= size= height= (canvas texels), radius=, border=<AARRGGBB>, bw=,
  *            vignette=<0..1>, frame=<0..1> (the window's opacity), text=<0.4..2>, nobuttons,
  *            nolabel, camera (the map turned to the camera), turn=<degrees> (the plugin's map turned)
  * the state: forcemap (the plugin's draws opaque), squaremask, hover=<0|1>, press=<0|1>, cursor=<0|1>,
@@ -185,13 +185,14 @@ int main(int argc, char **argv) {
         config(1, pad, alpha, title);
         void (*layout)(float, float, float) = (void *)GetProcAddress(m, "mmn_layout");
         void (*style)(float, DWORD, float, float) = (void *)GetProcAddress(m, "mmn_style");
-        float lx = 0, ly = 0, ls = 0, rad = 0, bw = 1, vig = 0; DWORD bc = 0;
+        float lx = 0, ly = 0, ls = 0, lh = 0, rad = 0, bw = 1, vig = 0; DWORD bc = 0;
         for (int a = 4; a < argc; a++) {
             char k[32], v[64];
             if (sscanf(argv[a], "%31[^=]=%63s", k, v) != 2) continue;
             if (!strcmp(k, "x")) lx = (float)atof(v);
             if (!strcmp(k, "y")) ly = (float)atof(v);
             if (!strcmp(k, "size")) ls = (float)atof(v);
+            if (!strcmp(k, "height")) lh = (float)atof(v);                     /* (the map's height, apart from its width) */
             if (!strcmp(k, "radius")) rad = (float)atof(v);
             if (!strcmp(k, "border")) bc = strtoul(v, NULL, 16);
             if (!strcmp(k, "bw")) bw = (float)atof(v);
@@ -241,6 +242,8 @@ int main(int argc, char **argv) {
             if (!strncmp(argv[a], "cursor=", 7) && cursor) { cursor(atoi(argv[a] + 7)); if (buttons) buttons(1, atoi(argv[a] + 7), -1); }   /* (the controller's) */
         }
         if (layout) layout(lx, ly, ls);
+        void (*lheight)(float) = (void *)GetProcAddress(m, "mmn_layout_height");
+        if (lheight) lheight(lh);
         if (style) style(rad, bc, bw, vig);
     }
 
@@ -421,12 +424,12 @@ int main(int argc, char **argv) {
         if (cseen) printf("compass seen %.3f\n", cseen());
         int (*einfo)(double *, int) = (void *)GetProcAddress(mm2, "mmn_effect_info");
         if (einfo) { double e[7] = { 0 }; einfo(e, 7); printf("EFFECT n %g timed %g hdui %g rate %g\n", e[0], e[1], e[5], e[6]); }
-        double pl[3] = { 0 }, br[9] = { 0 };
-        if (placed) placed(pl, 3);
+        double pl[4] = { 0 }, br[9] = { 0 };
+        if (placed) placed(pl, 4);
         if (brects) brects(br, 9);
         double kx = s[11] > 0 && s[5] > 0 ? s[11] / s[5] : 1, ky = s[12] > 0 && s[6] > 0 ? s[12] / s[6] : 1;
-        printf("LAYOUT window %.2f %.2f %.2f %.2f map %.2f %.2f %.2f buttons %.2f %.2f %.2f %.2f shown %d windows %g\n",
-               s[16], s[17], s[18], s[19], pl[0], pl[1], pl[2], br[0] / kx, br[1] / ky, br[6] / kx, br[7] / ky, (int)br[8], s[10]);
+        printf("LAYOUT window %.2f %.2f %.2f %.2f map %.2f %.2f %.2f buttons %.2f %.2f %.2f %.2f shown %d windows %g mapheight %.2f\n",
+               s[16], s[17], s[18], s[19], pl[0], pl[1], pl[2], br[0] / kx, br[1] / ky, br[6] / kx, br[7] / ky, (int)br[8], s[10], pl[3]);
         int (*lread)(char *, int) = (void *)GetProcAddress(GetModuleHandleA(argv[3]), "mmn_label_read");
         if (lread) { char lt[64]; int orb = lread(lt, sizeof lt); printf("the line under the compass: \"%s\", orb %d\n", lt, orb); }
     }

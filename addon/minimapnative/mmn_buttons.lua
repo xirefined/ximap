@@ -55,15 +55,15 @@ end
 
 -- the mouse wheel over the map itself (its rounded shape, not the rest of the window): a zoom step in or out, by the
 -- plugin's own wheel step, the game not seeing it; map: x, y, size, corner radius (screen pixels), or nil when it is
--- not shown. Returns true when it was the map's
+-- not shown (x, y, w, h). Returns true when it was the map's
 function buttons.wheel(e, env, map)
     if (map == nil or (e.delta or 0) == 0) then return false; end
-    local h = map.size / 2;
-    local cx, cy = map.x + h, map.y + h;
+    local hx, hy = map.w / 2, map.h / 2;
+    local cx, cy = map.x + hx, map.y + hy;
     local ax, ay = math.abs(e.x - cx), math.abs(e.y - cy);
-    if (ax > h or ay > h) then return false; end
-    local r = math.min(math.max(map.r, 0), h);
-    local dx, dy = math.max(ax - (h - r), 0), math.max(ay - (h - r), 0);
+    if (ax > hx or ay > hy) then return false; end
+    local r = math.min(math.max(map.r, 0), hx, hy);
+    local dx, dy = math.max(ax - (hx - r), 0), math.max(ay - (hy - r), 0);
     if (dx * dx + dy * dy > r * r) then return false; end   -- (outside a rounded corner)
     local t = env.ini();
     local step = (t and t.main and tonumber(t.main.zoom_step)) or env.s.zoom_step;

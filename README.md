@@ -64,13 +64,13 @@ its own). Then, in game (your steps):
 
 1. `/addon unload minimapcontrol` (minimapnative replaces it), and `/addon load minimapnative`, before or after hdui
    (either order works). To load it every time, put that line in your Ashita script in place of minimapcontrol's.
-2. `/mmn` opens the settings window: replacing the game's compass and how the window opens and closes; the day,
-   time and place, the zoom buttons' row and the text's size; the map's size, the padding and where it sits (or
-   tick "Drag the map to move it"); the compass letters and the tracking marker; the window's opacity; the map's edge
-   (its corner radius, up to half its size for a round map in the square window, a border with its colour in hex, a
-   vignette); the title; when the map shows; and the plugin's own settings (zoom, wheel step, turning the map, which
-   dots, their colours). The plugin's theme does not matter: minimapnative crops the map itself and draws its own
-   window.
+2. `/mmn` opens the settings window: replacing the game's compass and how the window opens and closes; the day, time and
+   place, the zoom buttons' row and the text's size; the map's size (square, or a width and height of its own), the
+   padding and where it sits (or tick "Drag the map to move it"); the compass letters and the tracking marker; the
+   window's opacity; the map's edge (its corner radius, up to half its size for a round map in the square window, a
+   border with its colour in hex, a vignette); the title; when the map shows; and the plugin's own settings (zoom, wheel
+   step, turning the map, which dots, their colours). The plugin's theme does not matter: minimapnative crops the map
+   itself and draws its own window.
 
 Zoom buttons: a minus and a plus at the right of the window's bottom row, two of the game's
 round buttons (as on its config pages) drawn as the game draws them, lit orange when the mouse is over one and pressed
@@ -135,7 +135,10 @@ Commands: `/mmn`, `/mmn status`, `/mmn on | off`, `/mmn size <n>`, `/mmn pad <n>
 `/mmn frame <0..1>`, `/mmn text <0.4..2>` (the window's text, time, place and tracked name, smaller or larger than
 the size it takes from the window's), `/mmn zonepad <n> | -1`, `/mmn perf` (for ten seconds, minimapnative's time a
 frame: the DLL's, less the game's below it, and the addon's).
-Sizes are in the game's interface units (a 95-unit map is about 360 pixels at 4K).
+Sizes are in the game's interface units (a 95-unit map is about 360 pixels at 4K). The map is square, or with "Square
+(1:1)" off in `/mmn` (or `/mmn height <n>`, `/mmn square`) a rectangle: its width the map size, its height its own;
+the plugin is told the larger side, so it draws all the rectangle shows, and the corner radius goes up to half the
+smaller side (a pill).
 
 The map's size is minimapnative's: a larger map shows the same part of the map larger (the zoom shows more or less of
 it). The plugin is still told the size and place (`/minimap scale`, `/minimap pos`). The mouse wheel over the map

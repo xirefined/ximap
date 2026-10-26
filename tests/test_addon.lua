@@ -88,7 +88,8 @@ ffi.load = function () return {
     mmn_effect_step = function () return effect_step end,
     mmn_replace = function (on, snap) cfg.replace = on; cfg.snap = snap end,
     mmn_compass_seen = function () return compass_seen end,
-    mmn_placed = function (o, n) o[0] = 15; o[1] = 300; o[2] = 107; return 3 end,
+    mmn_placed = function (o, n) o[0] = 15; o[1] = 300; o[2] = 107; if n > 3 then o[3] = 107 end return 4 end,
+    mmn_layout_height = function (h) cfg.lheight = h end,
     mmn_track_name = function (n) cfg.name = ffi.string(n) end,
     mmn_button_cursor = function (w) cfg.cursor = w end,
     mmn_map_point = function (o, n)              -- (a stand-in map: u = 0.5 + x / 1000, v = 0.5 - y / 1000)
@@ -278,6 +279,14 @@ do
 end
 events.command({ command = '/mmn text 5', blocked = false }); events.d3d_present()
 check('/mmn text 5: no larger than 2', cfg.textk == 2)
+do                                               -- a rectangle: the height apart, the plugin told the larger side
+    events.command({ command = '/mmn size 100', blocked = false }); events.command({ command = '/mmn height 160', blocked = false }); events.d3d_present()
+    local sc = nil; for _, c in ipairs(commands) do local v = c:match('^/minimap scale ([%d.]+)'); if v then sc = tonumber(v) end end
+    check('/mmn height 160: the DLL told it, the plugin\'s square the larger side', cfg.lheight == 160 and sc and math.abs(sc - 160 * 3840 / 1010 / 200) < 1e-3)
+    events.command({ command = '/mmn square', blocked = false }); events.d3d_present()
+    check('/mmn square: square again', cfg.lheight == 0)
+    events.command({ command = '/mmn size 95', blocked = false }); events.d3d_present()
+end
 do                                               -- /mmn perf: ten seconds measured, then said
     local all = ''; local rp = print; print = function (m) all = all .. tostring(m) .. '\n' end
     events.command({ command = '/mmn perf', blocked = false }); events.d3d_present()

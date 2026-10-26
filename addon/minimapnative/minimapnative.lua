@@ -10,7 +10,8 @@
 *
 *   /mmn                       opens the settings window
 *   /mmn status                what minimapnative is doing
-*   /mmn size <n> | pad <n>    the map's size and the room around it, in the game's interface units
+*   /mmn size <n> | pad <n>    the map's size (its width) and the room around it, in the game's interface units
+*   /mmn height <n> | square   the map's height apart from its width, or square again
 *   /mmn title <word>          the window's title ("none" for none)
 *   /mmn radius <n> | vignette <0..1> | border <RRGGBB | off>   the map's corners, darkening and border
 *   /mmn turn north | me | camera   the map north up, turned with the character, or with the camera
@@ -29,7 +30,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.15.11';
+addon.version   = '0.16.0';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -70,6 +71,7 @@ ffi.cdef[[
     void mmn_effect(int on, int want);
     float mmn_effect_step(void);
     void mmn_layout(float x, float y, float size);
+    void mmn_layout_height(float h);
     unsigned mmn_dat_load(const char* ffxi, int* sheets);
     void mmn_button_cursor(int which);
     void mmn_compass(int on, float letters, float tracker);
@@ -88,10 +90,12 @@ ffi.cdef[[
 
 local defaults = T{
     on = true,
-    size = 95,                                -- the map, in the game's interface units (about 360 px at 4K)
+    size = 95,                                -- the map, in the game's interface units (about 360 px at 4K): its width
+    square = true,                            -- ... as tall as wide; else:
+    height = 95,                              -- ... its height
     pad = 8,
     title = 'Map',
-    radius = 0,                               -- the map's corners (interface units; half its size: a circle)
+    radius = 0,                               -- the map's corners (interface units; half its size: a circle, or a pill)
     border = false, border_color = 'E8DCC0', border_width = 1,
     vignette = 0,                             -- darker toward the map's edge (0..1)
     turn = '',                                -- 'north', 'me' (the plugin turns it), 'camera'; '': as the plugin is set
@@ -183,6 +187,7 @@ local function apply_config(alpha)
     lib.mmn_replace(s.replace_compass and 1 or 0, replace_snap() and 1 or 0);
     lib.mmn_window_alpha(s.window_opacity or 1);
     lib.mmn_layout(s.x >= 0 and s.x or 0, s.y >= 0 and s.y or 0, (s.x >= 0 and s.y >= 0) and s.size or 0);
+    lib.mmn_layout_height(s.square == false and (s.height or s.size) or 0);
     local bc = s.border and hex_color(s.border_color) or 0;
     lib.mmn_style(s.radius, bc or 0, s.border_width, s.vignette);
     lib.mmn_turn(s.turn == 'camera' and 1 or 0);
@@ -204,7 +209,8 @@ local function place()
         s.x, s.y = math.floor(px / kk + 0.5), math.floor(py / kk + 0.5);
         save();
     end
-    local scale = s.size * kk / plugin.MASK;
+    -- (the plugin told the larger side: its square then covers all a rectangle shows)
+    local scale = math.max(s.size, s.square == false and (s.height or s.size) or s.size) * kk / plugin.MASK;
     local px, py = math.floor(s.x * kk + 0.5), math.floor(s.y * kk + 0.5);
     if (s.replace_compass) then                 -- (where the DLL put it, in the compass's place)
         local o = ffi.new('double[3]'); lib.mmn_placed(o, 3);
@@ -487,9 +493,9 @@ ashita.events.register('mouse', 'mmn_mouse', function (e)
     if (e.message == 0x020A) then                -- (WM_MOUSEWHEEL: over the map, its zoom)
         local map = nil;
         if (map_shown) then
-            local o = ffi.new('double[3]'); lib.mmn_placed(o, 3);
+            local o = ffi.new('double[4]'); lib.mmn_placed(o, 4);
             local kk = k();
-            if (o[2] > 0) then map = { x = o[0] * kk, y = o[1] * kk, size = o[2] * kk, r = (s.radius or 0) * kk }; end
+            if (o[2] > 0) then map = { x = o[0] * kk, y = o[1] * kk, w = o[2] * kk, h = (o[3] > 0 and o[3] or o[2]) * kk, r = (s.radius or 0) * kk }; end
         end
         if (buttons.wheel(e, env, map)) then e.blocked = true; end
         return;
@@ -506,6 +512,8 @@ ashita.events.register('command', 'mmn_command', function (e)
     elseif (c == 'status') then for _, l in ipairs(status_lines()) do say(l); end
     elseif (c == 'on' or c == 'off') then s.on = c == 'on'; save(); say(s.on and 'On.' or 'Off: the plugin draws its map itself.');
     elseif ((c == 'size' or c == 'pad') and tonumber(v)) then s[c] = math.max(c == 'size' and 40 or 0, math.floor(tonumber(v))); save();
+    elseif (c == 'height' and tonumber(v)) then s.height = math.max(40, math.floor(tonumber(v))); s.square = false; save();
+    elseif (c == 'square') then s.square = true; save();
     elseif (c == 'radius' and tonumber(v)) then s.radius = math.max(0, tonumber(v)); save();
     elseif (c == 'vignette' and tonumber(v)) then s.vignette = math.max(0, math.min(1, tonumber(v))); save();
     elseif (c == 'border' and v ~= nil) then
@@ -526,5 +534,5 @@ ashita.events.register('command', 'mmn_command', function (e)
     elseif (c == 'text' and tonumber(v)) then s.text_size = math.max(0.4, math.min(2, tonumber(v))); save();
     elseif (c == 'compass' and (v == 'on' or v == 'off' or v == 'north')) then s.compass = v ~= 'off'; s.compass_north = v == 'north'; save();
     elseif (c == 'title' and v ~= nil) then s.title = v == 'none' and '' or table.concat(args, ' ', 3):gsub('[^%a ]', ''); save();
-    else say('/mmn, /mmn status, /mmn on | off, /mmn size <n>, /mmn pad <n>, /mmn title <word> | none, /mmn radius <n>, /mmn vignette <0..1>, /mmn border <RRGGBB> | off, /mmn turn north | me | camera, /mmn buttons on | off, /mmn compass on | north | off | replace | keep, /mmn frame <0..1>, /mmn text <0.4..2>, /mmn effect game | fade | instant, /mmn time on | off, /mmn place on | off, /mmn zone on | off, /mmn zonepad <n> | -1, /mmn zonewrap on | off, /mmn perf'); end
+    else say('/mmn, /mmn status, /mmn on | off, /mmn size <n>, /mmn height <n> | square, /mmn pad <n>, /mmn title <word> | none, /mmn radius <n>, /mmn vignette <0..1>, /mmn border <RRGGBB> | off, /mmn turn north | me | camera, /mmn buttons on | off, /mmn compass on | north | off | replace | keep, /mmn frame <0..1>, /mmn text <0.4..2>, /mmn effect game | fade | instant, /mmn time on | off, /mmn place on | off, /mmn zone on | off, /mmn zonepad <n> | -1, /mmn zonewrap on | off, /mmn perf'); end
 end);

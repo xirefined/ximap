@@ -61,10 +61,19 @@ function ui.draw(env)
         local tz = { s.text_size or 1 };
         if (imgui.SliderFloat('Text size##mmn_textsize', tz, 0.4, 2, '%.2f')) then s.text_size = tz[1]; env.save(); end
         tip('The window\'s text (day and time, where you are, the tracked target\'s name): 1 is the size it takes from the window\'s.');
-        local ch, v = int_slider('Map size##mmn_size', s.size, 40, 260, '%d');
+        local sq = { s.square ~= false };
+        if (imgui.Checkbox('Square (1:1)##mmn_square', sq)) then s.square = sq[1]; if (not sq[1] and not s.height) then s.height = s.size; end env.save(); end
+        tip('As tall as wide; off, the map\'s height is its own (a rectangle).');
+        local ch, v = int_slider((s.square ~= false and 'Map size' or 'Map width') .. '##mmn_size', s.size, 40, 260, '%d');
         if (ch) then s.size = v; env.save(); end
         tip('In the game\'s interface units (the window grows around the map; its lines and title stay the game\'s size).');
         imgui.SameLine(); imgui.TextDisabled(('(%d px)'):fmt(math.floor(s.size * env.k + 0.5)));
+        if (s.square == false) then
+            ch, v = int_slider('Map height##mmn_height', s.height or s.size, 40, 260, '%d');
+            if (ch) then s.height = v; env.save(); end
+            tip('In the game\'s interface units, apart from the width.');
+            imgui.SameLine(); imgui.TextDisabled(('(%d px)'):fmt(math.floor((s.height or s.size) * env.k + 0.5)));
+        end
         ch, v = int_slider('Padding##mmn_pad', s.pad, 0, 40, '%d');
         if (ch) then s.pad = v; env.save(); end
         tip('Room between the map and the window\'s edge, the same on every side.');
@@ -88,7 +97,7 @@ function ui.draw(env)
         end
 
         section('The map\'s edge');
-        ch, v = int_slider('Corner radius##mmn_radius', s.radius, 0, math.floor(s.size / 2), '%d');
+        ch, v = int_slider('Corner radius##mmn_radius', s.radius, 0, math.floor(math.min(s.size, s.square == false and (s.height or s.size) or s.size) / 2), '%d');
         if (ch) then s.radius = v; env.save(); end
         tip('The map\'s corners: at half the map\'s size it is a circle (the window stays square, with its text and buttons).');
         local bb = { s.border };
