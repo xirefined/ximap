@@ -54,6 +54,10 @@ function ui.draw(env)
         local zc = { s.zone_name == true };
         if (imgui.Checkbox('Zone name##mmn_zname', zc)) then s.zone_name = zc[1]; env.save(); end
         tip('The zone\'s name just above the map, in the window.');
+        imgui.SameLine();
+        local zb = { s.buttons ~= false };
+        if (imgui.Checkbox('Zoom buttons##mmn_buttons', zb)) then s.buttons = zb[1]; env.save(); end
+        tip('The minus and plus at the right of the window\'s bottom row (the mouse wheel over the map zooms either way).');
         local tz = { s.text_size or 1 };
         if (imgui.SliderFloat('Text size##mmn_textsize', tz, 0.4, 2, '%.2f')) then s.text_size = tz[1]; env.save(); end
         tip('The window\'s text (day and time, where you are, the tracked target\'s name): 1 is the size it takes from the window\'s.');
