@@ -24,7 +24,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.4.0';
+addon.version   = '0.4.1';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -92,7 +92,7 @@ end
 
 local function read_status()
     if (lib == nil) then return; end
-    local o = ffi.new('double[13]');
+    local o = ffi.new('double[16]');   -- (mmn_status writes 16: fewer and it writes past them, into LuaJIT's heap)
     lib.mmn_status(o);
     st.found, st.map, st.cw, st.ch, st.frames, st.bw, st.bh = o[0], o[3] > o[1], o[5], o[6], o[7], o[11], o[12];
 end

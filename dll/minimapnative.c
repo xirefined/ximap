@@ -995,6 +995,7 @@ EXPORT void mmn_style(float radius, DWORD border, float border_w, float vignette
  * (x0, y0, x1, y1), [5..6] the canvas, [7] frames drawn, [8] draws replayed, [9] draws held, [10] windows drawn,
  * [11..12] the back buffer, [13] the window learned from the game's (1) or type 1's (0), [14] its background's
  * top-left colour, [15] the pieces it has (bits) */
+/* out[16] (the caller passes at least 16) */
 EXPORT void mmn_status(double *o) {
     int bits = 0;
     for (int i = 0; i < NT; i++) if (g_t[i]) bits |= 1 << i;
