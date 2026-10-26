@@ -798,6 +798,7 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
 }
 
 #include "soundwatch.h"
+#include "dat.h"
 #include "buttons.h"
 
 /* our draws in the canvas: the window, the map in it, the window's lines and title over its edge */
@@ -994,7 +995,7 @@ EXPORT int mmn_install(void *dev) {
 /* 1: removed; 0: something hooked over us, so we stay in its chain passing through */
 EXPORT int mmn_uninstall(void) {
     if (!g_active) return 1;
-    sound_hook(0); sound_forget();
+    sound_hook(0); sound_forget(); dat_free();
     g_active = 0;
     int clean = 1;
     for (int h = 0; h < NH; h++) {
