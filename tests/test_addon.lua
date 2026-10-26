@@ -76,6 +76,7 @@ ffi.load = function () return {
     mmn_dat_load = function (dir, sh) sh[0] = 255; return 0xffffffff end,
     mmn_compass = function (on, l, t) cfg.compass = { on, l, t } end,
     mmn_label = function (on) cfg.label = on end,
+    mmn_buttons_top = function (t) cfg.btop = t end,
     mmn_track_name = function (n) cfg.name = ffi.string(n) end,
     mmn_button_cursor = function (w) cfg.cursor = w end,
     mmn_map_point = function (o, n)              -- (a stand-in map: u = 0.5 + x / 1000, v = 0.5 - y / 1000)
@@ -205,6 +206,9 @@ events.command({ command = '/mmn time off', blocked = false }); events.d3d_prese
 check('/mmn time off: the place only', cfg.label == 2)
 events.command({ command = '/mmn place off', blocked = false }); events.d3d_present()
 check('/mmn place off: none', cfg.label == 0)
+check('the zoom buttons below the map by default', cfg.btop == 0)
+events.command({ command = '/mmn buttons above', blocked = false }); events.d3d_present()
+check('/mmn buttons above', cfg.btop == 1)
 game_sound_on = 0; played = nil
 events.mouse({ message = 0x201, x = 125, y = 205, blocked = false }); events.mouse({ message = 0x202, x = 125, y = 205, blocked = false })
 check('no sound when the game\'s sound is off', played == nil)

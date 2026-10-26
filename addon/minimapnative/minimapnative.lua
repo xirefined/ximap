@@ -23,7 +23,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.11.1';
+addon.version   = '0.11.2';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -57,6 +57,7 @@ ffi.cdef[[
     void mmn_button_cursor(int which);
     void mmn_compass(int on, float letters, float tracker);
     void mmn_label(int on);
+    void mmn_buttons_top(int top);
     void mmn_track_name(const char* name);
     void mmn_track(int on, float u, float v, uint32_t colour);
     int mmn_map_point(double* out, int n);
@@ -75,6 +76,7 @@ local defaults = T{
     vignette = 0,                             -- darker toward the map's edge (0..1)
     turn = '',                                -- 'north', 'me' (the plugin turns it), 'camera'; '': as the plugin is set
     buttons = true,                           -- the zoom buttons under the map
+    buttons_above = false,                    -- ... above it instead (the square window)
     label_time = true,                        -- the game's day and time (under its compass) in the square window
     label_place = true,                       -- ... and where you are ("(K-7)")
     compass = true,                           -- the compass's N E S W on the map's edge
@@ -305,6 +307,7 @@ ashita.events.register('d3d_present', 'mmn_present', function ()
     track.update(lib, s, zone);
     lib.mmn_compass(s.compass and (s.compass_north and 2 or 1) or 0, s.compass_size or 1, s.track_size or 1);
     lib.mmn_label((s.label_time and 1 or 0) + (s.label_place and 2 or 0));
+    lib.mmn_buttons_top(s.buttons_above and 1 or 0);
     if (track.dirty and os.clock() - (track.saved or 0) > 10) then track.dirty = false; track.saved = os.clock(); save(); end
     local gv = lib.mmn_sound_volume(1);
     if (gv <= 0 and gv ~= s.sound_vol) then s.sound_vol = gv; save(); end
@@ -396,8 +399,9 @@ ashita.events.register('command', 'mmn_command', function (e)
         lib.mmn_sound_debug(v == 'on' and (dir .. '\\sounddebug.log') or nil);
         say(v == 'on' and ('Logging the game\'s sound calls to %s\\sounddebug.log.'):fmt(dir) or 'Sound debug off.');
     elseif (c == 'buttons' and (v == 'on' or v == 'off')) then s.buttons = v == 'on'; save();
+    elseif (c == 'buttons' and (v == 'above' or v == 'below')) then s.buttons_above = v == 'above'; save();
     elseif ((c == 'time' or c == 'place') and (v == 'on' or v == 'off')) then s['label_' .. c] = v == 'on'; save();
     elseif (c == 'compass' and (v == 'on' or v == 'off' or v == 'north')) then s.compass = v ~= 'off'; s.compass_north = v == 'north'; save();
     elseif (c == 'title' and v ~= nil) then s.title = v == 'none' and '' or table.concat(args, ' ', 3):gsub('[^%a ]', ''); save();
-    else say('/mmn, /mmn status, /mmn on | off, /mmn shape square | circle, /mmn size <n>, /mmn pad <n>, /mmn title <word> | none, /mmn radius <n>, /mmn vignette <0..1>, /mmn border <RRGGBB> | off, /mmn turn north | me | camera, /mmn buttons on | off, /mmn compass on | north | off, /mmn time on | off, /mmn place on | off'); end
+    else say('/mmn, /mmn status, /mmn on | off, /mmn shape square | circle, /mmn size <n>, /mmn pad <n>, /mmn title <word> | none, /mmn radius <n>, /mmn vignette <0..1>, /mmn border <RRGGBB> | off, /mmn turn north | me | camera, /mmn buttons on | off | above | below, /mmn compass on | north | off, /mmn time on | off, /mmn place on | off'); end
 end);

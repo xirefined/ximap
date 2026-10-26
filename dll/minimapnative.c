@@ -951,11 +951,12 @@ static void draw_text(float x, float y, const char *s, float xmax, DWORD c, floa
     IDirect3DDevice8_SetTexture(g_dev, 0, g_t[T_FONT]);
     for (; *s; s++) {
         unsigned ch = (unsigned char)*s; if (ch < 0x20 || ch > 0x7e) ch = '?';
-        const struct { unsigned char u0, v0, u1, v1, adv; } *g = (const void *)&FONT0[ch - 0x20];
+        const struct { unsigned char u0, v0, u1, v1, adv; signed char dx, dy; } *g = (const void *)&FONT0[ch - 0x20];
         int fine = g->v0 >= 128 ? 2 : 1;             /* (the sheet's finer letters: two texels a unit) */
         float w = (float)((g->u1 - g->u0) / fine) * k, h = (float)((g->v1 - g->v0) / fine) * k;
         if (x + w > xmax + 0.5f) break;
-        if (ch != ' ') quad(x, y, x + w, y + h, g->u0 / 256.0f, g->v0 / 256.0f, g->u1 / 256.0f, g->v1 / 256.0f, c, c, c, c);
+        float gx = x + g->dx * k, gy = y + g->dy * k;
+        quad(gx, gy, gx + w, gy + h, g->u0 / 256.0f, g->v0 / 256.0f, g->u1 / 256.0f, g->v1 / 256.0f, c, c, c, c);   /* (spaces too, as the game draws them: what reads its text, hdui, keeps the words) */
         x += (g->adv - 1) * k;
     }
 }
@@ -1004,35 +1005,40 @@ static void draw_ours(void) {
     /* the zoom buttons at the bottom right: below the map in the square (the window grows to hold them), in the
      * circle's bounding corner */
     int btns = g_btn_on && g_t[T_ROUND] && g_t[T_FONT];
-    /* the square's bottom row (below the map: the window grows to hold it): the game's line from under its compass at
-     * the left, the zoom buttons at the right; below them, while a target is tracked, its name. (The circle has room for
-     * the buttons only, in its bounding corner: the line stays under the compass.) */
+    /* the square's rows (the window grows to hold them): the zoom buttons at the right of a row above the map (or of
+     * the row below it, beside the game's line from under its compass); below the map the line, and below it, while a
+     * target is tracked, its name. (The circle has room for the buttons only, in its bounding corner.) */
     /* the line, as chosen: the day's orb and the time (what comes before the place's bracket), the place ("(K-7)") */
-    char ltxt[48] = ""; int lorb = (g_label_on & 1) ? g_ldays : -1;
+    char ltime[48] = "", lplace[24] = ""; int lorb = (g_label_on & 1) ? g_ldays : -1;
     {
         const char *b = strchr(g_ltext, '(');
         int tn = b ? (int)(b - g_ltext) : (int)strlen(g_ltext);
         while (tn > 0 && g_ltext[tn - 1] == ' ') tn--;
-        if (g_label_on & 1) snprintf(ltxt, sizeof ltxt, "%.*s", tn, g_ltext);
-        if ((g_label_on & 2) && b) snprintf(ltxt + strlen(ltxt), sizeof ltxt - strlen(ltxt), "%s%s", ltxt[0] ? "  " : "", b);
+        if (g_label_on & 1) snprintf(ltime, sizeof ltime, "%.*s", tn, g_ltext);
+        if ((g_label_on & 2) && b) snprintf(lplace, sizeof lplace, "%s", b);
     }
-    int lab = win && !g_shape && (ltxt[0] || lorb >= 0) && g_t[T_FONT];
+    int lab = win && !g_shape && (ltime[0] || lplace[0] || lorb >= 0) && g_t[T_FONT];
     int name = !g_shape && g_track.on && g_name[0] && g_t[T_FONT] && win;
-    /* the text's size: with the window's (tk: the game's own at a 123-texel window). The line goes beside the buttons,
-     * smaller if it must (tl); if it would be under three quarters of tk there, it gets a row of its own below them */
+    /* the text's size: with the window's (tk: the game's own at a 123-texel window). Beside the buttons the line is
+     * smaller if it must be (tl); if it would be under three quarters of tk there, it gets a row of its own */
+    int top = btns && g_btn_top && !g_shape, beside = btns && !top && !g_shape;
     float tk = fminf(fmaxf((X1 - X0) / 123.0f, 0.6f), 1.6f), tl = tk;
-    float lx0 = X0 + 8, lx1 = btns ? X1 - 8 - BTN + 2 - BTN_STEP - 5 : X1 - 8;
-    int lown = 0;
+    float lx0 = X0 + 8, lx1 = beside ? X1 - 8 - BTN + 2 - BTN_STEP - 5 : X1 - 8;
+    int lown = !beside;
     if (lab) {
-        float need = (lorb >= 0 ? 12 : 0) + text_width(ltxt, 99);
+        float need = (lorb >= 0 ? 12 : 0) + (ltime[0] ? text_width(ltime, 99) : 0) + (ltime[0] && lplace[0] ? 6 : 0) + (lplace[0] ? text_width(lplace, 99) : 0);
         if (need * tl > lx1 - lx0) {
             tl = (lx1 - lx0) / need;
-            if (btns && tl < tk * 0.75f) { lown = 1; lx1 = X1 - 8; tl = fminf(tk, (lx1 - lx0) / need); }
+            if (beside && tl < tk * 0.75f) { lown = 1; lx1 = X1 - 8; tl = fminf(tk, (lx1 - lx0) / need); }
         }
     }
-    float labrow = lown ? ceilf(NAME_ROOM * tl) : 0, namerow = name ? ceilf(NAME_ROOM * tk) : 0;
-    if (!g_shape) Y1 += ((btns || lab) ? BTN_ROOM : 0) + labrow + namerow;
-    float rowb = (g_shape ? p.cy + R : Y1 - namerow - labrow) - 7;   /* (the buttons' row's bottom) */
+    float labrow = lab && lown ? ceilf(NAME_ROOM * tl) : 0, namerow = name ? ceilf(NAME_ROOM * tk) : 0;
+    if (!g_shape) {
+        if (top) Y0 -= BTN_ROOM;
+        Y1 += (beside ? BTN_ROOM : 0) + labrow + namerow;
+    }
+    /* (the buttons' row's bottom: above the map, seven below the window's top line; else seven above its foot) */
+    float rowb = top ? Y0 + 7 + BTN : (g_shape ? p.cy + R : Y1 - namerow - labrow) - 7;
     if (btns) {
         float bx = (g_shape ? p.cx + R : X1) - 8 - BTN, by = rowb - BTN;
         g_btn[1].x = bx + 2; g_btn[1].y = by + 2; g_btn[0].x = bx + 2 - BTN_STEP; g_btn[0].y = by + 2;
@@ -1059,9 +1065,16 @@ static void draw_ours(void) {
             quad(lx, ly + tl, lx + 10 * tl, ly + 11 * tl, u, v + e, u + 14 * e, v + 15 * e, 0x61808080, 0x61808080, 0x61808080, 0x61808080);
             lx += 12 * tl;
         }
-        draw_text(lx, ly, ltxt, lx1, 0xc0808080, tl);
+        /* the time after the orb; the place in the middle of what is left (up to the buttons, or the window's edge) */
+        if (ltime[0]) { draw_text(lx, ly, ltime, lx1, 0xc0808080, tl); lx += text_width(ltime, 99) * tl; }
+        if (lplace[0]) {
+            float pw = text_width(lplace, 99) * tl;
+            float px = (ltime[0] || lorb >= 0) ? floorf(lx + fmaxf((lx1 - lx - pw) / 2, 2 * tl)) + 0.5f : lx;
+            draw_text(px, ly, lplace, lx1, 0xc0808080, tl);
+        }
     }
     if (name) draw_text(X0 + 8, floorf(Y1 - 7 - 11 * tk) + 0.5f, g_name, X1 - 8, 0xc0808080, tk);
+    draw_btn_cursor();
     states_set(&keep); states_release(&keep);
     g_alpha = keep_alpha;
     g_stats[0]++;

@@ -45,6 +45,9 @@ function ui.draw(env)
             local lp = { s.label_place };
             if (imgui.Checkbox('Where you are##mmn_lplace', lp)) then s.label_place = lp[1]; env.save(); end
             tip('Your place on the map ("(K-7)") from under the game\'s compass, in the window\'s bottom row. Square window only.');
+            local ba = { s.buttons_above == true };
+            if (imgui.Checkbox('Zoom buttons above the map##mmn_babove', ba)) then s.buttons_above = ba[1]; env.save(); end
+            tip('In a row of their own at the top of the window, leaving the bottom row to the day, time and place.');
         end
         local ch, v = int_slider('Map size##mmn_size', s.size, 40, 260, '%d');
         if (ch) then s.size = v; env.save(); end

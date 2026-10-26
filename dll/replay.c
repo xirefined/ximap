@@ -207,6 +207,8 @@ int main(int argc, char **argv) {
         void (*buttons)(int, int, int) = (void *)GetProcAddress(m, "mmn_buttons");
         for (int a = 4; a < argc; a++) {                  /* the zoom buttons: off, or one hovered or pressed */
             if (!strcmp(argv[a], "nobuttons") && buttons) buttons(0, -1, -1);
+            void (*btop)(int) = (void *)GetProcAddress(m, "mmn_buttons_top");
+            if (!strcmp(argv[a], "buttonsabove") && btop) btop(1);
             if (!strncmp(argv[a], "hover=", 6) && buttons) buttons(1, atoi(argv[a] + 6), -1);
             if (!strncmp(argv[a], "press=", 6) && buttons) buttons(1, -1, atoi(argv[a] + 6));
             void (*cursor)(int) = (void *)GetProcAddress(m, "mmn_button_cursor");
