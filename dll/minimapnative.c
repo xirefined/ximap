@@ -67,6 +67,7 @@ static volatile int g_active;
 static int g_on = 1, g_shape = 0;            /* shape: 0 square, 1 circle */
 static float g_pad = 8, g_alpha = 1;         /* pad: canvas texels between the map and the window's edge */
 static char g_title[32] = "Map";
+static float g_win_k = 1;                    /* the window's own opacity (its background, frame and title), apart from the rest */
 
 /* --- the plugin's draws, held from one frame and drawn in the next frame's canvas ---------------------------------- */
 static const D3DRENDERSTATETYPE RS[] = { D3DRS_ZENABLE, D3DRS_ZWRITEENABLE, D3DRS_ALPHATESTENABLE, D3DRS_SRCBLEND,
@@ -1111,7 +1112,10 @@ static void draw_ours(void) {
         g_btn[1].x = bx + 2; g_btn[1].y = by + 2; g_btn[0].x = bx + 2 - BTN_STEP; g_btn[0].y = by + 2;
         g_btn_k[0] = sx; g_btn_k[1] = sy;
     }
-    if (win) { if (g_shape) window_circle(rc, p.cx, p.cy, p.h - 0.5f, R); else window_square(rc, X0, Y0, X1, Y1); }
+    float a_all = g_alpha;                       /* (the window's own pieces at its own opacity: background, frame, title) */
+    g_alpha = a_all * g_win_k;
+    if (win && g_win_k > 0.004f) { if (g_shape) window_circle(rc, p.cx, p.cy, p.h - 0.5f, R); else window_square(rc, X0, Y0, X1, Y1); }
+    g_alpha = a_all;
     draw_map(mr, mv, &m, &p);
     /* (the vignette: only on the screen, with the sharp map; in the canvas it would be cleared with the map anyway) */
     if ((g_border >> 24) && g_border_w > 0) { flat_states(); border(&p); }
@@ -1121,7 +1125,9 @@ static void draw_ours(void) {
      * map drawn on the screen before the canvas is copied over it */
     clear_alpha(&p, (g_border >> 24) == 0xff && g_border_w > 0 ? -g_border_w : 0);
     g_hr.on = 1; g_hr.f = f; g_hr.mr = mr; g_hr.mv = mv; g_hr.m = m; g_hr.p = p; g_hr.sx = sx; g_hr.sy = sy; g_hr.d = g_alpha;
-    if (win) { if (g_shape) trim_circle(rc, p.cx, p.cy, R); else trim_square(rc, X0, Y0, X1, Y1); g_stats[3]++; }
+    g_alpha = a_all * g_win_k;
+    if (win && g_win_k > 0.004f) { if (g_shape) trim_circle(rc, p.cx, p.cy, R); else trim_square(rc, X0, Y0, X1, Y1); g_stats[3]++; }
+    g_alpha = a_all;
     if (g_alpha > 0.004f) draw_news(&m, &p);
     if (btns && win) draw_buttons(); else g_btn_shown = 0;
     if (lab) {                                   /* (the orb 10x10 at 61808080, then the text a texel after, as the game's) */
@@ -1367,6 +1373,8 @@ EXPORT int mmn_uninstall(void) {
     if (g_vtex) { IDirect3DTexture8_Release(g_vtex); g_vtex = NULL; }
     return clean;
 }
+/* the window's own opacity (0..1: its background, frame and title; 0 none), apart from the map, buttons and text */
+EXPORT void mmn_window_alpha(float a) { g_win_k = a < 0 ? 0 : a > 1 ? 1 : a; }
 /* on: hold the plugin's draws and draw them (and the window) in the canvas; shape 0 square, 1 circle; pad in canvas
  * texels; alpha 0..1 (the window's fade); title in the game's title letters ("" for none) */
 EXPORT void mmn_config(int on, int shape, float pad, float alpha, const char *title) {

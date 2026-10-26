@@ -209,8 +209,10 @@ int main(int argc, char **argv) {
             if (!strcmp(argv[a], "nobuttons") && buttons) buttons(0, -1, -1);
             void (*btop)(int) = (void *)GetProcAddress(m, "mmn_buttons_top");
             if (!strcmp(argv[a], "buttonsabove") && btop) btop(1);
-            void (*repl)(int) = (void *)GetProcAddress(m, "mmn_replace");
-            if (!strcmp(argv[a], "replace") && repl) repl(1);                 /* the game's compass replaced */
+            void (*repl)(int, int) = (void *)GetProcAddress(m, "mmn_replace");
+            if (!strcmp(argv[a], "replace") && repl) repl(1, 1);              /* the game's compass replaced */
+            void (*walpha)(float) = (void *)GetProcAddress(m, "mmn_window_alpha");
+            if (!strncmp(argv[a], "frame=", 6) && walpha) walpha((float)atof(argv[a] + 6));   /* the window's own opacity */
             void (*tcmp)(float, float) = (void *)GetProcAddress(m, "mmn_test_compass");
             float ccx, ccy; if (sscanf(argv[a], "compass=%f,%f", &ccx, &ccy) == 2 && tcmp) tcmp(ccx, ccy);   /* (as if seen there) */
             if (!strncmp(argv[a], "hover=", 6) && buttons) buttons(1, atoi(argv[a] + 6), -1);

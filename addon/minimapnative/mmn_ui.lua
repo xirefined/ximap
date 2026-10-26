@@ -153,6 +153,9 @@ function ui.draw(env)
         tip('Of the game\'s own sound-effect volume (1: as loud as the game\'s buttons).');
 
         section('Opacity');
+        local wo = { s.window_opacity or 1 };
+        if (imgui.SliderFloat('Window##mmn_wopacity', wo, 0, 1, '%.2f')) then s.window_opacity = wo[1]; env.save(); end
+        tip('The window itself (its background, frame and title), apart from the map, the buttons and the text: 0 for none.');
         for _, o in ipairs({ { 'map', 'Map' }, { 'arrow', 'My arrow' }, { 'monsters', 'Monsters' }, { 'npcs', 'NPCs' }, { 'players', 'Players' } }) do
             local c = { s.opacity[o[1]] };
             if (imgui.SliderFloat(o[2] .. '##mmn_o_' .. o[1], c, 0, 1, '%.2f')) then s.opacity[o[1]] = c[1]; env.save(); env.resend(); end

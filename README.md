@@ -105,6 +105,9 @@ with the compass's own animation with it on, or always one way (`/mmn motion aut
 
 With the game's Window Effect off (Config > Windows > Shared), the map shows and hides at once, as the game's windows do.
 
+The window's own opacity (its background, frame and title) is apart from the map's, the buttons' and the text's: a
+slider in `/mmn`, or `/mmn frame <0..1>` (0: no window, only what is in it).
+
 Commands: `/mmn`, `/mmn status`, `/mmn on | off`, `/mmn shape square | circle`, `/mmn size <n>`, `/mmn pad <n>`,
 `/mmn title <word> | none`, `/mmn radius <n>`, `/mmn vignette <0..1>`, `/mmn border <RRGGBB | AARRGGBB | off>`, `/mmn turn north | me | camera`, `/mmn buttons on | off`, `/mmn compass on | north | off`, `/mmn time on | off`, `/mmn place on | off`, `/mmn buttons above | below` (the square window: the zoom
 buttons in a row of their own at its top, the bottom row the line's alone).

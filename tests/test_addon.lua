@@ -77,6 +77,7 @@ ffi.load = function () return {
     mmn_compass = function (on, l, t) cfg.compass = { on, l, t } end,
     mmn_label = function (on) cfg.label = on end,
     mmn_buttons_top = function (t) cfg.btop = t end,
+    mmn_window_alpha = function (a) cfg.walpha = a end,
     mmn_replace = function (on, snap) cfg.replace = on; cfg.snap = snap end,
     mmn_compass_seen = function () return compass_seen end,
     mmn_placed = function (o, n) o[0] = 15; o[1] = 300; o[2] = 107; return 3 end,
@@ -218,6 +219,8 @@ check('/mmn place off: none', cfg.label == 0)
 check('the zoom buttons below the map by default', cfg.btop == 0)
 events.command({ command = '/mmn buttons above', blocked = false }); events.d3d_present()
 check('/mmn buttons above', cfg.btop == 1)
+events.command({ command = '/mmn frame 0', blocked = false }); events.d3d_present()
+check('/mmn frame 0: no window, the rest as it was', cfg.walpha == 0)
 game_sound_on = 0; played = nil
 events.mouse({ message = 0x201, x = 125, y = 205, blocked = false }); events.mouse({ message = 0x202, x = 125, y = 205, blocked = false })
 check('no sound when the game\'s sound is off', played == nil)
