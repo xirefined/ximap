@@ -23,7 +23,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.10.1';
+addon.version   = '0.11.0';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -43,6 +43,7 @@ ffi.cdef[[
     int mmn_uninstall(void);
     void mmn_config(int on, int shape, float pad, float alpha, const char* title);
     int mmn_status(double* out, int n);
+    typedef int32_t (__cdecl* mmn_get_config_t)(int32_t);
     void mmn_buttons(int on, int hover, int press);
     int mmn_button_rects(double* out, int n);
     int mmn_make_wav(const char* spw, const char* wav, int rate);
@@ -55,6 +56,8 @@ ffi.cdef[[
     void mmn_window_type(int type);
     void mmn_button_cursor(int which);
     void mmn_compass(int on, float letters, float tracker);
+    void mmn_label(int on);
+    void mmn_track_name(const char* name);
     void mmn_track(int on, float u, float v, uint32_t colour);
     int mmn_map_point(double* out, int n);
     void mmn_turn(int turn, int flip);
@@ -72,6 +75,7 @@ local defaults = T{
     vignette = 0,                             -- darker toward the map's edge (0..1)
     turn = '',                                -- 'north', 'me' (the plugin turns it), 'camera'; '': as the plugin is set
     buttons = true,                           -- the zoom buttons under the map
+    label = true,                             -- the game's day, time and place (under its compass) in the square window
     compass = true,                           -- the compass's N E S W on the map's edge
     compass_north = false,                    -- ... only its N
     compass_size = 1,                         -- their size (1: the compass's own)
@@ -170,6 +174,20 @@ local function place()
 end
 
 -- the game's sound on (its configuration's 0007, as the game started)
+-- the game's own options (its Config menu), read through its function for them (as Ashita's config addon does):
+-- 164 is Windows > Shared > Window Effect (0 on, the game's default; 1 off)
+local get_config = nil;
+pcall(function ()
+    local p = ashita.memory.find(0, 0, '8B0D????????85C974??8B44240450E8????????C383C8FFC3', 0, 0);
+    if (p ~= nil and p ~= 0) then get_config = ffi.cast('mmn_get_config_t', p); end
+end);
+local function game_config(id)
+    if (get_config == nil) then return nil; end
+    local ok, v = pcall(get_config, id);
+    return ok and v or nil;
+end
+local function window_effect_off() return game_config(164) == 1; end
+
 local function game_sound()
     local ok, v = pcall(function () return AshitaCore:GetConfigurationManager():GetInt32('boot', 'ffxi.registry', '0007', 1); end);
     return not ok or v ~= 0;
@@ -180,7 +198,7 @@ local function status_lines()
     if (lib == nil) then return { 'minimapnative is not running.' }; end
     if (not s.on) then out[#out + 1] = 'Off: the Minimap plugin draws its map itself.'; end
     if (not plugin.loaded()) then out[#out + 1] = 'The Minimap plugin is not loaded.'; end
-    if (st.dat ~= 0xffffffff or st.sheets ~= 63) then
+    if (st.dat ~= 0xffffffff or st.sheets ~= 127) then
         out[#out + 1] = ('Some of the game\'s window pieces could not be read from its files in %s\\ROM (window pieces %08x, sheets %x): the window is not drawn without them.'):fmt(st.ffxi or '?', st.dat or 0, st.sheets or 0);
     end
     out[#out + 1] = st.map and ('The map is in the game\'s interface (%dx%d interface units, %d x %d on screen).'):fmt(st.cw, st.ch, st.bw, st.bh)
@@ -189,6 +207,9 @@ local function status_lines()
     out[#out + 1] = s.sound_vol <= 0 and ('The buttons\' sounds follow the game\'s sound-effect volume (%.1f dB).'):fmt(s.sound_vol / 100)
         or 'The buttons\' sounds will follow the game\'s sound-effect volume once the game plays its button click.';
     if (not game_sound()) then out[#out + 1] = 'The game\'s sound is off (in its configuration), so the buttons make none.'; end
+    local we = game_config(164);
+    out[#out + 1] = we == nil and 'The game\'s Window Effect could not be read: the map fades in and out.'
+        or ('The game\'s Window Effect is %s (config 164 = %d): the map %s.'):fmt(we == 1 and 'off' or 'on', we, we == 1 and 'shows and hides at once' or 'fades in and out');
     return out;
 end
 
@@ -276,12 +297,13 @@ ashita.events.register('d3d_present', 'mmn_present', function ()
     if (lib == nil or s == nil) then return; end
     read_status();
     place();
-    local fade = control.update(s, ui.open[1]);
+    local fade = control.update(s, ui.open[1], window_effect_off());
     apply_config(fade);
     map_shown = s.on and st.map and fade > 0.01;
     buttons.update(lib, s, map_shown, control.menu_name());
     track.update(lib, s, zone);
     lib.mmn_compass(s.compass and (s.compass_north and 2 or 1) or 0, s.compass_size or 1, s.track_size or 1);
+    lib.mmn_label(s.label and 1 or 0);
     if (track.dirty and os.clock() - (track.saved or 0) > 10) then track.dirty = false; track.saved = os.clock(); save(); end
     local gv = lib.mmn_sound_volume(1);
     if (gv <= 0 and gv ~= s.sound_vol) then s.sound_vol = gv; save(); end
@@ -314,7 +336,7 @@ end);
 -- (and the game's Wide Scan track packets, raw: 0x0F5 in, 0x0F6 out)
 local function hex(d, n) local t = {}; for i = 1, math.min(#d, n) do t[#t + 1] = ('%02x'):fmt(d:byte(i)); end return table.concat(t, ' '); end
 ashita.events.register('packet_in', 'mmn_focus_pin', function (e)
-    if (focuslog ~= nil and e.id == 0x0F5) then focus_note(('in 0x0F5 %s'):fmt(hex(e.data, 0x20))); end
+    if (focuslog ~= nil and (e.id == 0x0F5 or e.id == 0x0F4)) then focus_note(('in 0x%03X %s'):fmt(e.id, hex(e.data, 0x20))); end
 end);
 ashita.events.register('packet_out', 'mmn_focus_pout', function (e)
     if (focuslog ~= nil and (e.id == 0x0F5 or e.id == 0x0F6)) then focus_note(('out 0x%03X %s'):fmt(e.id, hex(e.data, 0x20))); end
@@ -373,7 +395,8 @@ ashita.events.register('command', 'mmn_command', function (e)
         lib.mmn_sound_debug(v == 'on' and (dir .. '\\sounddebug.log') or nil);
         say(v == 'on' and ('Logging the game\'s sound calls to %s\\sounddebug.log.'):fmt(dir) or 'Sound debug off.');
     elseif (c == 'buttons' and (v == 'on' or v == 'off')) then s.buttons = v == 'on'; save();
+    elseif (c == 'label' and (v == 'on' or v == 'off')) then s.label = v == 'on'; save();
     elseif (c == 'compass' and (v == 'on' or v == 'off' or v == 'north')) then s.compass = v ~= 'off'; s.compass_north = v == 'north'; save();
     elseif (c == 'title' and v ~= nil) then s.title = v == 'none' and '' or table.concat(args, ' ', 3):gsub('[^%a ]', ''); save();
-    else say('/mmn, /mmn status, /mmn on | off, /mmn shape square | circle, /mmn size <n>, /mmn pad <n>, /mmn title <word> | none, /mmn radius <n>, /mmn vignette <0..1>, /mmn border <RRGGBB> | off, /mmn turn north | me | camera, /mmn buttons on | off, /mmn compass on | north | off'); end
+    else say('/mmn, /mmn status, /mmn on | off, /mmn shape square | circle, /mmn size <n>, /mmn pad <n>, /mmn title <word> | none, /mmn radius <n>, /mmn vignette <0..1>, /mmn border <RRGGBB> | off, /mmn turn north | me | camera, /mmn buttons on | off, /mmn compass on | north | off, /mmn label on | off'); end
 end);

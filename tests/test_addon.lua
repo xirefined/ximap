@@ -73,8 +73,10 @@ local cfg = {}
 ffi.load = function () return {
     mmn_install = function () return 0 end, mmn_uninstall = function () return 1 end,
     mmn_config = function (on, shape, pad, alpha, title) cfg = { on = on, shape = shape, pad = pad, alpha = alpha, title = ffi.string(title) } end,
-    mmn_dat_load = function (dir, sh) sh[0] = 63; return 0xffffffff end,
+    mmn_dat_load = function (dir, sh) sh[0] = 127; return 0xffffffff end,
     mmn_compass = function (on, l, t) cfg.compass = { on, l, t } end,
+    mmn_label = function (on) cfg.label = on end,
+    mmn_track_name = function (n) cfg.name = ffi.string(n) end,
     mmn_button_cursor = function (w) cfg.cursor = w end,
     mmn_map_point = function (o, n)              -- (a stand-in map: u = 0.5 + x / 1000, v = 0.5 - y / 1000)
         local v = { [0] = 1, 0.5 + player_x / 1000, 0.5 - player_y / 1000, 7 }
@@ -198,6 +200,9 @@ events.command({ command = '/mmn compass north', blocked = false }); events.d3d_
 check('/mmn compass north: only N', cfg.compass[1] == 2)
 events.command({ command = '/mmn compass off', blocked = false }); events.d3d_present()
 check('/mmn compass off', cfg.compass[1] == 0)
+check('the line under the compass in the window by default', cfg.label == 1)
+events.command({ command = '/mmn label off', blocked = false }); events.d3d_present()
+check('/mmn label off', cfg.label == 0)
 game_sound_on = 0; played = nil
 events.mouse({ message = 0x201, x = 125, y = 205, blocked = false }); events.mouse({ message = 0x202, x = 125, y = 205, blocked = false })
 check('no sound when the game\'s sound is off', played == nil)

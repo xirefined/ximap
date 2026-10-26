@@ -253,6 +253,12 @@ int main(int argc, char **argv) {
     if (mm == NULL && strcmp(argv[3], "-")) mm = LoadLibraryA(argv[3]);
     void (*trackf)(int, float, float, DWORD) = mm ? (void *)GetProcAddress(mm, "mmn_track") : NULL;
     int (*mapptf)(double *, int) = mm ? (void *)GetProcAddress(mm, "mmn_map_point") : NULL;
+    void (*namef)(const char *) = mm ? (void *)GetProcAddress(mm, "mmn_track_name") : NULL;
+    for (int a = 4; a < argc; a++) if (!strncmp(argv[a], "name=", 5) && namef) {   /* the tracked target's name (_ for spaces) */
+        static char nm[64]; snprintf(nm, sizeof nm, "%s", argv[a] + 5);
+        for (char *c = nm; *c; c++) if (*c == '_') *c = ' ';
+        namef(nm);
+    }
     for (int pass = 0; pass < 3; pass++) {
         if (track && trackf && mapptf) { double mp[4]; mapptf(mp, 4); if (mp[0]) trackf(1, (float)mp[1] + tdu, (float)mp[2] + tdv, 0xc02080f0); }
         IDirect3DDevice8_BeginScene(dev);

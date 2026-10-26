@@ -16,7 +16,7 @@ require 'common';
 local ffi = require 'ffi';
 local struct = require 'struct';
 
-local track = T{ index = nil, x = nil, y = nil, heard = 0 };
+local track = T{ index = nil, x = nil, y = nil, heard = 0, names = {} };   -- names: from the Wide Scan list, by index
 
 local QUIET = 30;                                    -- (seconds without word of the target: no longer tracked)
 local N = 60;                                        -- (the points kept to fit)
@@ -102,17 +102,30 @@ function track.update(lib, s, zone)
     else
         lib.mmn_track(0, 0, 0, 0);
     end
+    lib.mmn_track_name(track.index ~= nil and track.name(track.index) or '');
 end
 
--- the game's track packets
+-- the target's name: from the entity list, or else as the Wide Scan list gave it
+function track.name(index)
+    local ok, n = pcall(function () return AshitaCore:GetMemoryManager():GetEntity():GetName(index); end);
+    if (ok and type(n) == 'string' and n ~= '') then return n; end
+    return track.names[index] or '';
+end
+
+-- the game's track packets, and its Wide Scan list (0x0F4: an entry's index at 0x04, its name at 0x0C, 16 bytes)
 function track.packet_in(e)
+    if (e.id == 0x0F4 and e.size >= 0x1C) then
+        local idx = struct.unpack('H', e.data, 0x04 + 1);
+        local nm = e.data:sub(0x0C + 1, 0x0C + 16):gsub('%z.*', '');
+        if (nm ~= '') then track.names[idx] = nm; end
+    end
     if (e.id == 0x0F5 and e.size >= 0x18) then
         track.x = struct.unpack('f', e.data, 0x04 + 1);
         track.y = struct.unpack('f', e.data, 0x0C + 1);
         track.index = struct.unpack('H', e.data, 0x12 + 1);
         track.heard = os.clock();
     elseif (e.id == 0x00A or e.id == 0x00B) then     -- (zoning)
-        track.index = nil;
+        track.index = nil; track.names = {};
     end
 end
 function track.packet_out(e)
