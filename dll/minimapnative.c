@@ -924,6 +924,7 @@ static void label_note(const vtx_t *q) {
  * it (the chat log), found from the game's windows' backgrounds the frame before. */
 static int g_replace, g_replace_snap;        /* the option; and coming and going at once (not with the compass's animation) */
 static int g_rep_drawn;                      /* this frame's window drawn where the compass's run ended */
+static int g_rep_on; static float g_rep_prev; /* coming and going at once: the window there, and the compass's last measure */
 static int g_cmp_run;                        /* inside the compass's run of draws this frame */
 static float g_cmp_c[2]; static DWORD g_cmp_seen;   /* the dial's middle, last frame; when the game last drew its compass */
 static int g_cmp_last;                       /* the game drew its compass in the last frame */
@@ -966,6 +967,7 @@ EXPORT int mmn_placed(double *out, int n) { for (int i = 0; i < n && i < 3; i++)
 static void label_frame(void) {
     if (g_dial_seen && g_dial[2] > 0) { g_cmp_c[0] = g_dial[0] / g_dial[2]; g_cmp_c[1] = g_dial[1] / g_dial[2]; g_cmp_seen = GetTickCount(); }
     g_cmp_last = g_dial_seen && g_dial[2] > 0;
+    if (!g_cmp_last) { g_rep_on = 0; g_rep_prev = 0; }   /* (no compass: it comes again from nothing) */
     if (g_cmp_last) {
         float a = g_dial_area;
         g_cmp_steady = fabsf(a - g_cmp_prev) < a * 0.005f ? g_cmp_steady + 1 : 0; g_cmp_prev = a;
@@ -1254,8 +1256,12 @@ static HRESULT hk_DrawPrimitiveUP_(int inst, IDirect3DDevice8 *self, D3DPRIMITIV
         if (!g_rep_drawn) {
             g_rep_drawn = 1;
             float a = g_dial_area, vis = fminf(g_cmp_full > 0 ? a / g_cmp_full : 1, g_dial_alpha / 192.0f);
-            int there = !g_replace_snap || vis >= 0.98f || vis > g_cmp_vis + 0.001f;
-            if (there) draw_ours();
+            /* (there: it comes when the compass grows or is whole, goes when it shrinks or fades; a frame where the
+             * compass holds still keeps it as it was) */
+            if (vis >= 0.98f || vis > g_rep_prev + 0.001f) g_rep_on = 1;
+            else if (vis < g_rep_prev - 0.001f) g_rep_on = 0;
+            g_rep_prev = vis;
+            if (!g_replace_snap || g_rep_on) draw_ours();
         }
     }
     /* the game's copy of the canvas onto the screen: the sharp map goes on the screen first */
