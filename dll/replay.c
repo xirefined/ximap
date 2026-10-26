@@ -248,7 +248,7 @@ int main(int argc, char **argv) {
         char nm[64]; snprintf(nm, sizeof nm, "Local\\hdui_state_%lu", (unsigned long)GetCurrentProcessId());
         HANDLE h = CreateFileMappingA(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0, 4096, nm);
         uint32_t *b = h ? MapViewOfFile(h, FILE_MAP_WRITE, 0, 0, 4096) : NULL;
-        if (b) { b[0] = 1; b[1] = 52; b[2] = 2; b[3] = 1; b[4] = 1; float k = 1; memcpy(&b[5], &k, 4); b[6] = 1; b[7] = hn; b[8] = hs; memcpy(&b[9], "test", 5); }
+        if (b) { b[0] = 1; b[1] = 52; b[2] = 2; b[3] = 1; b[4] = 1; float k = 1; memcpy(&b[5], &k, 4); b[6] = hs > 0; b[7] = hn; b[8] = hs; memcpy(&b[9], "test", 5); }
     } }
     /* "restack": as if hdui had been above a while, so minimapnative goes above it again at the first frame's end */
     for (int a = 4; a < argc; a++) if (!strcmp(argv[a], "restack") && strcmp(argv[3], "-")) {

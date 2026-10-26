@@ -134,6 +134,8 @@ def main():
     check('hdui\'s shared state: none, the game\'s 25 steps a frame', e0 == [25, 0, -1, 240], str(e0))
     check('hdui\'s shared state: live and timing, its length at 240 steps a second', e50 == [50, 1, 2, 240], str(e50))
     check('hdui\'s shared state: its steps a tick followed', e2 and e2[3] == 120, str(e2))
+    eg = effect(['hduistate=50,0'])
+    check('hdui\'s shared state: live but not timing it, the game\'s pace (a step a frame) over its length', eg == [50, 0, 1, 240], str(eg))
 
     rp0 = run(dll, cap, ['replace'])
     rp = run(dll, cap, PLACE + [LABEL, 'replace', 'compass=1840,600'])

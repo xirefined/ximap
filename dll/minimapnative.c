@@ -1573,10 +1573,12 @@ static void effect_source(void) {
     }
     g_eff_game_n = -1;
     if (g_eff_np && !IsBadReadPtr((const void *)g_eff_np, 4)) { int n = *g_eff_np; g_eff_game_n = n < 0 ? 0 : n > 1000 ? 1000 : n; }
-    /* (hdui says it times the Window Effect: its pace; the length the game's, which hdui writes every frame, else its) */
-    if (g_hs_ok && g_hsc.live && g_hsc.wfx_hdui && g_hsc.wfx_steps_per_tick > 0 && (g_eff_game_n >= 0 || g_hsc.wfx_n >= 0)) {
+    /* (hdui live: it says whether it times the Window Effect, and its pace; the length the game's, which hdui writes
+     * every frame, else its own. Not timed by hdui, the game's pace: a step a frame, whatever the length) */
+    if (g_hs_ok && g_hsc.live && (g_eff_game_n >= 0 || g_hsc.wfx_n >= 0)) {
         g_eff_N = g_eff_game_n >= 0 ? g_eff_game_n : g_hsc.wfx_n > 1000 ? 1000 : g_hsc.wfx_n;
-        g_eff_timed = 1; g_eff_rate = 60.0f * g_hsc.wfx_steps_per_tick;
+        g_eff_timed = g_hsc.wfx_hdui && g_hsc.wfx_steps_per_tick > 0;
+        g_eff_rate = g_eff_timed ? 60.0f * g_hsc.wfx_steps_per_tick : 240;
         return;
     }
     g_eff_rate = 240;
@@ -1592,7 +1594,7 @@ static void effect_source(void) {
         uintptr_t to = (uintptr_t)g_eff_site + 5 + rel;
         g_eff_timed = hi && (to < lo || to >= hi);
     }
-    if (g_eff_N > 0 && g_eff_N != 25) g_eff_timed = 1;   /* (the game's own is 25: any other length is hdui's, which times it) */
+    else if (g_eff_N > 0 && g_eff_N != 25) g_eff_timed = 1;   /* (the call unseen: a length not the game's 25 taken as hdui's) */
 }
 /* (for /mmn status) [0] N, [1] timed (hdui's), [2] N's address found, [3] the opening's call found, [4] its target
  * outside the game's code, [5] hdui's shared state: -1 none, 0 not live, 1 live, 2 live and driving the Window
