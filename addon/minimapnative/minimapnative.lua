@@ -24,7 +24,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.6.1';
+addon.version   = '0.6.2';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -167,6 +167,30 @@ local function status_lines()
     return out;
 end
 
+-- the game's folder (for its sound effects): from Ashita, or beside Ashita's own folder
+local function game_dir()
+    for lang = 0, 4 do
+        local ok, d = pcall(ashita.fs.get_install_directory, lang, 1);
+        if (ok and d ~= nil and ashita.fs.exists(d .. 'sound')) then return d:gsub('[\\/]$', ''); end
+    end
+    local base = AshitaCore:GetInstallPath():gsub('[\\/]$', ''):gsub('[\\/][^\\/]+$', '');
+    return base .. '\\SquareEnix\\FINAL FANTASY XI';
+end
+-- the buttons' sounds, made once on this PC: the hover is the game's se000001 at 48 kHz (as the game plays it for
+-- its round buttons); the click, if not yet chosen, the one caught earlier (sounds\\sound001.wav)
+local function make_sounds()
+    if (s.hover == '' and not ashita.fs.exists(dir .. '\\hover.wav')) then
+        local spw = game_dir() .. '\\sound\\win\\se\\se000\\se000001.spw';
+        if (ashita.fs.exists(spw) and lib.mmn_make_wav(spw, dir .. '\\hover.wav', 48000) == 0) then s.hover = 'hover.wav'; save(); end
+    elseif (s.hover == '' and ashita.fs.exists(dir .. '\\hover.wav')) then s.hover = 'hover.wav'; save(); end
+    if (s.click == '' and ashita.fs.exists(dir .. '\\sounds\\sound001.wav')) then
+        local fi = io.open(dir .. '\\sounds\\sound001.wav', 'rb');
+        local fo = fi and io.open(dir .. '\\click.wav', 'wb');
+        if (fo ~= nil) then fo:write(fi:read('*a')); fo:close(); s.click = 'click.wav'; save(); end
+        if (fi ~= nil) then fi:close(); end
+    end
+end
+
 ashita.events.register('load', 'mmn_load', function ()
     s = settings.load(defaults);
     settings.register('settings', 'mmn_settings_update', function (n) if (n ~= nil) then s = n; sent = {}; control.resend(); end end);
@@ -190,6 +214,7 @@ ashita.events.register('load', 'mmn_load', function ()
     if (r ~= 0) then warn(('minimapnative could not start (error %d).'):fmt(r)); return; end
     lib = l;
     lib.mmn_cache(dir);                         -- the game's window pieces, kept from before (drawn at once)
+    make_sounds();
     apply_config(1);
     zone = AshitaCore:GetMemoryManager():GetParty():GetMemberZone(0);
     if (zone ~= nil and zone ~= 0) then control.zone_in(s, zone, plugin.command); end

@@ -85,7 +85,7 @@ EXPORT int mmn_make_wav(const char *spw, const char *wav, int rate) {
             int filt = k[0] >> 4, shift = k[0] & 15, c1 = filt < 5 ? CO[filt][0] : 0, c2 = filt < 5 ? CO[filt][1] : 0;
             for (int i = 0; i < 16 && fr0 + i < frames; i++) {
                 int v = (k[1 + i / 2] >> (4 * (i & 1))) & 15; if (v >= 8) v -= 16;
-                int smp = ((v << 12) >> shift) + (h1[c] * c1 + h2[c] * c2) / 64;
+                int smp = ((v << 12) >> shift) + ((h1[c] * c1 + h2[c] * c2) >> 6);   /* (rounded down, as spw2wav.py) */
                 smp = smp > 32767 ? 32767 : smp < -32768 ? -32768 : smp;
                 pcm[(fr0 + i) * ch + c] = (int16_t)smp; h2[c] = h1[c]; h1[c] = smp;
             }
