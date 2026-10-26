@@ -238,7 +238,7 @@ do
     ctl.menu_stand_in = nil
 end
 -- the compass replaced: square, the line in the window, placed and shown as the compass, whatever the rules
-compass_seen = 1
+compass_seen = 1.0
 events.command({ command = '/mmn shape circle', blocked = false })
 events.command({ command = '/mmn compass replace', blocked = false })
 events.command({ command = '/mmn place off', blocked = false }); events.d3d_present()
