@@ -72,6 +72,8 @@ local function tab_window(env, s)
         ch, v = islider('Top##mmn_y', s.y, 0, math.max(0, chh - mh), 'The map\'s top edge, in the game\'s interface units.');
         if (ch) then s.y = v; env.save(); end
         note('Or drag the map: it can be dragged while this window is open.');
+        ch, v = check('Shift + drag to move it any time##mmn_shiftdrag', s.shift_drag, 'With this window closed: hold Shift and drag the map to move it. The game does not see that click.');
+        if (ch) then s.shift_drag = v; env.save(); end
     end
 
     head('Size');
@@ -206,6 +208,12 @@ local function tab_map(env, s, plugin)
     if (ch) then s.track_size = v; env.save(); end
 
     head('Dots');
+    ch, v = fslider('Dot size##mmn_dotk', s.dot_size or 1, 0.5, 3, '%.2f', 'Monsters, NPCs and players on the map. 1: the plugin\'s size.');
+    if (ch) then s.dot_size = v; env.save(); end
+    ch, v = fslider('Dot outline##mmn_dotol', s.dot_outline or 0, 0, 3, '%.2f', 'A dark ring round each dot, so it stands out on any part of the map. 0: none.');
+    if (ch) then s.dot_outline = v; env.save(); end
+    ch, v = fslider('My arrow size##mmn_arrowk', s.arrow_size or 1, 0.5, 3, '%.2f', 'Your own arrow. 1: the plugin\'s size.');
+    if (ch) then s.arrow_size = v; env.save(); end
     ch, v = check('Hide maps I have not found##mmn_hide', main_val('hide_unknown_maps', 0) == 1, 'No map until you have it; the dots still show.');
     if (ch) then set_ini('main', 'hide_unknown_maps', on_off(v)); plugin.command(('/minimap hideunknown %d'):fmt(on_off(v))); end
     for _, e in ipairs({ { 'monsters', 'Monsters', 'cm', 'drawmonsters' }, { 'npcs', 'NPCs', 'cn', 'drawnpcs' }, { 'players', 'Players', 'cp', 'drawplayers' } }) do

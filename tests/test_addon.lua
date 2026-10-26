@@ -79,6 +79,8 @@ ffi.load = function () return {
     mmn_zone_name = function (z) zone_sent = ffi.string(z) end,
     mmn_zone_pad = function (p) cfg.zpad = p end,
     mmn_zone_wrap = function (on) cfg.zwrap = on end,
+    mmn_marks = function (d, o, a) cfg.marks = { d, o, a } end,
+    mmn_effect_restart = function () effect_restarts = (effect_restarts or 0) + 1 end,
     mmn_prof = function (on) prof_on = on end,
     mmn_effect_length = function () return 25 end,
     mmn_effect_info = function (o, n) o[0] = 50; o[1] = 1; o[2] = 1; o[3] = 1; o[4] = 1; if n > 5 then o[5] = 2; o[6] = 240; o[7] = 50; o[8] = 50; o[9] = 1234 end return 10 end,
@@ -178,6 +180,25 @@ check('plus zooms in a step, for the zone', up.blocked and #commands == before +
 check('... by the plugin\'s wheel step (0.1: the zone\'s 1.50, as the stand-in settings window left it, to 1.60)', zc == '/minimap zoom 1.60')
 local away = { message = 0x201, x = 500, y = 500, blocked = false }; events.mouse(away)
 check('a click elsewhere is the game\'s', away.blocked == false)
+do                                               -- Shift + drag on the map, the settings window closed
+    local ui = package.loaded['mmn_ui']; local was = ui.open[1]; ui.open[1] = false
+    events.command({ command = '/mmn', blocked = false }); ui.open[1] = false
+    local plain = { message = 0x201, x = 260, y = 1344, blocked = false }; events.mouse(plain); events.mouse({ message = 0x202, x = 260, y = 1344, blocked = false })
+    check('a press on the map, Shift up or the option off: the game\'s', plain.blocked == false)
+    shift_stand_in = true
+    local off = { message = 0x201, x = 260, y = 1344, blocked = false }; events.mouse(off)
+    check('Shift down, the option off: the game\'s', off.blocked == false)
+    events.mouse({ message = 0x202, x = 260, y = 1344, blocked = false })
+    events.command({ command = '/mmn shiftdrag on', blocked = false }); events.d3d_present()
+    local before = { cfg.layout[1], cfg.layout[2] }
+    local down = { message = 0x201, x = 260, y = 1344, blocked = false }; events.mouse(down)
+    local mv = { message = 0x200, x = 298, y = 1382, blocked = false }; events.mouse(mv)
+    local up = { message = 0x202, x = 298, y = 1382, blocked = false }; events.mouse(up)
+    events.d3d_present()
+    check('Shift + drag: the map\'s, the game sees none of it', down.blocked and mv.blocked and up.blocked)
+    check('... moved by the drag (38 px: 10 units)', cfg.layout and cfg.layout[1] == before[1] + 10 and cfg.layout[2] == before[2] + 10)
+    shift_stand_in = false; ui.open[1] = was
+end
 -- the mouse wheel over the map (placed at 15, 300, 107 canvas texels: on screen 57..464, 1140..1547)
 do
     local n0, played0 = #commands, played
@@ -281,6 +302,14 @@ do
 end
 events.command({ command = '/mmn text 5', blocked = false }); events.d3d_present()
 check('/mmn text 5: no larger than 2', cfg.textk == 2)
+do                                               -- the big map (a prototype): /mmn big, open and closed
+    local was = cfg.layout and cfg.layout[3]
+    events.command({ command = '/mmn big', blocked = false }); events.d3d_present()
+    check('/mmn big: a large square in the middle (70% of 568: 397), opened again', cfg.layout and cfg.layout[3] == 397 and cfg.layout[1] == 306 and cfg.layout[2] == 85 and effect_restarts == 1,
+          cfg.layout and table.concat(cfg.layout, ','))
+    events.command({ command = '/mmn big', blocked = false }); events.d3d_present()
+    check('/mmn big again: as it was', cfg.layout and cfg.layout[3] == was and effect_restarts == 2)
+end
 do                                               -- a rectangle: the height apart, the plugin told the larger side
     events.command({ command = '/mmn size 100', blocked = false }); events.command({ command = '/mmn height 160', blocked = false }); events.d3d_present()
     local sc = nil; for _, c in ipairs(commands) do local v = c:match('^/minimap scale ([%d.]+)'); if v then sc = tonumber(v) end end

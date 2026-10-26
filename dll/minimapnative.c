@@ -742,13 +742,27 @@ static void marks_flush(void) {
     if (g_mk_n) IDirect3DDevice8_DrawPrimitiveUP(g_dev, D3DPT_TRIANGLELIST, g_mk_n / 3, g_mk_list, g_mk_stride);
     g_mk_n = 0;
 }
+/* the marks' look: the dots' size and the arrow's (1: the plugin's), and a dark outline round each dot (canvas texels,
+ * 0 none): the dot drawn larger in black first, its own shape, under all the dots */
+static float g_dot_k = 1, g_arrow_k = 1, g_dot_ol = 0;
+EXPORT void mmn_marks(float dot, float outline, float arrow) {
+    g_dot_k = dot < 0.25f ? 0.25f : dot > 4 ? 4 : dot; g_arrow_k = arrow < 0.25f ? 0.25f : arrow > 4 ? 4 : arrow;
+    g_dot_ol = outline < 0 ? 0 : outline > 6 ? 6 : outline;
+}
 static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
     static uint8_t buf[4 * 64 * 40];
+    static signed char dot[MAXREC];              /* (each mark a dot (its texture tiny) or not: the arrow) */
+    for (int i = 0; i < f->n && i < MAXREC; i++) {
+        D3DSURFACE_DESC d; IDirect3DBaseTexture8 *t = f->r[i].st.tex[0];
+        dot[i] = t && IDirect3DBaseTexture8_GetType(t) == D3DRTYPE_TEXTURE && SUCCEEDED(IDirect3DTexture8_GetLevelDesc((IDirect3DTexture8 *)t, 0, &d)) && d.Width <= 8;
+    }
+    for (int pass = g_dot_ol > 0 ? 0 : 1; pass < 2; pass++) {   /* (0: the dots' outlines, 1: the marks) */
     const states_t *last = NULL;
     g_mk_n = 0;
     for (int i = 0; i < f->n; i++) {
         const rec_t *r = &f->r[i];
         if (i == f->map_rec || r->bytes > sizeof buf || r->stride < 8) continue;
+        if (pass == 0 && (!dot[i] || r->stride < 20)) continue;
         memcpy(buf, f->v + r->off, r->bytes);
         UINT nv = r->bytes / r->stride;
         float mx = 0, my = 0, x0 = 1e9f, x1 = -1e9f;
@@ -759,9 +773,12 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
         float ox = (mx - p->pcx) / p->k, oy = (my - p->pcy) / p->k;   /* (turned back: the map turns, so do they) */
         float nx = p->cx + ox * p->c + oy * p->s, ny = p->cy - ox * p->s + oy * p->c;
         if (crop_dist(nx, ny, p->cx, p->cy, p->hx, p->hy, p->rr) > 0) continue;
+        float k = dot[i] ? g_dot_k : g_arrow_k;   /* (each about its own middle) */
+        if (pass == 0) { float w = (x1 - x0) * k; k *= w > 0.01f ? (w + 2 * g_dot_ol) / w : 1; }
         for (UINT o = 0; o < r->bytes; o += r->stride) {
-            float *q = (float *)(buf + o), dx = q[0] - mx, dy = q[1] - my;
+            float *q = (float *)(buf + o), dx = (q[0] - mx) * k, dy = (q[1] - my) * k;
             q[0] = (nx + dx * p->c + dy * p->s) * g_okx; q[1] = (ny - dx * p->s + dy * p->c) * g_oky;
+            if (pass == 0) { DWORD *c = (DWORD *)(buf + o + 16); *c &= 0xff000000u; }   /* (black, as see-through as the dot) */
         }
         int quad = r->pt == D3DPT_TRIANGLESTRIP && r->count == 2;
         int same = last && !memcmp(&r->st, last, sizeof *last);
@@ -769,12 +786,13 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
         if (!same) { states_set(&r->st); last = &r->st; }
         if (quad) {                              /* (a strip's two triangles, 0 1 2 and 2 1 3, as a list) */
             static const int ix[6] = { 0, 1, 2, 2, 1, 3 };
-            for (int k = 0; k < 6; k++) memcpy(g_mk_list + (g_mk_n + k) * r->stride, buf + ix[k] * r->stride, r->stride);
+            for (int q = 0; q < 6; q++) memcpy(g_mk_list + (g_mk_n + q) * r->stride, buf + ix[q] * r->stride, r->stride);
             g_mk_n += 6; g_mk_stride = r->stride;
         } else IDirect3DDevice8_DrawPrimitiveUP(g_dev, r->pt, r->count, buf, r->stride);
         g_stats[1]++;
     }
     marks_flush();
+    }
 }
 
 /* --- the tracked target (the game's Wide Scan track), as the compass shows it ---------------------------------------
@@ -1661,6 +1679,8 @@ EXPORT void mmn_effect(int on, int want) {
     g_eff_on = on;
     if (!g_replace || !want) g_eff_want = want;   /* (replacing the compass: wanted as the compass shows, decided by it) */
 }
+/* the window opened again from nothing (the Window Effect on: its opening played; a new place or size, the big map) */
+EXPORT void mmn_effect_restart(void) { if (g_eff_on) g_eff_n = 0; }
 /* how far open (0..25): while closing and above 0 the map must still be drawn by the plugin (it places the window) */
 EXPORT float mmn_effect_step(void) { return g_eff_n; }
 /* (for replay: a step held still) */

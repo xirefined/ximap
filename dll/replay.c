@@ -12,7 +12,7 @@
  *            label=<text>,<orb> (_ for spaces), name=<text>, track=<du>,<dv>, replace, compass=<x>,<y>,
  * timing:    bench=<n> (the frame played n times), prof (minimapnative's own time a frame, from the third)
  * hdui:      hduistate=<n>,<steps a tick> (hdui's shared state, live and timing the Window Effect)
- *            effect=<step>,<opening> (the Window Effect held at a step), zone=<text> (the zone's name above the map), zonepad=, zonewrap
+ *            marks=<dots' size>,<outline>,<arrow's size>, effect=<step>,<opening> (the Window Effect held at a step), zone=<text> (the zone's name above the map), zonepad=, zonewrap
  * The frame is played three times (the map is held from one frame and drawn in the next); the third is saved. A line
  * "LAYOUT window ... map ... buttons ..." reports where things went (tests\test_layout.py reads it). */
 #define COBJMACROS
@@ -228,6 +228,8 @@ int main(int argc, char **argv) {
             }
             void (*zpad)(float) = (void *)GetProcAddress(m, "mmn_zone_pad");
             if (!strncmp(argv[a], "zonepad=", 8) && zpad) zpad((float)atof(argv[a] + 8));   /* the zone's name's padding */
+            void (*marks)(float, float, float) = (void *)GetProcAddress(m, "mmn_marks");
+            float mk[3]; if (marks && sscanf(argv[a], "marks=%f,%f,%f", &mk[0], &mk[1], &mk[2]) == 3) marks(mk[0], mk[1], mk[2]);   /* dots' size, outline, arrow's size */
             void (*zwrap)(int) = (void *)GetProcAddress(m, "mmn_zone_wrap");
             if (!strcmp(argv[a], "zonewrap") && zwrap) zwrap(1);                 /* the zone's name wrapped when too long */
             void (*labelon)(int) = (void *)GetProcAddress(m, "mmn_label");

@@ -30,7 +30,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.17.2';
+addon.version   = '0.18.0';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -61,6 +61,8 @@ ffi.cdef[[
     void mmn_zone_name(const char* s);
     void mmn_zone_pad(float p);
     void mmn_zone_wrap(int on);
+    void mmn_marks(float dot, float outline, float arrow);
+    void mmn_effect_restart(void);
     void mmn_prof(int on);
     int mmn_effect_length(void);
     int mmn_effect_info(double* out, int n);
@@ -68,6 +70,7 @@ ffi.cdef[[
     int mmn_prof_read(double* out, int n);
     int QueryPerformanceCounter(int64_t* c);
     int QueryPerformanceFrequency(int64_t* f);
+    short GetKeyState(int vk);
     void mmn_effect(int on, int want);
     float mmn_effect_step(void);
     void mmn_layout(float x, float y, float size);
@@ -112,7 +115,11 @@ local defaults = T{
     label_place = true,                       -- ... and where you are ("(K-7)")
     zone_name = false,                        -- the zone's name above the map, in the window
     zone_pad = -1,                            -- ... the room above it and below it (-1: the window's padding)
-    zone_wrap = false,                        -- ... wrapped at its spaces (or after a dash) when too long, else cut
+    zone_wrap = false,
+    dot_size = 1,                             -- the map's dots (1: the plugin's size)
+    dot_outline = 0,                          -- ... a dark outline round each (interface units, 0 none)
+    arrow_size = 1,                           -- my arrow (1: the plugin's size)
+    shift_drag = false,                       -- the map moved by Shift + drag, the settings window closed                        -- ... wrapped at its spaces (or after a dash) when too long, else cut
     text_size = 1,                            -- the window's text (time, place, zone, tracked name): 1 the game's own size
     compass = true,                           -- the compass's N E S W on the map's edge
     compass_north = false,                    -- ... only its N
@@ -184,13 +191,25 @@ local function hex_color(h)
 end
 
 local replace_snap;                              -- (below: the game's Window Effect is read there)
+-- the big map (/mmn big, a prototype): a large square in the screen's middle, shown whatever the rules, until /mmn big
+-- again (or a new zone); nil when it is not open. zoom: the zone's, put back when it closes
+local big = nil;
+-- where the map goes (canvas texels): x, y, width, height (0: square); the big map's, or the settings'
+local function layout_box()
+    if (big ~= nil and st.cw > 0) then
+        local S = math.floor(math.min(st.cw, st.ch) * 0.7);
+        return math.floor((st.cw - S) / 2), math.floor((st.ch - S) / 2), S, 0;
+    end
+    return s.x, s.y, s.size, s.square == false and (s.height or s.size) or 0;
+end
 local function apply_config(alpha)
     if (lib == nil) then return; end
     lib.mmn_config(s.on and 1 or 0, s.pad, alpha, s.title);
-    lib.mmn_replace(s.replace_compass and 1 or 0, replace_snap() and 1 or 0);
+    lib.mmn_replace((s.replace_compass and big == nil) and 1 or 0, replace_snap() and 1 or 0);
     lib.mmn_window_alpha(s.window_opacity or 1);
-    lib.mmn_layout(s.x >= 0 and s.x or 0, s.y >= 0 and s.y or 0, (s.x >= 0 and s.y >= 0) and s.size or 0);
-    lib.mmn_layout_height(s.square == false and (s.height or s.size) or 0);
+    local bx, by, bw, bh = layout_box();
+    lib.mmn_layout(bx >= 0 and bx or 0, by >= 0 and by or 0, (bx >= 0 and by >= 0) and bw or 0);
+    lib.mmn_layout_height(bh);
     local pd = s.pads or {};                     -- (each side's own, while "each side" is on; else the padding's)
     local function pv(k) return (s.pads_own and tonumber(pd[k])) or -1; end
     lib.mmn_pads(pv('left'), pv('top'), pv('right'), pv('bottom'), pv('under'));
@@ -216,9 +235,10 @@ local function place()
         save();
     end
     -- (the plugin told the larger side: its square then covers all a rectangle shows)
-    local scale = math.max(s.size, s.square == false and (s.height or s.size) or s.size) * kk / plugin.MASK;
-    local px, py = math.floor(s.x * kk + 0.5), math.floor(s.y * kk + 0.5);
-    if (s.replace_compass) then                 -- (where the DLL put it, in the compass's place)
+    local bx, by, bw, bh = layout_box();
+    local scale = math.max(bw, bh) * kk / plugin.MASK;
+    local px, py = math.floor(bx * kk + 0.5), math.floor(by * kk + 0.5);
+    if (s.replace_compass and big == nil) then  -- (where the DLL put it, in the compass's place)
         local o = ffi.new('double[3]'); lib.mmn_placed(o, 3);
         if (o[2] > 0) then px, py = math.floor(o[0] * kk + 0.5), math.floor(o[1] * kk + 0.5); end
     end
@@ -401,6 +421,7 @@ ashita.events.register('packet_in', 'mmn_packet_in', function (e)
         if (control.zone_out(s, zone, plugin.read_ini)) then save(); end
     elseif (e.id == control.ZONE_IN) then
         zone = struct.unpack('H', e.data, 0x30 + 1);
+        big = nil;                               -- (the big map closes in a new zone)
         control.zone_in(s, zone, plugin.command);
     end
 end);
@@ -432,7 +453,7 @@ present = function ()
     -- (the compass replaced: shown as the game shows its compass, never in a cutscene, whatever the rules)
     local m = motion();
     local by = nil;
-    if (s.replace_compass) then                 -- (fading: as much as the compass shows; else the DLL decides, in the same
+    if (s.replace_compass and big == nil) then  -- (fading: as much as the compass shows; else the DLL decides, in the same
         by = control.in_event() and 0 or lib.mmn_compass_seen();   -- frame as the compass, and the map is not faded here)
         if (m ~= 'fade') then by = control.in_event() and 0 or 1; end
     end
@@ -441,7 +462,7 @@ present = function ()
     local effect = m == 'game';
     local hold = effect and lib.mmn_effect_step() > 0.001;
     -- (shown while the settings window is open, whatever the rules: it shows what is being set)
-    local fade = control.update(s, ui.open[1] and not s.replace_compass, m ~= 'fade' or s.replace_compass, by, hold);
+    local fade = control.update(s, (ui.open[1] and not s.replace_compass) or big ~= nil, m ~= 'fade' or s.replace_compass, by, hold);
     lib.mmn_effect(effect and 1 or 0, fade > 0.5 and 1 or 0);
     apply_config((effect and hold) and 1 or fade);
     map_shown = s.on and st.map and fade > 0.01;
@@ -464,6 +485,7 @@ present = function ()
     if (zn ~= zone_sent) then lib.mmn_zone_name(zn); zone_sent = zn; end
     lib.mmn_zone_pad(s.zone_pad or -1);
     lib.mmn_zone_wrap(s.zone_wrap and 1 or 0);
+    lib.mmn_marks(s.dot_size or 1, s.dot_outline or 0, s.arrow_size or 1);
     lib.mmn_label(s.replace_compass and 3 or ((s.label_time and 1 or 0) + (s.label_place and 2 or 0)));   -- (the compass's line: in the window, its only place)
     if (track.dirty and os.clock() - (track.saved or 0) > 10) then track.dirty = false; track.saved = os.clock(); save(); end
     local gv = lib.mmn_sound_volume(1);
@@ -499,17 +521,41 @@ ashita.events.register('xinput_button', 'mmn_pad', function (e)
     if (buttons.pad_button(e, env)) then e.blocked = true; end
 end);
 
+-- where the map is on the screen (x, y, w, h, corner radius: pixels), or nil while it is not shown
+local function map_rect()
+    if (not map_shown) then return nil; end
+    local o = ffi.new('double[4]'); lib.mmn_placed(o, 4);
+    local kk = k();
+    if (o[2] <= 0) then return nil; end
+    return { x = o[0] * kk, y = o[1] * kk, w = o[2] * kk, h = (o[3] > 0 and o[3] or o[2]) * kk, r = (s.radius or 0) * kk };
+end
+local has_keys = pcall(function () return ffi.C.GetKeyState; end);   -- (Windows; the tests: shift_down stood in)
+local function shift_down() if (not has_keys) then return shift_stand_in == true; end return ffi.C.GetKeyState(0x10) < 0; end
+-- Shift + drag on the map moves it (when that is on, the settings window closed, not replacing the compass): the press,
+-- the moves and the release are the map's, the game sees none of them
+local shift_drag = nil;
+local function drag_mouse(e)
+    if (shift_drag ~= nil) then
+        local kk = k();
+        if (e.message == 0x200) then
+            s.x = math.max(0, math.floor(shift_drag.sx + (e.x - shift_drag.mx) / kk + 0.5)); s.y = math.max(0, math.floor(shift_drag.sy + (e.y - shift_drag.my) / kk + 0.5));
+            return true;
+        elseif (e.message == 0x202) then save(); shift_drag = nil; return true; end
+        return false;
+    end
+    if (e.message ~= 0x201 or not s.shift_drag or s.replace_compass or ui.open[1] or not shift_down()) then return false; end
+    local m = map_rect();
+    if (m == nil or e.x < m.x or e.y < m.y or e.x > m.x + m.w or e.y > m.y + m.h) then return false; end
+    shift_drag = { mx = e.x, my = e.y, sx = s.x, sy = s.y };
+    return true;
+end
+
 ashita.events.register('mouse', 'mmn_mouse', function (e)
     if (lib == nil or s == nil) then return; end
+    if (drag_mouse(e)) then e.blocked = true; return; end
     local env = { s = s, zone = zone, ini = plugin.read_ini, command = plugin.command, save = save, sound = sound };
     if (e.message == 0x020A) then                -- (WM_MOUSEWHEEL: over the map, its zoom)
-        local map = nil;
-        if (map_shown) then
-            local o = ffi.new('double[4]'); lib.mmn_placed(o, 4);
-            local kk = k();
-            if (o[2] > 0) then map = { x = o[0] * kk, y = o[1] * kk, w = o[2] * kk, h = (o[3] > 0 and o[3] or o[2]) * kk, r = (s.radius or 0) * kk }; end
-        end
-        if (buttons.wheel(e, env, map)) then e.blocked = true; end
+        if (buttons.wheel(e, env, map_rect())) then e.blocked = true; end
         return;
     end
     if (buttons.mouse(e, env)) then e.blocked = true; end
@@ -540,11 +586,20 @@ ashita.events.register('command', 'mmn_command', function (e)
         lib.mmn_prof(1); perf = { t0 = os.clock(), lua = 0, max = 0, n = 0 };
         say('Measuring for ten seconds: play as usual (open menus, move about).');
     elseif (c == 'zone' and (v == 'on' or v == 'off')) then s.zone_name = v == 'on'; save();
+    elseif (c == 'big' and lib ~= nil) then   -- (a prototype: the big map, open or closed)
+        if (big == nil) then
+            big = { zoom = zone and s.zoom[tostring(zone)] };
+        else
+            if (zone ~= nil and big.zoom ~= nil) then s.zoom[tostring(zone)] = big.zoom; plugin.command(('/minimap zoom %.2f'):fmt(tonumber(big.zoom) or 1)); save(); end
+            big = nil;
+        end
+        lib.mmn_effect_restart();
+    elseif (c == 'shiftdrag' and (v == 'on' or v == 'off')) then s.shift_drag = v == 'on'; save();
     elseif (c == 'zonewrap' and (v == 'on' or v == 'off')) then s.zone_wrap = v == 'on'; save();
     elseif (c == 'zonepad' and tonumber(v)) then s.zone_pad = math.max(-1, math.min(40, tonumber(v))); save();
     elseif (c == 'effect' and (v == 'game' or v == 'fade' or v == 'instant')) then s.show_motion = v; save();
     elseif (c == 'text' and tonumber(v)) then s.text_size = math.max(0.4, math.min(2, tonumber(v))); save();
     elseif (c == 'compass' and (v == 'on' or v == 'off' or v == 'north')) then s.compass = v ~= 'off'; s.compass_north = v == 'north'; save();
     elseif (c == 'title' and v ~= nil) then s.title = v == 'none' and '' or table.concat(args, ' ', 3):gsub('[^%a ]', ''); save();
-    else say('/mmn, /mmn status, /mmn on | off, /mmn size <n>, /mmn height <n> | square, /mmn pad <n>, /mmn title <word> | none, /mmn radius <n>, /mmn vignette <0..1>, /mmn border <RRGGBB> | off, /mmn turn north | me | camera, /mmn buttons on | off, /mmn compass on | north | off | replace | keep, /mmn frame <0..1>, /mmn text <0.4..2>, /mmn effect game | fade | instant, /mmn time on | off, /mmn place on | off, /mmn zone on | off, /mmn zonepad <n> | -1, /mmn zonewrap on | off, /mmn perf'); end
+    else say('/mmn, /mmn status, /mmn on | off, /mmn size <n>, /mmn height <n> | square, /mmn pad <n>, /mmn title <word> | none, /mmn radius <n>, /mmn vignette <0..1>, /mmn border <RRGGBB> | off, /mmn turn north | me | camera, /mmn buttons on | off, /mmn compass on | north | off | replace | keep, /mmn frame <0..1>, /mmn text <0.4..2>, /mmn effect game | fade | instant, /mmn time on | off, /mmn place on | off, /mmn zone on | off, /mmn zonepad <n> | -1, /mmn zonewrap on | off, /mmn perf, /mmn big'); end
 end);
