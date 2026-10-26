@@ -166,6 +166,8 @@ function control.update(s, force)
     return fade;
 end
 function control.resend() sent = nil; end
+-- the name of the game's window that has the cursor ('' for none)
+function control.menu_name() return menu_name(); end
 
 -- the zoom for each zone: set when entering a zone, and the plugin's own (minimap.ini) kept when leaving it
 function control.zone_in(s, zone, command)

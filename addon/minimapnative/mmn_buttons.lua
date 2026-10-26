@@ -21,11 +21,20 @@ local function hit(x, y)
     return -1;
 end
 
--- once a frame: where the buttons are, and their look
-function buttons.update(lib, s)
+-- the controller's cursor: on a button (0 minus, 1 plus), or -1 (the game has it)
+buttons.pad = -1;
+
+-- once a frame: where the buttons are, and their look; visible: the map is shown; focus: the game's window with the
+-- cursor
+function buttons.update(lib, s, visible, focus)
     lib.mmn_button_rects(rects, 9);                  -- (it writes no more than 9)
     if (not s.buttons) then buttons.hover, buttons.press = -1, -1; end
-    lib.mmn_buttons(s.buttons and 1 or 0, buttons.hover, buttons.press);
+    -- (the cursor back to the game: the map hidden, or the game's cursor come back to the chat log or the buffs; not
+    -- just still there: the game moves on from the buffs a moment after the Y that brought the cursor here)
+    local back = focus ~= buttons.focus and (focus == 'logwindo' or focus == 'buff');
+    buttons.focus = focus;
+    if (buttons.pad >= 0 and (not s.buttons or not visible or back)) then buttons.pad = -1; end
+    lib.mmn_buttons(s.buttons and 1 or 0, buttons.pad >= 0 and buttons.pad or buttons.hover, buttons.press);
 end
 
 -- the zoom one step out (0) or in (1), for this zone; env: s, zone, ini (the plugin's settings), command, save, sound
@@ -60,6 +69,50 @@ function buttons.mouse(e, env)
         if (b == was) then zoom(env, b); end
         return true;
     end
+    return false;
+end
+
+-- The controller (XInput): the game's Y moves its cursor from the chat log to the buffs and on (to the menu, or
+-- nowhere). With the map shown, the zoom buttons are a stop after the buffs: Y on the buffs (or on the chat log with
+-- no buffs to go to) lets the game move on and puts the controller's cursor on the buttons; left and right move it, A
+-- zooms (pressed, then on release), B or Y gives it back (Y passing on to the chat log when the game's cursor is
+-- nowhere). While the buttons have it, those presses are the buttons' (the game does not see them); any other button
+-- gives the cursor back and goes to the game.
+local XI_LEFT, XI_RIGHT, XI_UP, XI_DOWN, XI_A, XI_B, XI_Y = 2, 3, 0, 1, 12, 13, 15;
+local kept = {};                                     -- buttons whose press was the buttons': their release too
+-- env: as for zoom, and visible (the map is shown), focus (the game's window with the cursor), buffs (how many);
+-- returns true when the press is the buttons'
+function buttons.pad_button(e, env)
+    local b, down = e.button, (e.state or 0) ~= 0;
+    if (b >= 16) then return false; end              -- (the sticks and triggers, reported here too: left to the game)
+    if (not down) then
+        if (not kept[b]) then return false; end
+        kept[b] = nil;
+        if (b == XI_A and buttons.press >= 0) then local was = buttons.press; buttons.press = -1; zoom(env, was); end
+        return true;
+    end
+    if (buttons.pad < 0) then
+        if (b == XI_Y and env.s.buttons and env.visible and (env.focus == 'buff' or (env.focus == 'logwindo' and env.buffs == 0))) then
+            buttons.pad = 0; env.sound('hover');     -- (the game moves its cursor on: past the buffs, to the menu or nowhere)
+        end
+        return false;
+    end
+    if (b == XI_Y) then
+        buttons.pad = -1;
+        if (env.focus == '') then return false; end  -- (the game's cursor is nowhere: Y takes it to the chat log)
+        kept[b] = true; return true;                 -- (it is on the menu: there it stays)
+    elseif (b == XI_B) then
+        buttons.pad = -1; kept[b] = true; return true;
+    elseif (b == XI_LEFT or b == XI_RIGHT) then
+        local to = b == XI_LEFT and 0 or 1;
+        if (to ~= buttons.pad) then buttons.pad = to; env.sound('hover'); end
+        kept[b] = true; return true;
+    elseif (b == XI_UP or b == XI_DOWN) then
+        kept[b] = true; return true;
+    elseif (b == XI_A) then
+        buttons.press = buttons.pad; kept[b] = true; return true;
+    end
+    buttons.pad = -1;                                -- (any other button: the game's again)
     return false;
 end
 

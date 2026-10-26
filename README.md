@@ -72,6 +72,11 @@ plays that same sound through the game, at the game's volume. The hover is the g
 from the game's files into the addon's folder and played at the volume the game gives its click. The "Button sounds"
 slider takes them down from there; with the game's sound off (its configuration) they make none.
 
+With a controller (XInput): the zoom buttons are a stop in the game's own Y cycle (the chat log, the buffs, the menu
+when it is open), right after the buffs, while the map is shown. Left and right move between minus and plus, A zooms,
+and Y moves on (B gives the cursor back where it was); while the buttons have the cursor the game does not see those
+presses, and any other button goes to the game and gives it the cursor back. The sticks are left to the game.
+
 Commands: `/mmn`, `/mmn status`, `/mmn on | off`, `/mmn shape square | circle`, `/mmn size <n>`, `/mmn pad <n>`,
 `/mmn title <word> | none`, `/mmn radius <n>`, `/mmn vignette <0..1>`, `/mmn border <RRGGBB | AARRGGBB | off>`, `/mmn turn north | me | camera`, `/mmn buttons on | off`.
 Sizes are in the game's interface units (a 95-unit map is about 360 pixels at 4K).

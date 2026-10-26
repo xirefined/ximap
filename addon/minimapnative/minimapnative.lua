@@ -23,7 +23,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.9.3';
+addon.version   = '0.9.5';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -259,13 +259,15 @@ ashita.events.register('packet_in', 'mmn_packet_in', function (e)
     end
 end);
 
+local map_shown = false;                         -- (the map is on screen: the zoom buttons are a stop for the controller)
 ashita.events.register('d3d_present', 'mmn_present', function ()
     if (lib == nil or s == nil) then return; end
     read_status();
     place();
     local fade = control.update(s, ui.open[1]);
     apply_config(fade);
-    buttons.update(lib, s);
+    map_shown = s.on and st.map and fade > 0.01;
+    buttons.update(lib, s, map_shown, control.menu_name());
     local gv = lib.mmn_sound_volume(1);
     if (gv <= 0 and gv ~= s.sound_vol) then s.sound_vol = gv; save(); end
     ui.draw({ s = s, save = save, status = st, k = k(), zone = zone, plugin = plugin, version = addon.version,
@@ -280,6 +282,40 @@ local function sound(which)
     if (p ~= '' and not ashita.fs.exists(p)) then p = ''; end
     if (p ~= '' or which == 'click') then lib.mmn_play_sound(p, s.sound_gain, which == 'click' and 1 or 0); end
 end
+
+-- TEMPORARY research (/mmn focuslog): the game's focused window as it changes, and the controller's buttons, to
+-- focus.log; to put the map's zoom buttons into the game's own Y cycle
+local focuslog, focus_last = nil, nil;
+local function focus_note(what)
+    if (focuslog == nil) then return; end
+    focuslog:write(('%.3f %s\n'):fmt(os.clock(), what)); focuslog:flush();
+end
+ashita.events.register('xinput_button', 'mmn_focus_xi', function (e)
+    if (focuslog ~= nil and e.button ~= nil and e.button < 16) then focus_note(('xinput button %d state %d (focus %s)'):fmt(e.button, e.state or -1, control.menu_name())); end
+end);
+ashita.events.register('dinput_button', 'mmn_focus_di', function (e)
+    if (focuslog ~= nil and e.button ~= nil and e.button < 32) then focus_note(('dinput button %d state %d (focus %s)'):fmt(e.button, e.state or -1, control.menu_name())); end
+end);
+ashita.events.register('d3d_present', 'mmn_focus_present', function ()
+    if (focuslog == nil) then return; end
+    local now = control.menu_name();
+    if (now ~= focus_last) then focus_last = now; focus_note(('focus -> "%s"'):fmt(now)); end
+end);
+
+-- the controller: the zoom buttons as a stop in the game's own Y cycle (see mmn_buttons.lua)
+local function buff_count()
+    local n = 0;
+    pcall(function ()
+        for _, id in pairs(AshitaCore:GetMemoryManager():GetPlayer():GetBuffs()) do if (id > 0 and id < 255) then n = n + 1; end end
+    end);
+    return n;
+end
+ashita.events.register('xinput_button', 'mmn_pad', function (e)
+    if (lib == nil or s == nil or e.button == nil) then return; end
+    local env = { s = s, zone = zone, ini = plugin.read_ini, command = plugin.command, save = save, sound = sound,
+                  visible = map_shown, focus = control.menu_name(), buffs = buff_count() };
+    if (buttons.pad_button(e, env)) then e.blocked = true; end
+end);
 
 ashita.events.register('mouse', 'mmn_mouse', function (e)
     if (lib == nil or s == nil) then return; end
@@ -303,6 +339,10 @@ ashita.events.register('command', 'mmn_command', function (e)
         if (v == 'off') then s.border = false; elseif (hex_color(v)) then s.border = true; s.border_color = v:gsub('^#', ''):upper(); end
         save();
     elseif (c == 'turn' and (v == 'north' or v == 'me' or v == 'camera')) then s.turn = v; save();
+    elseif (c == 'focuslog' and (v == 'on' or v == 'off')) then
+        if (focuslog ~= nil) then focuslog:close(); focuslog = nil; end
+        if (v == 'on') then focuslog = io.open(dir .. '\\focus.log', 'w'); focus_last = nil; end
+        say(v == 'on' and ('Logging the game\'s focus and the controller\'s buttons to %s\\focus.log.'):fmt(dir) or 'Focus log off.');
     elseif (c == 'sounddebug' and lib ~= nil and (v == 'on' or v == 'off')) then
         -- temporary research: the game's sound calls, to sounddebug.log
         lib.mmn_sound_debug(v == 'on' and (dir .. '\\sounddebug.log') or nil);

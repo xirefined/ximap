@@ -26,7 +26,10 @@ addon = { path = '../addon/minimapnative' }
 played = nil
 ashita = {
     misc = { play_sound = function (p) played = p end },
-    events = { register = function (ev, name, fn) events[ev] = fn end },
+    events = { register = function (ev, name, fn)   -- (every handler of an event called, as Ashita does)
+        local prev = events[ev]
+        events[ev] = prev and function (...) prev(...); return fn(...) end or fn
+    end },
     memory = { find = function () return 0 end, read_uint32 = function () return 0 end, read_uint8 = function () return 0 end, read_string = function () return '' end },
     fs = { exists = function (p) local f = io.open(p .. '/.', 'r') or io.open(p, 'r'); if f then f:close() return true end return os.execute('test -e "' .. p:gsub('\\', '/') .. '"') == 0 end,
            create_directory = function (p) os.execute('mkdir -p "' .. p:gsub('\\', '/') .. '"') return true end },
@@ -139,6 +142,37 @@ check('the click is the game\'s own', played and played[2] == 1)
 check('plus zooms in a step, for the zone', up.blocked and #commands == before + 1 and zc:match('^/minimap zoom') ~= nil)
 local away = { message = 0x201, x = 500, y = 500, blocked = false }; events.mouse(away)
 check('a click elsewhere is the game\'s', away.blocked == false)
+
+-- the controller: the zoom buttons a stop in the game's own Y cycle (the game's focus stood in for)
+events.mouse({ message = 0x200, x = 500, y = 500, blocked = false })           -- (the mouse off the buttons)
+local focus = 'logwindo'
+package.loaded['mmn_control'].menu_name = function () return focus end
+events.d3d_present()
+local function pad(b, st) local e = { button = b, state = st, blocked = false }; events.xinput_button(e); return e end
+local y = pad(15, 1); pad(15, 0)
+check('Y on the chat log, no buffs: the game moves on (not blocked)', y.blocked == false)
+focus = ''; events.d3d_present()
+check('the controller\'s cursor on the minus', cfg.buttons[2] == 0)
+local r = pad(3, 1); local rr = pad(3, 0); events.d3d_present()
+check('right: on the plus, the game does not see it', r.blocked and rr.blocked and cfg.buttons[2] == 1)
+before = #commands
+local a = pad(12, 1); events.d3d_present()
+check('A down: the plus pressed, the game does not see it', a.blocked and cfg.buttons[3] == 1)
+local ar = pad(12, 0)
+check('A up: zoomed in a step', ar.blocked and #commands == before + 1 and commands[#commands]:match('^/minimap zoom') ~= nil)
+local y2 = pad(15, 1); pad(15, 0); events.d3d_present()
+check('Y with the game\'s cursor nowhere: the game\'s (on to the chat log)', y2.blocked == false and cfg.buttons[2] == -1)
+focus = 'buff'; events.d3d_present(); pad(15, 1); pad(15, 0); focus = 'menuwind'; events.d3d_present()
+check('Y on the buffs: the cursor to the buttons', cfg.buttons[2] == 0)
+local y3 = pad(15, 1); local y3r = pad(15, 0); events.d3d_present()
+check('Y with the menu next: kept (the menu has the game\'s cursor already)', y3.blocked and y3r.blocked and cfg.buttons[2] == -1)
+focus = 'buff'; events.d3d_present(); pad(15, 1); pad(15, 0); focus = 'menuwind'; events.d3d_present()
+pad(17, 1); pad(17, 0); events.d3d_present()
+check('a stick (drift) leaves the cursor on the buttons', cfg.buttons[2] == 0)
+local x = pad(14, 1); pad(14, 0); events.d3d_present()
+check('any other button: the game\'s, and the cursor back to it', x.blocked == false and cfg.buttons[2] == -1)
+focus = 'buff'; events.d3d_present(); pad(15, 1); pad(15, 0); focus = ''; events.d3d_present(); focus = 'logwindo'; events.d3d_present()
+check('the game\'s cursor back on the chat log: the buttons let go', cfg.buttons[2] == -1)
 game_sound_on = 0; played = nil
 events.mouse({ message = 0x201, x = 125, y = 205, blocked = false }); events.mouse({ message = 0x202, x = 125, y = 205, blocked = false })
 check('no sound when the game\'s sound is off', played == nil)
