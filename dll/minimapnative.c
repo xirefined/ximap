@@ -1529,6 +1529,20 @@ static void effect_source(void) {
         uintptr_t to = (uintptr_t)g_eff_site + 5 + rel;
         g_eff_timed = hi && (to < lo || to >= hi);
     }
+    if (g_eff_N > 0 && g_eff_N != 25) g_eff_timed = 1;   /* (the game's own is 25: any other length is hdui's, which times it) */
+}
+/* (for /mmn status) [0] N, [1] timed (hdui's), [2] N's address found, [3] the opening's call found, [4] its target
+ * outside the game's code */
+EXPORT int mmn_effect_info(double *out, int n) {
+    double o[5] = { g_eff_N, g_eff_timed, g_eff_np != NULL, g_eff_site != NULL, 0 };
+    if (g_eff_site && !IsBadReadPtr(g_eff_site, 5) && g_eff_site[0] == 0xE8) {
+        int32_t rel; memcpy(&rel, g_eff_site + 1, 4);
+        HMODULE g = GetModuleHandleA("FFXiMain.dll"); uintptr_t to = (uintptr_t)g_eff_site + 5 + rel, lo = (uintptr_t)g;
+        uintptr_t hi = g ? lo + ((const IMAGE_NT_HEADERS *)((const uint8_t *)g + ((const IMAGE_DOS_HEADER *)g)->e_lfanew))->OptionalHeader.SizeOfImage : 0;
+        o[4] = g ? (to < lo || to >= hi) : -1;
+    } else if (g_eff_site) o[4] = -2;           /* (not a call there) */
+    for (int i = 0; i < n && i < 5; i++) out[i] = o[i];
+    return 5;
 }
 EXPORT void mmn_effect(int on, int want) {
     if (!on) g_eff_n = 25; else if (!g_eff_on) g_eff_n = want ? 25 : 0;   /* (switched on: where it is, not animated) */

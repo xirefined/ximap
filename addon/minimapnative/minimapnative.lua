@@ -29,7 +29,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.15.3';
+addon.version   = '0.15.4';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -62,6 +62,7 @@ ffi.cdef[[
     void mmn_prof(int on);
     void mmn_effect_source(const void* n, const void* site);
     int mmn_effect_length(void);
+    int mmn_effect_info(double* out, int n);
     int mmn_prof_read(double* out, int n);
     int QueryPerformanceCounter(int64_t* c);
     int QueryPerformanceFrequency(int64_t* f);
@@ -272,6 +273,11 @@ local function status_lines()
         out[#out + 1] = hidden.since ~= nil and ('Hidden now (%.1f s) by %s.'):fmt(os.clock() - hidden.since, hidden.why)
             or ('Last hidden %d s ago, for %.1f s, by %s.'):fmt(os.time() - (hidden.at or os.time()), hidden.long or 0, hidden.why);
     end
+    local ei = ffi.new('double[5]'); lib.mmn_effect_info(ei, 5);
+    out[#out + 1] = ('Window Effect length %d steps (%s); its length %s, the opening\'s call %s%s.'):fmt(ei[0],
+        ei[1] == 1 and 'hdui\'s speed: by real time, 240 steps a second' or 'the game\'s pace: a step a frame',
+        ei[2] == 1 and 'found' or 'NOT found', ei[3] == 1 and 'found' or 'NOT found',
+        ei[3] == 1 and (ei[4] == 1 and ', calling hdui' or ei[4] == 0 and ', calling the game' or ei[4] == -2 and ', not a call' or '') or '');
     local rs = lib.mmn_restacks();
     if (rs > 0) then out[#out + 1] = ('Hooked in again above an addon loaded after it (hdui reloaded): %d time%s.'):fmt(rs, rs == 1 and '' or 's'); end
     out[#out + 1] = s.sound_vol <= 0 and ('The buttons\' sounds follow the game\'s sound-effect volume (%.1f dB).'):fmt(s.sound_vol / 100)

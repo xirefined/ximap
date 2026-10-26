@@ -81,6 +81,7 @@ ffi.load = function () return {
     mmn_prof = function (on) prof_on = on end,
     mmn_effect_source = function (n, site) end,
     mmn_effect_length = function () return 25 end,
+    mmn_effect_info = function (o, n) o[0] = 50; o[1] = 1; o[2] = 1; o[3] = 1; o[4] = 1; return 5 end,
     mmn_prof_read = function (o, n) o[0] = 600; o[1] = 800; o[2] = 1500; o[3] = 300; o[4] = 2700; return 5 end,
     mmn_effect = function (on, want) effect_sent = { on, want } end,
     mmn_effect_step = function () return effect_step end,
