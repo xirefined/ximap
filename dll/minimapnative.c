@@ -1510,12 +1510,38 @@ EXPORT int mmn_uninstall(void) {
 }
 /* the Window Effect: on (else the window just as it is, shown or not by its alpha), and whether it is wanted shown (it
  * then opens, else closes, from where it is) */
-/* the game's Window Effect length (its int: the address of N) and the call where it opens a window (its first E8),
- * found by the addon; NULL: not found (25 steps, the game's way) */
-EXPORT void mmn_effect_source(const void *n, const void *site) { g_eff_np = n; g_eff_site = site; }
+/* a byte pattern ("F7 D8 ?? ..") in the game's code as it is in memory (FFXiMain.dll is decrypted when it loads: its
+ * file does not have these), as hdui looks for it */
+static const uint8_t *game_find(const char *pat) {
+    HMODULE m = GetModuleHandleA("FFXiMain.dll");
+    if (!m) return NULL;
+    const IMAGE_NT_HEADERS *nt = (const void *)((const uint8_t *)m + ((const IMAGE_DOS_HEADER *)m)->e_lfanew);
+    size_t size = nt->OptionalHeader.SizeOfImage;
+    int16_t pv[64]; int n = 0;
+    for (const char *c = pat; *c && n < 64; ) {
+        while (*c == ' ') c++;
+        if (!*c) break;
+        if (c[0] == '?') pv[n++] = -1; else { unsigned v; sscanf(c, "%2x", &v); pv[n++] = (int16_t)v; }
+        c += 2;
+    }
+    const uint8_t *b = (const uint8_t *)m;
+    for (size_t i = 0x1000; i + n < size; i++) {
+        int k = 0;
+        while (k < n && (pv[k] < 0 || b[i + k] == pv[k])) k++;
+        if (k == n) return b + i;
+    }
+    return NULL;
+}
 /* N, as last read: 0 with the game's option off */
 EXPORT int mmn_effect_length(void) { return g_eff_N; }
 static void effect_source(void) {
+    static DWORD tried; static int tries;       /* (looked for once, and again every few seconds until found: six times) */
+    if ((!g_eff_np || !g_eff_site) && tries < 6 && (!tried || GetTickCount() - tried > 5000)) {
+        tried = GetTickCount() | 1; tries++;
+        const uint8_t *g = game_find("F7 D8 1B C0 24 E7 83 C0 19 A3");
+        if (g) g_eff_np = *(const int *const *)(g + 10);
+        if (!g_eff_site) g_eff_site = game_find("E8 ?? ?? ?? ?? E8 ?? ?? ?? ?? 66 29 46 26 66 39 6E 26 7D 04");
+    }
     g_eff_N = 25; g_eff_timed = 0;
     if (g_eff_np && !IsBadReadPtr((const void *)g_eff_np, 4)) { int n = *g_eff_np; g_eff_N = n < 0 ? 0 : n > 1000 ? 1000 : n; }
     if (g_eff_site && !IsBadReadPtr(g_eff_site, 5) && g_eff_site[0] == 0xE8) {   /* (the call's target outside the game's code: hdui's) */
