@@ -23,7 +23,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.12.11';
+addon.version   = '0.12.13';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -49,6 +49,7 @@ ffi.cdef[[
     int mmn_make_wav(const char* spw, const char* wav, int rate);
     int mmn_sound_volume(int set);
     int mmn_play_sound(const char* path, float gain, int click);
+    int mmn_sound_last(double* out, int n);
     void mmn_layout(float x, float y, float size);
     unsigned mmn_dat_load(const char* ffxi, int* sheets);
     void mmn_button_cursor(int which);
@@ -227,6 +228,9 @@ local function status_lines()
     out[#out + 1] = s.sound_vol <= 0 and ('The buttons\' sounds follow the game\'s sound-effect volume (%.1f dB).'):fmt(s.sound_vol / 100)
         or 'The buttons\' sounds will follow the game\'s sound-effect volume once the game plays its button click.';
     if (not game_sound()) then out[#out + 1] = 'The game\'s sound is off (in its configuration), so the buttons make none.'; end
+    local sl = ffi.new('double[7]'); lib.mmn_sound_last(sl, 7);
+    out[#out + 1] = ('Last button sound: result %d, device %08x, volume %.1f dB, status %x, focus %s, game in front %s, click %s.'):fmt(
+        sl[0], sl[1], sl[2] / 100, sl[3], sl[4] == 1 and 'global' or 'game only', sl[5] == 1 and 'yes' or 'no', sl[6] == 1 and 'game\'s' or 'click.wav');
     local we = game_config(164);
     out[#out + 1] = we == nil and 'The game\'s Window Effect could not be read: the map fades in and out.'
         or ('The game\'s Window Effect is %s (config 164 = %d): the map %s.'):fmt(we == 1 and 'off' or 'on', we, we == 1 and 'shows and hides at once' or 'fades in and out');
@@ -325,7 +329,8 @@ ashita.events.register('d3d_present', 'mmn_present', function ()
         -- (coming and going at once: the DLL decides, in the same frame as the compass; the map is not faded here)
         if (replace_snap()) then by = control.in_event() and 0 or 1; end
     end
-    local fade = control.update(s, ui.open[1] and ui.move[1] and not s.replace_compass, window_effect_off() or s.replace_compass, by);   -- (as the compass: at once)
+    -- (shown while the settings window is open, whatever the rules: it shows what is being set)
+    local fade = control.update(s, ui.open[1] and not s.replace_compass, window_effect_off() or s.replace_compass, by);   -- (as the compass: at once)
     apply_config(fade);
     map_shown = s.on and st.map and fade > 0.01;
     buttons.update(lib, s, map_shown, control.menu_name());

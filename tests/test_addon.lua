@@ -73,6 +73,7 @@ ffi.load = function () return {
     mmn_buttons_top = function (t) cfg.btop = t end,
     mmn_window_alpha = function (a) cfg.walpha = a end,
     mmn_text_size = function (k) cfg.textk = k end,
+    mmn_sound_last = function (o, n) return 7 end,
     mmn_replace = function (on, snap) cfg.replace = on; cfg.snap = snap end,
     mmn_compass_seen = function () return compass_seen end,
     mmn_placed = function (o, n) o[0] = 15; o[1] = 300; o[2] = 107; return 3 end,

@@ -114,7 +114,21 @@ static uint8_t *read_wav(const char *path, WAVEFORMATEX *wf, DWORD *bytes) {
 EXPORT int mmn_sound_volume(int set) { if (set <= 0) { g_ui_vol = set; g_ui_vol_known = 1; } return g_ui_vol_known ? g_ui_vol : 1; }
 /* a button's sound at the game's volume times gain (0..1): click (1) the game's own click once it has been seen,
  * else path (a WAV); 0, or why not */
+/* the last button sound, for /mmn status: [0] its result (mmn_play_sound's), [1] the device's answer (HRESULT),
+ * [2] the volume given (hundredths of a dB), [3] its buffer's status after Play (DSBSTATUS bits), [4] the game's focus
+ * behaviour (1: heard when the game is in the background), [5] the game's window is in front, [6] the click is the
+ * game's own (copied) */
+static double g_snd_last[7];
+static int play_sound(const char *path, float gain, int click);
+EXPORT int mmn_sound_last(double *out, int n) { for (int i = 0; i < n && i < 7; i++) out[i] = g_snd_last[i]; return 7; }
 EXPORT int mmn_play_sound(const char *path, float gain, int click) {
+    g_snd_last[1] = g_snd_last[2] = g_snd_last[3] = 0;
+    int r = play_sound(path, gain, click);
+    g_snd_last[0] = r; g_snd_last[4] = g_ui_focus != 0; g_snd_last[5] = g_game_hwnd && GetForegroundWindow() == g_game_hwnd;
+    g_snd_last[6] = g_click_pcm != NULL;
+    return r;
+}
+static int play_sound(const char *path, float gain, int click) {
     if (gain <= 0.001f) return 0;
     if (click && g_click_pcm) path = "<the game's click>";
     if (!path || !path[0]) return 2;
@@ -136,7 +150,8 @@ EXPORT int mmn_play_sound(const char *path, float gain, int click) {
         if (!d) return 2;
         DSBUFFERDESC bd = { sizeof bd, DSBCAPS_CTRLVOLUME | g_ui_focus, n, 0, &wf };   /* (the game's focus behaviour) */
         IDirectSoundBuffer *b = NULL;
-        if (FAILED(IDirectSound_CreateSoundBuffer(g_ds, &bd, &b, NULL))) { free(d); return 3; }
+        HRESULT ch = IDirectSound_CreateSoundBuffer(g_ds, &bd, &b, NULL);
+        if (FAILED(ch)) { free(d); g_snd_last[1] = (double)(DWORD)ch; return 3; }
         void *p1, *p2; DWORD n1, n2;
         if (SUCCEEDED(IDirectSoundBuffer_Lock(b, 0, n, &p1, &n1, &p2, &n2, 0))) {
             memcpy(p1, d, n1); if (p2) memcpy(p2, d + n1, n2);
@@ -152,6 +167,8 @@ EXPORT int mmn_play_sound(const char *path, float gain, int click) {
     g_self++; IDirectSoundBuffer_SetVolume(b, v); g_self--;
     IDirectSoundBuffer_SetCurrentPosition(b, 0);
     g_self++; HRESULT hr = IDirectSoundBuffer_Play(b, 0, 0, 0); g_self--;
+    DWORD stat = 0; IDirectSoundBuffer_GetStatus(b, &stat);
+    g_snd_last[1] = (double)(DWORD)hr; g_snd_last[2] = v; g_snd_last[3] = stat;
     return SUCCEEDED(hr) ? 0 : 4;
 }
 static void sound_release(void) {
