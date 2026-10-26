@@ -61,8 +61,15 @@ static volatile int g_active;
 /* Each instance of a hook is its own function and knows its place (inst): the top one does the work and calls the
  * function that was in the slot when it was written there; one further down (something hooked over it, and it was
  * uninstalled or written again on top) passes straight through to its own next. */
-#define NEXT(T, h, ...) (((T)g_stack[h][inst])(__VA_ARGS__))
-#define PASS(T, h, ...) do { if (!g_active || inst != g_top[h] - 1) return ((T)g_stack[h][inst])(__VA_ARGS__); } while (0)
+/* (the profile, while on: the time in our hooks, less the time below us, is ours; our own draws, back through the
+ * hooks, count as ours) */
+static int g_prof, g_pf_depth; static LONGLONG g_pf_total, g_pf_next, g_pf_ours, g_pf_mark, g_pf_max, g_pf_frames, g_pf_calls;
+static LONGLONG pf_now(void) { LARGE_INTEGER t; QueryPerformanceCounter(&t); return t.QuadPart; }
+#define PF_IN LONGLONG pf0_ = (g_pf_depth++ == 0 && g_prof) ? (g_pf_calls++, pf_now()) : 0
+#define PF_OUT do { if (--g_pf_depth == 0 && pf0_) g_pf_total += pf_now() - pf0_; } while (0)
+#define NEXT(T, h, ...) ({ LONGLONG pn_ = (g_pf_depth == 1 && g_prof) ? pf_now() : 0; HRESULT nr_ = ((T)g_stack[h][inst])(__VA_ARGS__); \
+                           if (pn_) g_pf_next += pf_now() - pn_; nr_; })
+#define PASS(T, h, ...) do { if (!g_active || inst != g_top[h] - 1) return NEXT(T, h, __VA_ARGS__); } while (0)
 
 /* --- settings (from the addon) ---------------------------------------------------------------------------------- */
 static int g_on = 1;
@@ -307,11 +314,13 @@ static int is_dial(const uint32_t *px) {
 /* what a texture the game draws its interface with is to us: a window type's background (0..7: that type is the one
  * in use), the menu cursor's sheet (100), the tracking arrow's (101), the compass's dial (102), or nothing (-1); each
  * looked at once */
+static IDirect3DBaseTexture8 *g_tk_last; static int g_tk_last_kind;   /* (the last one asked about: the game draws runs) */
 static int tex_kind(IDirect3DBaseTexture8 *b) {
     if (!g_find_type) return -1;
     textures_make();                             /* (the sheets decoded once the game's files are read) */
     if (!g_made) return -1;
-    if (++g_tseen_age > 60 * 5 * 50) { g_ntseen = 0; g_tseen_age = 0; }   /* (forgotten now and then) */
+    if (++g_tseen_age > 60 * 5 * 50) { g_ntseen = 0; g_tseen_age = 0; g_tk_last = NULL; }   /* (forgotten now and then) */
+    if (b == g_tk_last) { if (g_tk_last_kind >= 0 && g_tk_last_kind < DAT_TYPES && g_tk_last_kind != g_type) use_type(g_tk_last_kind); return g_tk_last_kind; }
     int kind = -2;
     for (int i = 0; i < g_ntseen && kind == -2; i++) if (g_tseen[i].t == b) kind = g_tseen[i].type;
     if (kind == -2) {
@@ -331,6 +340,7 @@ static int tex_kind(IDirect3DBaseTexture8 *b) {
         g_tseen[g_ntseen].t = b; g_tseen[g_ntseen++].type = kind;
     }
     if (kind >= 0 && kind < DAT_TYPES) { if (kind != g_type) use_type(kind); }
+    g_tk_last = b; g_tk_last_kind = kind;
     return kind;
 }
 
@@ -711,8 +721,17 @@ static void border(const place_t *p) {
 
 /* the dots and the arrow: moved with the map (the plugin's middle to ours, the plugin's scale to ours), each keeping
  * its size; one whose middle is outside the crop is not drawn, nor the plugin's frame (ours is drawn instead) */
+/* (the plugin's marks are quads, nearly all with the same states: those in a row with the same states and layout are
+ * drawn at once, as a triangle list, and the states set only when they change) */
+static uint8_t g_mk_list[6 * 40 * 256]; static UINT g_mk_n, g_mk_stride;
+static void marks_flush(void) {
+    if (g_mk_n) IDirect3DDevice8_DrawPrimitiveUP(g_dev, D3DPT_TRIANGLELIST, g_mk_n / 3, g_mk_list, g_mk_stride);
+    g_mk_n = 0;
+}
 static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
     static uint8_t buf[4 * 64 * 40];
+    const states_t *last = NULL;
+    g_mk_n = 0;
     for (int i = 0; i < f->n; i++) {
         const rec_t *r = &f->r[i];
         if (i == f->map_rec || r->bytes > sizeof buf || r->stride < 8) continue;
@@ -730,10 +749,18 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
             float *q = (float *)(buf + o), dx = q[0] - mx, dy = q[1] - my;
             q[0] = (nx + dx * p->c + dy * p->s) * g_okx; q[1] = (ny - dx * p->s + dy * p->c) * g_oky;
         }
-        states_set(&r->st);
-        IDirect3DDevice8_DrawPrimitiveUP(g_dev, r->pt, r->count, buf, r->stride);
+        int quad = r->pt == D3DPT_TRIANGLESTRIP && r->count == 2;
+        int same = last && !memcmp(&r->st, last, sizeof *last);
+        if (!same || !quad || r->stride != g_mk_stride || (g_mk_n + 6) * r->stride > sizeof g_mk_list) marks_flush();
+        if (!same) { states_set(&r->st); last = &r->st; }
+        if (quad) {                              /* (a strip's two triangles, 0 1 2 and 2 1 3, as a list) */
+            static const int ix[6] = { 0, 1, 2, 2, 1, 3 };
+            for (int k = 0; k < 6; k++) memcpy(g_mk_list + (g_mk_n + k) * r->stride, buf + ix[k] * r->stride, r->stride);
+            g_mk_n += 6; g_mk_stride = r->stride;
+        } else IDirect3DDevice8_DrawPrimitiveUP(g_dev, r->pt, r->count, buf, r->stride);
         g_stats[1]++;
     }
+    marks_flush();
 }
 
 /* --- the tracked target (the game's Wide Scan track), as the compass shows it ---------------------------------------
@@ -1050,7 +1077,9 @@ EXPORT void mmn_track_name(const char *name) { snprintf(g_name, sizeof g_name, "
 #define NAME_ROOM 14                         /* the row the tracked target's name takes below the buttons' */
 
 /* our draws in the canvas: the window, the map in it, the window's lines and title over its edge */
-static void draw_ours(void) {
+static void draw_ours_(void);
+static void draw_ours(void) { LONGLONG t0 = g_prof ? pf_now() : 0; draw_ours_(); if (t0) g_pf_ours += pf_now() - t0; }
+static void draw_ours_(void) {
     const frame_t *f = &g_fr[g_cur ^ 1];
     if (!g_on || !f->have_map || f->map_rec < 0 || !g_cw || !g_bbw) return;
     textures_make();                             /* (once, after the game's files are read) */
@@ -1397,6 +1426,9 @@ EXPORT int mmn_restacks(void) { return g_restacks; }
 EXPORT void mmn_test_restack(void) { g_cover_frames = 1000; }
 static HRESULT hk_Present_(int inst, IDirect3DDevice8 *self, const RECT *a, const RECT *b, HWND w, const RGNDATA *r) {
     PASS(Present_t, H_PRESENT, self, a, b, w, r);
+    if (g_prof) {                                /* (the frame's: ours since the last Present, the worst kept) */
+        LONGLONG o = g_pf_total - g_pf_next; if (o - g_pf_mark > g_pf_max) g_pf_max = o - g_pf_mark; g_pf_mark = o; g_pf_frames++;
+    }
     restack();
     {                                            /* (the Window Effect's step: toward open or closed) */
         DWORD now = GetTickCount(); float dt = fminf((now - g_eff_t) / 1000.0f, 0.1f); g_eff_t = now;
@@ -1420,7 +1452,7 @@ static HRESULT hk_Reset_(int inst, IDirect3DDevice8 *self, D3DPRESENT_PARAMETERS
 }
 
 /* the hooks' instances: hk_<name>_<n> is instance n */
-#define INST(n)     static HRESULT __stdcall hk_SetRenderTarget_##n(IDirect3DDevice8 *d, IDirect3DSurface8 *rt, IDirect3DSurface8 *z) { return hk_SetRenderTarget_(n, d, rt, z); }     static HRESULT __stdcall hk_DrawPrimitiveUP_##n(IDirect3DDevice8 *d, D3DPRIMITIVETYPE pt, UINT c, const void *v, UINT st) { return hk_DrawPrimitiveUP_(n, d, pt, c, v, st); }     static HRESULT __stdcall hk_SetTransform_##n(IDirect3DDevice8 *d, D3DTRANSFORMSTATETYPE st, const D3DMATRIX *m) { return hk_SetTransform_(n, d, st, m); }     static HRESULT __stdcall hk_EndScene_##n(IDirect3DDevice8 *d) { return hk_EndScene_(n, d); }     static HRESULT __stdcall hk_Present_##n(IDirect3DDevice8 *d, const RECT *a, const RECT *b, HWND w, const RGNDATA *r) { return hk_Present_(n, d, a, b, w, r); }     static HRESULT __stdcall hk_Reset_##n(IDirect3DDevice8 *d, D3DPRESENT_PARAMETERS *pp) { return hk_Reset_(n, d, pp); }
+#define INST(n)     static HRESULT __stdcall hk_SetRenderTarget_##n(IDirect3DDevice8 *d, IDirect3DSurface8 *rt, IDirect3DSurface8 *z) { PF_IN; HRESULT r_ = hk_SetRenderTarget_(n, d, rt, z); PF_OUT; return r_; }     static HRESULT __stdcall hk_DrawPrimitiveUP_##n(IDirect3DDevice8 *d, D3DPRIMITIVETYPE pt, UINT c, const void *v, UINT st) { PF_IN; HRESULT r_ = hk_DrawPrimitiveUP_(n, d, pt, c, v, st); PF_OUT; return r_; }     static HRESULT __stdcall hk_SetTransform_##n(IDirect3DDevice8 *d, D3DTRANSFORMSTATETYPE st, const D3DMATRIX *m) { PF_IN; HRESULT r_ = hk_SetTransform_(n, d, st, m); PF_OUT; return r_; }     static HRESULT __stdcall hk_EndScene_##n(IDirect3DDevice8 *d) { PF_IN; HRESULT r_ = hk_EndScene_(n, d); PF_OUT; return r_; }     static HRESULT __stdcall hk_Present_##n(IDirect3DDevice8 *d, const RECT *a, const RECT *b, HWND w, const RGNDATA *r) { PF_IN; HRESULT r_ = hk_Present_(n, d, a, b, w, r); PF_OUT; return r_; }     static HRESULT __stdcall hk_Reset_##n(IDirect3DDevice8 *d, D3DPRESENT_PARAMETERS *pp) { PF_IN; HRESULT r_ = hk_Reset_(n, d, pp); PF_OUT; return r_; }
 INST(0) INST(1) INST(2) INST(3) INST(4) INST(5) INST(6) INST(7)
 #define FILL(h, name) do { g_hookfn[h][0] = name##_0; g_hookfn[h][1] = name##_1; g_hookfn[h][2] = name##_2; g_hookfn[h][3] = name##_3;     g_hookfn[h][4] = name##_4; g_hookfn[h][5] = name##_5; g_hookfn[h][6] = name##_6; g_hookfn[h][7] = name##_7; } while (0)
 
@@ -1477,6 +1509,17 @@ EXPORT void mmn_effect(int on, int want) {
 EXPORT float mmn_effect_step(void) { return g_eff_n; }
 /* (for replay: a step held still) */
 EXPORT void mmn_test_effect(float n) { g_eff_n = n; g_eff_frozen = 1; }
+/* the profile: on (1) starts it afresh, off (0) stops it */
+EXPORT void mmn_prof(int on) { g_pf_total = g_pf_next = g_pf_ours = g_pf_mark = g_pf_max = g_pf_frames = g_pf_calls = 0; g_prof = on; }
+/* [0] frames, [1] our time a frame (microseconds, average), [2] the worst frame's, [3] drawing the window and map a
+ * frame (of [1]), [4] calls through our hooks a frame */
+EXPORT int mmn_prof_read(double *out, int n) {
+    LARGE_INTEGER f; QueryPerformanceFrequency(&f);
+    double us = 1e6 / (double)f.QuadPart, fr = g_pf_frames > 0 ? (double)g_pf_frames : 1;
+    double o[5] = { (double)g_pf_frames, (g_pf_total - g_pf_next) * us / fr, g_pf_max * us, g_pf_ours * us / fr, g_pf_calls / fr };
+    for (int i = 0; i < n && i < 5; i++) out[i] = o[i];
+    return 5;
+}
 /* the window's own opacity (0..1: its background, frame and title; 0 none), apart from the map, buttons and text */
 EXPORT void mmn_window_alpha(float a) { g_win_k = a < 0 ? 0 : a > 1 ? 1 : a; }
 /* on: hold the plugin's draws and draw them (and the window) in the canvas; pad in canvas texels; alpha 0..1 (the

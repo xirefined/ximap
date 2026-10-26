@@ -78,6 +78,8 @@ ffi.load = function () return {
     mmn_restacks = function () return 1 end,
     mmn_zone_name = function (z) zone_sent = ffi.string(z) end,
     mmn_zone_pad = function (p) cfg.zpad = p end,
+    mmn_prof = function (on) prof_on = on end,
+    mmn_prof_read = function (o, n) o[0] = 600; o[1] = 800; o[2] = 1500; o[3] = 300; o[4] = 2700; return 5 end,
     mmn_effect = function (on, want) effect_sent = { on, want } end,
     mmn_effect_step = function () return effect_step end,
     mmn_replace = function (on, snap) cfg.replace = on; cfg.snap = snap end,
@@ -272,6 +274,13 @@ do
 end
 events.command({ command = '/mmn text 5', blocked = false }); events.d3d_present()
 check('/mmn text 5: no larger than 2', cfg.textk == 2)
+do                                               -- /mmn perf: ten seconds measured, then said
+    local all = ''; local rp = print; print = function (m) all = all .. tostring(m) .. '\n' end
+    events.command({ command = '/mmn perf', blocked = false }); events.d3d_present()
+    local t = os.clock(); while os.clock() - t < 10.05 do end; events.d3d_present()
+    print = rp
+    check('/mmn perf: the DLL\'s and the addon\'s time a frame said, the profile off again', prof_on == 0 and all:find('the DLL 800 us a frame', 1, true) ~= nil and all:find('the addon', 1, true) ~= nil)
+end
 events.command({ command = '/mmn zone on', blocked = false }); events.d3d_present()
 check('/mmn zone on: the zone\'s name sent', zone_sent == 'Mhaura')
 events.command({ command = '/mmn zone off', blocked = false }); events.d3d_present()

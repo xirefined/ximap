@@ -29,7 +29,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.15.1';
+addon.version   = '0.15.2';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -59,6 +59,10 @@ ffi.cdef[[
     int mmn_restacks(void);
     void mmn_zone_name(const char* s);
     void mmn_zone_pad(float p);
+    void mmn_prof(int on);
+    int mmn_prof_read(double* out, int n);
+    int QueryPerformanceCounter(int64_t* c);
+    int QueryPerformanceFrequency(int64_t* f);
     void mmn_effect(int on, int want);
     float mmn_effect_step(void);
     void mmn_layout(float x, float y, float size);
@@ -125,10 +129,13 @@ local dllname = ('minimapnative-%s.dll'):fmt(addon.version);
 local zone = nil;
 local zone_sent = nil;                           -- (the zone's name as last sent to the DLL)
 -- the zone's name (Ashita's resources), or ''
+local zone_text_of, zone_text_is = nil, '';      -- (the last one looked up)
 local function zone_text(id)
     if (id == nil or id == 0) then return ''; end
+    if (id == zone_text_of) then return zone_text_is; end
     local ok, n = pcall(function () return AshitaCore:GetResourceManager():GetString('zones.names', id); end);
-    return (ok and type(n) == 'string') and n or '';
+    zone_text_of, zone_text_is = id, (ok and type(n) == 'string') and n or '';
+    return zone_text_is;
 end
 local st = { cw = 0, ch = 0, bw = 0, bh = 0, found = 0, map = false, frames = 0 };
 local sent = { scale = nil, x = nil, y = nil };   -- what the plugin was last told
@@ -365,7 +372,26 @@ ashita.events.register('packet_in', 'mmn_packet_in', function (e)
 end);
 
 local map_shown = false;                         -- (the map is on screen: the zoom buttons are a stop for the controller)
+-- /mmn perf: for ten seconds, the DLL's time a frame (its hooks, less the game's below them) and this addon's (its work
+-- each frame), then reported
+local perf = nil;
+local qpc_t = ffi.new('int64_t[1]');
+local has_qpc = pcall(function () return ffi.C.QueryPerformanceCounter; end);   -- (Windows; elsewhere, the tests: os.clock)
+local function qpc() if (not has_qpc) then return os.clock() * 1e6; end ffi.C.QueryPerformanceCounter(qpc_t); return tonumber(qpc_t[0]); end
+local function qpf() if (not has_qpc) then return 1e6; end local f = ffi.new('int64_t[1]'); ffi.C.QueryPerformanceFrequency(f); return tonumber(f[0]); end
+local present;
 ashita.events.register('d3d_present', 'mmn_present', function ()
+    if (perf == nil) then present(); return; end
+    local t0 = qpc(); present(); local d = qpc() - t0;
+    perf.lua = perf.lua + d; perf.n = perf.n + 1; if (d > perf.max) then perf.max = d; end
+    if (os.clock() - perf.t0 < 10) then return; end
+    local o = ffi.new('double[5]'); lib.mmn_prof_read(o, 5); lib.mmn_prof(0);
+    local us = 1e6 / qpf();
+    say(('Over %d frames: the DLL %.0f us a frame (worst %.0f; drawing the window and map %.0f), %.0f calls through its hooks a frame; the addon %.0f us a frame (worst %.0f).')
+        :fmt(o[0], o[1], o[2], o[3], o[4], perf.lua * us / math.max(perf.n, 1), perf.max * us));
+    perf = nil;
+end);
+present = function ()
     if (lib == nil or s == nil) then return; end
     read_status();
     place();
@@ -410,7 +436,7 @@ ashita.events.register('d3d_present', 'mmn_present', function ()
     if (gv <= 0 and gv ~= s.sound_vol) then s.sound_vol = gv; save(); end
     ui.draw({ s = s, save = save, status = st, k = k(), zone = zone, plugin = plugin, version = addon.version,
               rules = control.RULES, resend = control.resend, status_lines = status_lines, hex_color = hex_color });
-end);
+end;
 
 -- the buttons' sounds, at the game's volume: the click the game's own (copied once it has played it), the hover our copy
 local function sound(which)
@@ -473,11 +499,14 @@ ashita.events.register('command', 'mmn_command', function (e)
     elseif (c == 'compass' and (v == 'replace' or v == 'keep')) then s.replace_compass = v == 'replace'; save();
     elseif (c == 'frame' and tonumber(v)) then s.window_opacity = math.max(0, math.min(1, tonumber(v))); save();
     elseif ((c == 'time' or c == 'place') and (v == 'on' or v == 'off')) then s['label_' .. c] = v == 'on'; save();
+    elseif (c == 'perf' and lib ~= nil) then
+        lib.mmn_prof(1); perf = { t0 = os.clock(), lua = 0, max = 0, n = 0 };
+        say('Measuring for ten seconds: play as usual (open menus, move about).');
     elseif (c == 'zone' and (v == 'on' or v == 'off')) then s.zone_name = v == 'on'; save();
     elseif (c == 'zonepad' and tonumber(v)) then s.zone_pad = math.max(-1, math.min(40, tonumber(v))); save();
     elseif (c == 'effect' and (v == 'game' or v == 'fade' or v == 'instant')) then s.show_motion = v; save();
     elseif (c == 'text' and tonumber(v)) then s.text_size = math.max(0.4, math.min(2, tonumber(v))); save();
     elseif (c == 'compass' and (v == 'on' or v == 'off' or v == 'north')) then s.compass = v ~= 'off'; s.compass_north = v == 'north'; save();
     elseif (c == 'title' and v ~= nil) then s.title = v == 'none' and '' or table.concat(args, ' ', 3):gsub('[^%a ]', ''); save();
-    else say('/mmn, /mmn status, /mmn on | off, /mmn size <n>, /mmn pad <n>, /mmn title <word> | none, /mmn radius <n>, /mmn vignette <0..1>, /mmn border <RRGGBB> | off, /mmn turn north | me | camera, /mmn buttons on | off, /mmn compass on | north | off | replace | keep, /mmn frame <0..1>, /mmn text <0.4..2>, /mmn effect game | fade | instant, /mmn time on | off, /mmn place on | off, /mmn zone on | off, /mmn zonepad <n> | -1'); end
+    else say('/mmn, /mmn status, /mmn on | off, /mmn size <n>, /mmn pad <n>, /mmn title <word> | none, /mmn radius <n>, /mmn vignette <0..1>, /mmn border <RRGGBB> | off, /mmn turn north | me | camera, /mmn buttons on | off, /mmn compass on | north | off | replace | keep, /mmn frame <0..1>, /mmn text <0.4..2>, /mmn effect game | fade | instant, /mmn time on | off, /mmn place on | off, /mmn zone on | off, /mmn zonepad <n> | -1, /mmn perf'); end
 end);

@@ -10,6 +10,7 @@
  *            nolabel, camera (the map turned to the camera), turn=<degrees> (the plugin's map turned)
  * the state: forcemap (the plugin's draws opaque), squaremask, hover=<0|1>, press=<0|1>, cursor=<0|1>,
  *            label=<text>,<orb> (_ for spaces), name=<text>, track=<du>,<dv>, replace, compass=<x>,<y>,
+ * timing:    bench=<n> (the frame played n times), prof (minimapnative's own time a frame, from the third)
  *            effect=<step>,<opening> (the Window Effect held at a step), zone=<text> (the zone's name above the map), zonepad=
  * The frame is played three times (the map is held from one frame and drawn in the next); the third is saved. A line
  * "LAYOUT window ... map ... buttons ..." reports where things went (tests\test_layout.py reads it). */
@@ -296,7 +297,14 @@ int main(int argc, char **argv) {
         for (char *q = lt; *q; q++) if (*q == '_') *q = ' ';
         labelf(lt, orb);
     }
-    for (int pass = 0; pass < 3; pass++) {
+    int passes = 3, prof = 0;                    /* bench=<n>: the frame played n times; prof: minimapnative's time on it */
+    for (int a = 4; a < argc; a++) { if (!strncmp(argv[a], "bench=", 6)) passes = atoi(argv[a] + 6); if (!strcmp(argv[a], "prof")) prof = 1; }
+    if (passes < 3) passes = 3;
+    void (*proff)(int) = strcmp(argv[3], "-") ? (void *)GetProcAddress(GetModuleHandleA(argv[3]), "mmn_prof") : NULL;
+    int (*profr)(double *, int) = strcmp(argv[3], "-") ? (void *)GetProcAddress(GetModuleHandleA(argv[3]), "mmn_prof_read") : NULL;
+    LARGE_INTEGER qf, q0, q1; QueryPerformanceFrequency(&qf);
+    for (int pass = 0; pass < passes; pass++) {
+        if (pass == 2) { QueryPerformanceCounter(&q0); if (prof && proff) proff(1); }   /* (from the third: textures made, the map held) */
         if (track && trackf && mapptf) { double mp[4]; mapptf(mp, 4); if (mp[0]) trackf(1, (float)mp[1] + tdu, (float)mp[2] + tdv, 0xc02080f0); }
         IDirect3DDevice8_BeginScene(dev);
         char *p = text;
@@ -372,13 +380,20 @@ int main(int argc, char **argv) {
                 IDirect3DDevice8_BeginScene(dev);
             } else if (c == 'F') {
                 IDirect3DDevice8_EndScene(dev);
-                if (pass < 2) IDirect3DDevice8_Present(dev, NULL, NULL, NULL, NULL);
+                if (pass < passes - 1) IDirect3DDevice8_Present(dev, NULL, NULL, NULL, NULL);
                 if (e) *e = '\n';
                 break;
             }
             if (!e) break;
             *e = '\n'; p = e + 1;
         }
+    }
+    QueryPerformanceCounter(&q1);
+    if (passes > 3) printf("BENCH %.3f ms/frame\n", (q1.QuadPart - q0.QuadPart) * 1000.0 / qf.QuadPart / (passes - 2));
+    if (prof && profr) {
+        double pr[5]; profr(pr, 5);
+        printf("PROF frames %g ours %.1f us/frame (worst %.1f, drawing %.1f), %.0f hook calls/frame; replay %.2f ms/frame\n",
+               pr[0], pr[1], pr[2], pr[3], pr[4], (q1.QuadPart - q0.QuadPart) * 1000.0 / qf.QuadPart / (passes - 2));
     }
     if (status) {
         double c[3] = { 0, 0, -12345 };                  /* (room for 2: the third must be left alone) */

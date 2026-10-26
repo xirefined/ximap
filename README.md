@@ -129,7 +129,8 @@ Commands: `/mmn`, `/mmn status`, `/mmn on | off`, `/mmn size <n>`, `/mmn pad <n>
 `/mmn turn north | me | camera`, `/mmn buttons on | off`, `/mmn compass on | north | off`, `/mmn time on | off`,
 `/mmn place on | off`, `/mmn zone on | off`, `/mmn compass replace | keep`, `/mmn effect game | fade | instant`,
 `/mmn frame <0..1>`, `/mmn text <0.4..2>` (the window's text, time, place and tracked name, smaller or larger than
-the size it takes from the window's).
+the size it takes from the window's), `/mmn zonepad <n> | -1`, `/mmn perf` (for ten seconds, minimapnative's time a
+frame: the DLL's, less the game's below it, and the addon's).
 Sizes are in the game's interface units (a 95-unit map is about 360 pixels at 4K).
 
 The map's size is minimapnative's: a larger map shows the same part of the map larger (the zoom shows more or less of
@@ -150,7 +151,8 @@ dll\replay.exe <capture.txt> out.bmp dll\minimapnative-<version>.dll radius=47 f
 `dat=<the game's folder>` is where the window's pieces are read from (the game's folder on this PC by default) and
 `type=1..8` the window type drawn; `x= y= size= radius= border= bw= vignette=` set the map's place and look. Every
 option (hdui's load order, the time and place line, a tracked name, replacing the compass, the Window Effect at a
-step, ...) is listed at the top of `dll\replay.c`. `tests\test_addon.lua` runs the addon under LuaJIT with a
+step, ...) is listed at the top of `dll\replay.c`; `bench=<n> prof` times it (the frame played n times: the replay's
+time a frame, and minimapnative's own). `tests\test_addon.lua` runs the addon under LuaJIT with a
 stand-in Ashita; `tests\test_dat.exe <dll> <the game's folder>` checks the pieces read from the game's files;
 `python tests\test_layout.py [dll] [capture.txt]` plays hdui's in-game captures (the newest with the map and the
 compass in it) through `replay.exe` with different options and checks the window's layout and drawing: the padding,
