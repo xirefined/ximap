@@ -24,7 +24,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.4.2';
+addon.version   = '0.5.0';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -42,6 +42,7 @@ ffi.cdef[[
     int mmn_uninstall(void);
     void mmn_config(int on, int shape, float pad, float alpha, const char* title);
     int mmn_status(double* out, int n);
+    int mmn_debug_watch_files(const char* path);
     void mmn_layout(float x, float y, float size);
     void mmn_cache(const char* dir);
     void mmn_turn(int turn, int flip);
@@ -236,6 +237,13 @@ ashita.events.register('command', 'mmn_command', function (e)
         if (v == 'off') then s.border = false; elseif (hex_color(v)) then s.border = true; s.border_color = v:gsub('^#', ''):upper(); end
         save();
     elseif (c == 'turn' and (v == 'north' or v == 'me' or v == 'camera')) then s.turn = v; save();
+    elseif (c == 'soundlog' and lib == nil) then say('minimapnative is not running.');
+    elseif (c == 'soundlog' and (v == 'on' or v == 'off')) then
+        -- research: which of the game's sound files it opens (to find the sound its buttons make)
+        if (v == 'on') then
+            local n = lib.mmn_debug_watch_files(dir .. '\\sounds.log');
+            say(('Logging the sound files the game opens to %s\\sounds.log (%d hooks). /mmn soundlog off to stop.'):fmt(dir, n));
+        else lib.mmn_debug_watch_files(nil); say('Sound log off.'); end
     elseif (c == 'title' and v ~= nil) then s.title = v == 'none' and '' or table.concat(args, ' ', 3):gsub('[^%a ]', ''); save();
     else say('/mmn, /mmn status, /mmn on | off, /mmn shape square | circle, /mmn size <n>, /mmn pad <n>, /mmn title <word> | none, /mmn radius <n>, /mmn vignette <0..1>, /mmn border <RRGGBB> | off, /mmn turn north | me | camera'); end
 end);

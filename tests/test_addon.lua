@@ -63,6 +63,7 @@ ffi.load = function () return {
     mmn_install = function () return 0 end, mmn_uninstall = function () return 1 end,
     mmn_config = function (on, shape, pad, alpha, title) cfg = { on = on, shape = shape, pad = pad, alpha = alpha, title = ffi.string(title) } end,
     mmn_cache = function () end,
+    mmn_debug_watch_files = function (p) watched = p and ffi.string(p) or nil; return 3 end,
     mmn_turn = function (turn, flip) cfg.turn = turn end,
     mmn_layout = function (x, y, size) cfg.layout = { x, y, size } end,
     mmn_style = function (r, b, bw, v) cfg.style = { r, b, bw, v } end,
@@ -108,6 +109,10 @@ events.command({ command = '/mmn turn me', blocked = false }); events.d3d_presen
 check('turn with me: the plugin turns it', cfg.turn == 0 and commands[#commands] == '/minimap rotatemap 1')
 events.command({ command = '/mmn status', blocked = false })
 events.packet_in({ id = 0x00B }); events.packet_in({ id = 0x00A, data = '' })
+events.command({ command = '/mmn soundlog on', blocked = false })
+check('sound log on', watched ~= nil and watched:match('sounds.log$') ~= nil)
+events.command({ command = '/mmn soundlog off', blocked = false })
+check('sound log off', watched == nil)
 events.unload()
 check('the status read with its room given', status_room == 16)
 check('unloaded', true)

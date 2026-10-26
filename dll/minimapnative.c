@@ -116,6 +116,7 @@ static struct { void *t; UINT w, h; D3DFORMAT fmt; uint64_t hash; } g_alias[8]; 
 /* for the replay tool: learning the window from the game's windows off (to show a kept recipe) */
 static int g_learn = 1;
 EXPORT void mmn_test_learn(int on) { g_learn = on; }
+#include "filewatch.h"
 EXPORT void mmn_test_alias(void *t, UINT w, UINT h, DWORD fmt, uint64_t hash) {
     if (g_nalias < 8) { g_alias[g_nalias].t = t; g_alias[g_nalias].w = w; g_alias[g_nalias].h = h; g_alias[g_nalias].fmt = fmt; g_alias[g_nalias++].hash = hash; }
 }
@@ -808,6 +809,10 @@ static void draw_ours(void) {
     float size = g_lsize > 0 ? g_lsize : psize;
     p.cx = g_lsize > 0 ? g_lx + size / 2 : p.pcx; p.cy = g_lsize > 0 ? g_ly + size / 2 : p.pcy;
     p.h = size / 2; p.k = psize / size;
+    /* the window as visible as the map: whoever fades the map (the addon's rules, the plugin, another addon), the
+     * window fades with it */
+    float keep_alpha = g_alpha;
+    g_alpha *= (((const mvtx_t *)mv)->c >> 24) / 255.0f;
     float turn = g_turn ? atan2f(g_fwd[0], g_fwd[1]) : 0;      /* camera: its facing up (measured: +x east, +z north) */
     if (g_turn_flip) turn = -turn;
     p.c = cosf(turn); p.s = sinf(turn);
@@ -826,6 +831,7 @@ static void draw_ours(void) {
     draw_marks(f, sx, sy, &p);
     if (win) { if (g_shape) trim_circle(rc, p.cx, p.cy, R); else trim_square(rc, X0, Y0, X1, Y1); g_stats[3]++; }
     states_set(&keep); states_release(&keep);
+    g_alpha = keep_alpha;
     g_stats[0]++;
     g_self--;
 }
@@ -956,6 +962,7 @@ EXPORT int mmn_install(void *dev) {
 /* 1: removed; 0: something hooked over us, so we stay in its chain passing through */
 EXPORT int mmn_uninstall(void) {
     if (!g_active) return 1;
+    mmn_debug_watch_files(NULL);
     g_active = 0;
     int clean = 1;
     for (int h = 0; h < NH; h++) {
