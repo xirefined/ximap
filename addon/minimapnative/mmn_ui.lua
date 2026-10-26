@@ -25,7 +25,8 @@ local function main_val(k, d) return ini and ini.main and tonumber(ini.main[k]) 
 local function ent_val(sec, k, d) return ini and ini[sec] and tonumber(ini[sec][k]) or d; end
 local function set_ini(sec, k, v) if (ini ~= nil) then ini[sec] = ini[sec] or T{}; ini[sec][k] = tostring(v); end end
 
--- env: s (settings), save(), status (from the DLL), k (screen pixels a UI texel), zone, plugin, mmn
+-- env: s (settings), save(), status (from the DLL), k (screen pixels a UI texel), zone, plugin, version, rules,
+-- resend, status_lines, hex_color
 function ui.draw(env)
     if (not ui.open[1]) then ini = nil; ui.move[1] = false; return; end
     local s, plugin = env.s, env.plugin;

@@ -1,8 +1,8 @@
 --[[
 * minimapnative - Ashita's Minimap plugin (atom0s) drawn as part of FINAL FANTASY XI's own interface: the map sits
-* in a window of the game's own kind (window type 1: its stripes, silver lines and title letters), drawn into the
-* game's interface layer with the game's own textures, under every game window, in whichever window type the game is
-* set to (learned from the game's own windows as it draws them, so it changes when the game's does). A larger map makes a larger window;
+* in a window of the game's own kind (its background, silver lines and title letters), drawn into the game's
+* interface layer with the game's own textures, under every game window, in whichever window type the game is set to
+* (found from the game's own windows as it draws them, so it changes when the game's does). A larger map makes a larger window;
 * its lines and title stay the size of the game's interface. With hdui loaded, the window and the map are drawn in
 * HD by hdui like the rest of the interface; without it, as the game draws its windows.
 * Also does what the minimapcontrol addon (onimitch, MIT) does: hides the map in menus, fights, cutscenes... and
@@ -23,7 +23,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.12.9';
+addon.version   = '0.12.10';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -47,13 +47,10 @@ ffi.cdef[[
     void mmn_buttons(int on, int hover, int press);
     int mmn_button_rects(double* out, int n);
     int mmn_make_wav(const char* spw, const char* wav, int rate);
-    int mmn_sound_game_click(void);
-    int mmn_sound_debug(const char* path);
     int mmn_sound_volume(int set);
     int mmn_play_sound(const char* path, float gain, int click);
     void mmn_layout(float x, float y, float size);
     unsigned mmn_dat_load(const char* ffxi, int* sheets);
-    void mmn_window_type(int type);
     void mmn_button_cursor(int which);
     void mmn_compass(int on, float letters, float tracker);
     void mmn_label(int on);
@@ -137,7 +134,7 @@ local function read_status()
     if (lib == nil) then return; end
     local o = ffi.new('double[16]');
     lib.mmn_status(o, 16);                       -- (it writes no more than the room it is given)
-    st.found, st.map, st.cw, st.ch, st.frames, st.bw, st.bh, st.type = o[0], o[3] > o[1], o[5], o[6], o[7], o[11], o[12], o[13];
+    st.map, st.cw, st.ch, st.bw, st.bh, st.type = o[3] > o[1], o[5], o[6], o[11], o[12], o[13];
 end
 local function k() return (st.cw > 0 and st.bw > 0) and st.bw / st.cw or 3.8; end
 
@@ -191,7 +188,6 @@ local function place()
     end
 end
 
--- the game's sound on (its configuration's 0007, as the game started)
 -- the game's own options (its Config menu), read through its function for them (as Ashita's config addon does):
 -- 164 is Windows > Shared > Window Effect (0 on, the game's default; 1 off)
 local get_config = nil;
@@ -209,6 +205,7 @@ local function window_effect_off() return game_config(164) == 1; end
 -- the compass's replacement comes and goes at once (not with the compass's animation)
 replace_snap = function () return s.replace_motion == 'instant' or (s.replace_motion ~= 'animate' and window_effect_off()); end
 
+-- the game's sound on (its configuration's 0007, as the game started)
 local function game_sound()
     local ok, v = pcall(function () return AshitaCore:GetConfigurationManager():GetInt32('boot', 'ffxi.registry', '0007', 1); end);
     return not ok or v ~= 0;
@@ -341,7 +338,7 @@ ashita.events.register('d3d_present', 'mmn_present', function ()
               rules = control.RULES, resend = control.resend, status_lines = status_lines, hex_color = hex_color });
 end);
 
--- the buttons' sounds: the click the game's own (once it has played it), the hover our copy at the game's volume
+-- the buttons' sounds, at the game's volume: the click the game's own (copied once it has played it), the hover our copy
 local function sound(which)
     if (lib == nil or not game_sound()) then return; end
     local f = s[which] or '';
@@ -389,10 +386,6 @@ ashita.events.register('command', 'mmn_command', function (e)
         if (v == 'off') then s.border = false; elseif (hex_color(v)) then s.border = true; s.border_color = v:gsub('^#', ''):upper(); end
         save();
     elseif (c == 'turn' and (v == 'north' or v == 'me' or v == 'camera')) then s.turn = v; save();
-    elseif (c == 'sounddebug' and lib ~= nil and (v == 'on' or v == 'off')) then
-        -- temporary research: the game's sound calls, to sounddebug.log
-        lib.mmn_sound_debug(v == 'on' and (dir .. '\\sounddebug.log') or nil);
-        say(v == 'on' and ('Logging the game\'s sound calls to %s\\sounddebug.log.'):fmt(dir) or 'Sound debug off.');
     elseif (c == 'buttons' and (v == 'on' or v == 'off')) then s.buttons = v == 'on'; save();
     elseif (c == 'buttons' and (v == 'above' or v == 'below')) then s.buttons_above = v == 'above'; save();
     elseif (c == 'compass' and (v == 'replace' or v == 'keep')) then s.replace_compass = v == 'replace'; save();

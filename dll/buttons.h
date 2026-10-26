@@ -9,7 +9,7 @@ static int g_btn_on = 1, g_btn_hover = -1, g_btn_press = -1, g_btn_shown, g_btn_
 static float g_btn_k[2];                              /* (canvas to screen, for the addon) */
 #define BTN 15                                        /* the game's: fifteen texels across */
 #define BTN_STEP 20                                   /* from one to the next */
-#define BTN_ROOM 22                                   /* the room they take below the map */
+#define BTN_ROOM 22                                   /* the room their row takes */
 
 /* the glyphs on the game's menu font sheet: texels x, y, w, h, and their top below the button's inside */
 static const struct { int x, y, w, h, top; } BTN_GLYPH[2] = { { 11, 17, 8, 4, 4 }, { 111, 1, 8, 10, 1 } };
@@ -93,6 +93,7 @@ EXPORT int mmn_make_wav(const char *spw, const char *wav, int rate) {
     if (memcmp(d, "SeWave", 6)) { free(d); return 3; }
     uint32_t fmt; memcpy(&fmt, d + 0x0C, 4);
     int ch = d[0x2A] ? d[0x2A] : 1;
+    if (ch > 2) { free(d); return 3; }                  /* (mono or stereo only) */
     const uint8_t *body = d + 0x30; long blen = n - 0x30;
     int16_t *pcm; long frames;
     if (fmt == 1) { frames = blen / 2 / ch; pcm = malloc(frames * ch * 2); if (pcm) memcpy(pcm, body, frames * ch * 2); }

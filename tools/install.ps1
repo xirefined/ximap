@@ -1,6 +1,6 @@
 # Builds minimapnative (the DLL and the replay tool, in WSL with MinGW), runs its tests, and copies the addon into
 # Ashita's addons folder (a folder of its own: ashita\addons\minimapnative). Loading it is your step:
-#   /addon load minimapnative      (after hdui, if you use hdui; instead of minimapcontrol)
+#   /addon load minimapnative      (instead of minimapcontrol; before or after hdui)
 param([string]$Ashita = 'C:\Games\FFXI\ashita', [switch]$NoBuild)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent

@@ -1,4 +1,4 @@
-/* The DAT reader against the game's own files: every window type's four pieces and the three sheets are found, and
+/* The DAT reader against the game's own files: every window type's four pieces and the eight sheets are found, and
  * the pieces the game uploads (their hashes taken from the textures it binds) are the same bytes.
  * Run: test_dat.exe <minimapnative.dll> <the game's folder (where ROM is)>; prints each piece, exits 1 on a mismatch. */
 #include <windows.h>

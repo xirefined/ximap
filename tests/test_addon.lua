@@ -3,12 +3,7 @@
 package.path = '../addon/minimapnative/?.lua;' .. package.path
 local tmp = os.getenv('TMPDIR') or '/tmp'
 local install = tmp .. '/mmn_test_ashita'
-os.execute(('rm -rf %s && mkdir -p %s/config/minimap/themes/circle %s/config/addons/minimapcontrol/Tester_1234'):format(install, install, install))
-for _, n in ipairs({ 'arrow', 'entity', 'target' }) do
-    local f = io.open(install .. '/config/minimap/themes/circle/' .. n .. '.png', 'wb')
-    -- a PNG header with a size (18x22), enough for png_size
-    f:write('\137PNG\r\n\26\n\0\0\0\13IHDR\0\0\0\18\0\0\0\22'); f:close()
-end
+os.execute(('rm -rf %s && mkdir -p %s/config/minimap %s/config/addons/minimapcontrol/Tester_1234'):format(install, install, install))
 local ini = io.open(install .. '/config/minimap/minimap.ini', 'w')
 ini:write('[main]\nx =1848.000000\ny =511.000000\nzoom =1.500000\n[theme]\nname =circle\n'); ini:close()
 local mc = io.open(install .. '/config/addons/minimapcontrol/Tester_1234/settings.lua', 'w')
@@ -25,7 +20,6 @@ local events, commands, raised = {}, {}, 0
 addon = { path = '../addon/minimapnative' }
 played = nil
 ashita = {
-    misc = { play_sound = function (p) played = p end },
     events = { register = function (ev, name, fn)   -- (every handler of an event called, as Ashita does)
         local prev = events[ev]
         events[ev] = prev and function (...) prev(...); return fn(...) end or fn
@@ -89,7 +83,6 @@ ffi.load = function () return {
         return 4
     end,
     mmn_track = function (on, u, v, c) cfg.track = { on, u, v } end,
-    mmn_window_type = function () end,
     mmn_buttons = function (on, hover, press) cfg.buttons = { on, hover, press } end,
     mmn_button_rects = function (o, n)              -- (minus at 100..115, plus at 120..135, y 200..215)
         local v = { [0] = 100, 200, 115, 215, 120, 200, 135, 215, 1 }
@@ -97,8 +90,6 @@ ffi.load = function () return {
         return 9
     end,
     mmn_make_wav = function () return 0 end,
-    mmn_sound_game_click = function () return 1 end,
-    mmn_sound_debug = function () return 1 end,
     mmn_sound_volume = function (set) return -900 end,
     mmn_play_sound = function (p, g, click) played = { ffi.string(p), click } return 0 end,
     mmn_turn = function (turn, flip) cfg.turn = turn end,
@@ -106,7 +97,7 @@ ffi.load = function () return {
     mmn_style = function (r, b, bw, v) cfg.style = { r, b, bw, v } end,
     mmn_status = function (o, n)                 -- (as the DLL: 16 values, never more than the room given)
         status_room = n
-        local v = { [0] = 31, 3394, 988, 3754, 1348, 1010, 568, 0, 0, 0, 0, 3840, 2160, 1, 0xffffffff, 7 }
+        local v = { [0] = 0xfff, 3394, 988, 3754, 1348, 1010, 568, 0, 0, 0, 0, 3840, 2160, 1, 0xffffffff, 255 }
         for i = 0, math.min(n, 16) - 1 do o[i] = v[i] end
         return 16
     end,

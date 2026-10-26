@@ -22,7 +22,6 @@ static struct { char id[24]; IDirect3DTexture8 *t; } g_tex[MAXTEX];
 static int g_ntex;
 static char g_texdir[MAX_PATH];
 
-static void (*g_alias)(void *, UINT, UINT, DWORD, uint64_t);   /* minimapnative's mmn_test_alias */
 /* a DXT3 texture as A8R8G8B8 (Windows' own d3d8 may not create DXT3; the game's, through DXVK, does) */
 static IDirect3DTexture8 *dxt3_as_argb(IDirect3DDevice8 *dev, const uint8_t *data, uint32_t w, uint32_t h, uint32_t pitch) {
     IDirect3DTexture8 *t = NULL; D3DLOCKED_RECT lr;
@@ -58,9 +57,6 @@ static IDirect3DTexture8 *saved_tex(IDirect3DDevice8 *dev, const char *id) {
             uint8_t *data = malloc(h[3] * h[4]);
             if (fread(data, 1, h[3] * h[4], f) == h[3] * h[4]) {
                 t = dxt3_as_argb(dev, data, h[0], h[1], h[3]);
-                uint64_t hs = 1469598103934665603ULL;        /* (as the DLL hashes the game's: each row's blocks) */
-                for (uint32_t y = 0; y < h[4]; y++) for (uint32_t i = 0; i < (h[0] + 3) / 4 * 16; i++) { hs ^= data[y * h[3] + i]; hs *= 1099511628211ULL; }
-                if (t && g_alias) g_alias(t, h[0], h[1], D3DFMT_DXT3, hs);
             }
             free(data);
         }
@@ -167,7 +163,6 @@ int main(int argc, char **argv) {
         int (*install)(void *) = m ? (void *)GetProcAddress(m, "mmn_install") : NULL;
         void (*config)(int, int, float, float, const char *) = m ? (void *)GetProcAddress(m, "mmn_config") : NULL;
         status = m ? (void *)GetProcAddress(m, "mmn_status") : NULL;
-        g_alias = m ? (void *)GetProcAddress(m, "mmn_test_alias") : NULL;
         if (!install || install(dev) != 0) { printf("minimapnative did not install\n"); return 2; }
         int shape = 0; float pad = 8, alpha = 1; char title[32] = "Map";
         for (int a = 4; a < argc; a++) {

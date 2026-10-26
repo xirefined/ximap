@@ -73,7 +73,7 @@ static void dat_free(void) {
 }
 static void textures_release(void);
 /* the game's folder (where ROM is): reads every piece; a mask of what was found (bits 0-31: type t's piece i at
- * t * 4 + i), and the three sheets in *sheets (bits 0-2) */
+ * t * 4 + i), and the eight sheets in *sheets (bits 0-7) */
 EXPORT unsigned mmn_dat_load(const char *ffxi, int *sheets) {
     textures_release(); dat_free();
     unsigned mask = 0;

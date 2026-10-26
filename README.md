@@ -114,8 +114,11 @@ The window's own opacity (its background, frame and title) is apart from the map
 slider in `/mmn`, or `/mmn frame <0..1>` (0: no window, only what is in it).
 
 Commands: `/mmn`, `/mmn status`, `/mmn on | off`, `/mmn shape square | circle`, `/mmn size <n>`, `/mmn pad <n>`,
-`/mmn title <word> | none`, `/mmn radius <n>`, `/mmn vignette <0..1>`, `/mmn border <RRGGBB | AARRGGBB | off>`, `/mmn turn north | me | camera`, `/mmn buttons on | off`, `/mmn compass on | north | off`, `/mmn time on | off`, `/mmn place on | off`, `/mmn buttons above | below` (the square window: the zoom
-buttons in a row of their own at its top, the bottom row the line's alone).
+`/mmn title <word> | none`, `/mmn radius <n>`, `/mmn vignette <0..1>`, `/mmn border <RRGGBB | AARRGGBB | off>`,
+`/mmn turn north | me | camera`, `/mmn buttons on | off`, `/mmn compass on | north | off`, `/mmn time on | off`,
+`/mmn place on | off`, `/mmn buttons above | below` (the square window: the zoom buttons in a row of their own at its
+top, the bottom row the line's alone), `/mmn compass replace | keep`, `/mmn motion auto | instant | animate`,
+`/mmn frame <0..1>`.
 Sizes are in the game's interface units (a 95-unit map is about 360 pixels at 4K).
 
 The map's size is minimapnative's: a larger map shows the same part of the map larger (the zoom shows more or less of
@@ -129,7 +132,7 @@ the plugin is next loaded.
 it as a BMP:
 
 ```bash
-dll\replay.exe <capture.txt> out.bmp dll\minimapnative-0.1.0.dll shape=circle forcemap hdui=<dll>,<sheet>,<glyphs>,<textures>
+dll\replay.exe <capture.txt> out.bmp dll\minimapnative-<version>.dll shape=circle forcemap hdui=<dll>,<sheet>,<glyphs>,<textures>
 ```
 
 `forcemap` makes the plugin's draws opaque (captures are often taken with a menu open, when the map is faded out);

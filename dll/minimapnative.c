@@ -148,7 +148,6 @@ static uint32_t *g_dialpx;                   /* the compass's dial, decoded */
 #define NTSEEN 128
 static struct { void *t; int type; } g_tseen[NTSEEN]; static int g_ntseen;
 static unsigned g_tseen_age;
-static int g_type_seen;                      /* the type has been found from the game's windows */
 
 static uint32_t rgb565(unsigned c) {
     unsigned r = c >> 11 & 31, g = c >> 5 & 63, b = c & 31;
@@ -321,9 +320,10 @@ static int tex_kind(IDirect3DBaseTexture8 *b) {
             }
             free(px);
         }
-        if (g_ntseen < NTSEEN) { g_tseen[g_ntseen].t = b; g_tseen[g_ntseen++].type = kind; }
+        if (g_ntseen >= NTSEEN) g_ntseen = 0;    /* (full: started again, not left uncached) */
+        g_tseen[g_ntseen].t = b; g_tseen[g_ntseen++].type = kind;
     }
-    if (kind >= 0 && kind < DAT_TYPES) { if (kind != g_type) use_type(kind); g_type_seen = 1; }
+    if (kind >= 0 && kind < DAT_TYPES) { if (kind != g_type) use_type(kind); }
     return kind;
 }
 
@@ -357,7 +357,7 @@ static void anim_rect(int a, float r[4]) {
     memcpy(r, m->r[k], 4 * sizeof(float));
 }
 
-/* --- drawing the window, as the game draws window type 1 --------------------------------------------------------- */
+/* --- drawing the window, as the game draws its windows ---------------------------------------------------------- */
 #define FVF_UI (D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX1)
 static DWORD col(DWORD c) {                  /* the window's fade on a vertex colour */
     DWORD a = (DWORD)((c >> 24) * g_alpha + 0.5f);
@@ -589,8 +589,8 @@ static void trim_circle(const recipe_t *r, float cx, float cy, float R) {
 static float g_lx, g_ly, g_lsize;           /* where the map goes, canvas texels (size 0: where the plugin has it) */
 static float g_radius, g_border_w, g_vignette;
 static int g_turn, g_turn_flip;              /* the map turned to the camera's facing (and, if it shows mirrored, the other way) */
-static float g_fwd[2] = { 0, 1 };
-static int g_view_seen;                      /* this frame's camera view has been read */            /* the camera's facing on the ground: x, z of the view's third column */
+static float g_fwd[2] = { 0, 1 };           /* the camera's facing on the ground: x, z of the view's third column */
+static int g_view_seen;                      /* this frame's camera view has been read */
 static DWORD g_border;                       /* ARGB; alpha 0: no border */
 
 typedef struct { float x, y, z, rhw; DWORD c; float u0, v0, u1, v1; } mvtx_t;   /* the plugin's map vertices */
@@ -765,6 +765,7 @@ static struct { int on; float u, v; DWORD c; } g_track;
 static int g_news_on = 1;                    /* the compass's letters on the map's edge: 0 none, 1 all four, 2 north only */
 static float g_news_k = 1, g_track_k = 1;     /* their size, and the tracking arrow's (1: the compass's) */
 static double g_mp[4];                       /* the map point under the player: have, u, v, and the map's texture (an id) */
+static unsigned g_presents, g_mp_at;         /* (frames shown; the one it was last set in) */
 /* when: 0 with the map (in the canvas, and on the screen before the canvas's copy), 1 over it all (after the copy);
  * it is drawn at the one its place calls for */
 static void draw_track(const maff_t *m, const place_t *p, int when) {
@@ -835,7 +836,11 @@ EXPORT void mmn_compass(int on, float letters, float tracker) {
 EXPORT void mmn_track(int on, float u, float v, DWORD colour) { g_track.on = on; g_track.u = u; g_track.v = v; g_track.c = colour; }
 /* the map point under the player, as of the last frame: out[0] 1 when known, [1] u, [2] v, [3] the map texture (an
  * id: another map, another number); no more than n are written */
-EXPORT int mmn_map_point(double *out, int n) { for (int i = 0; i < n && i < 4; i++) out[i] = g_mp[i]; return 4; }
+EXPORT int mmn_map_point(double *out, int n) {
+    for (int i = 0; i < n && i < 4; i++) out[i] = g_mp[i];
+    if (n > 0 && g_presents - g_mp_at > 2) out[0] = 0;  /* (the map not drawn lately: none) */
+    return 4;
+}
 
 /* The sharp map. The game copies the 3D scene into its canvas with alpha 0, and the canvas onto the screen with an
  * alpha test that skips alpha 0: wherever its interface has drawn nothing, the screen keeps the scene at full
@@ -1055,7 +1060,7 @@ static void draw_ours(void) {
     if (g_turn_flip) turn = -turn;
     p.c = cosf(turn); p.s = sinf(turn);
     p.rr = g_shape ? p.h : fminf(fmaxf(g_radius, 0), p.h);
-    g_mp[0] = 1; g_mp[1] = maff(&m, 0, p.pcx, p.pcy); g_mp[2] = maff(&m, 1, p.pcx, p.pcy); g_mp[3] = (double)(uintptr_t)mr->st.tex[0];
+    g_mp_at = g_presents; g_mp[0] = 1; g_mp[1] = maff(&m, 0, p.pcx, p.pcy); g_mp[2] = maff(&m, 1, p.pcx, p.pcy); g_mp[3] = (double)(uintptr_t)mr->st.tex[0];
     g_self++;
     states_t keep; states_get(&keep);
     const recipe_t *rc = recipe();
@@ -1063,8 +1068,6 @@ static void draw_ours(void) {
     float mx0 = p.cx - p.h, my0 = p.cy - p.h, mx1 = p.cx + p.h, my1 = p.cy + p.h;
     float X0 = floorf(mx0 - g_pad) + 0.5f, Y0 = floorf(my0 - g_pad) + 0.5f, X1 = ceilf(mx1 + g_pad) - 0.5f, Y1 = ceilf(my1 + g_pad) - 0.5f;
     float R = p.h + g_pad;
-    /* the zoom buttons at the bottom right: below the map in the square (the window grows to hold them), in the
-     * circle's bounding corner */
     int btns = g_btn_on && g_t[T_ROUND] && g_t[T_FONT];
     /* the square's rows (the window grows to hold them): the zoom buttons at the right of a row above the map (or of
      * the row below it, beside the game's line from under its compass); below the map the line, and below it, while a
@@ -1176,8 +1179,25 @@ static void game_rt(IDirect3DDevice8 *d) {
     }
     g_self--;
 }
+/* the compass's run over (the canvas's next draw outside it, or the canvas left): the window in the compass's place,
+ * now, as much as this frame's compass shows (its dial's area against its full area, its alpha against its own);
+ * coming and going at once, it is there while the compass is whole or growing (coming), gone as soon as it shrinks or
+ * fades (going) */
+static void rep_end(void) {
+    g_cmp_run = 0;
+    if (g_rep_drawn) return;
+    g_rep_drawn = 1;
+    float a = g_dial_area, vis = fminf(g_cmp_full > 0 ? a / g_cmp_full : 1, g_dial_alpha / 192.0f);
+    /* (there: it comes when the compass grows or is whole, goes when it shrinks or fades; a frame where the compass
+     * holds still keeps it as it was) */
+    if (vis >= 0.98f || vis > g_rep_prev + 0.001f) g_rep_on = 1;
+    else if (vis < g_rep_prev - 0.001f) g_rep_on = 0;
+    g_rep_prev = vis;
+    if (!g_replace_snap || g_rep_on) draw_ours();
+}
 static HRESULT hk_SetRenderTarget_(int inst, IDirect3DDevice8 *self, IDirect3DSurface8 *rt, IDirect3DSurface8 *z) {
     PASS(SetRT_t, H_SETRT, self, rt, z);
+    if (!g_self && !g_rt_bb && g_cmp_run && g_dial_seen) rep_end();   /* (the canvas left with the compass its last) */
     HRESULT hr = NEXT(SetRT_t, H_SETRT, self, rt, z);
     if (!g_self && rt) {
         /* the back buffer is never replaced, and while a hook above is still setting it, it may yet answer with the
@@ -1249,20 +1269,7 @@ static HRESULT hk_DrawPrimitiveUP_(int inst, IDirect3DDevice8 *self, D3DPRIMITIV
         float cx = g_dial[0] / g_dial[2], cy = g_dial[1] / g_dial[2];
         int in = x0 >= cx - 90 && y0 >= cy - 50 && y1 <= cy + 44 && (x1 <= cx + 90 || (y0 >= cy + 20 && x1 <= cx + 260));
         if (in) return D3D_OK;
-        g_cmp_run = 0;                                                   /* (the run is over) */
-        /* the window in the compass's place, now: as much as this frame's compass shows (its dial's area against its
-         * full area, its alpha against its own); coming and going at once, it is there while the compass is whole or
-         * growing (coming), gone as soon as it shrinks or fades (going) */
-        if (!g_rep_drawn) {
-            g_rep_drawn = 1;
-            float a = g_dial_area, vis = fminf(g_cmp_full > 0 ? a / g_cmp_full : 1, g_dial_alpha / 192.0f);
-            /* (there: it comes when the compass grows or is whole, goes when it shrinks or fades; a frame where the
-             * compass holds still keeps it as it was) */
-            if (vis >= 0.98f || vis > g_rep_prev + 0.001f) g_rep_on = 1;
-            else if (vis < g_rep_prev - 0.001f) g_rep_on = 0;
-            g_rep_prev = vis;
-            if (!g_replace_snap || g_rep_on) draw_ours();
-        }
+        rep_end();
     }
     /* the game's copy of the canvas onto the screen: the sharp map goes on the screen first */
     if (g_rt_bb && g_hr.on && covers(v, nv, stride)) {
@@ -1289,6 +1296,9 @@ static HRESULT hk_DrawPrimitiveUP_(int inst, IDirect3DDevice8 *self, D3DPRIMITIV
         if (!f->have_map) { f->map[0] = x0; f->map[1] = y0; f->map[2] = x1; f->map[3] = y1; f->have_map = 1; }
         const float m = 24;                       /* (the plugin's frame, larger than the map, is not kept: ours is drawn) */
         int inside = x0 >= f->map[0] - m && y0 >= f->map[1] - m && x1 <= f->map[2] + m && y1 <= f->map[3] + m;
+        const float away = 96;                    /* (nowhere near the map: not the plugin's, someone else's; passed on) */
+        if (x1 < f->map[0] - away || y1 < f->map[1] - away || x0 > f->map[2] + away || y0 > f->map[3] + away)
+            return NEXT(DPUP_t, H_DPUP, self, pt, count, v, stride);
         if (inside && f->n < MAXREC && f->used + nv * stride <= RECBYTES) {
             if (f->map_rec < 0 && stride == 36 && pt == D3DPT_TRIANGLESTRIP && count == 2) f->map_rec = f->n;
             rec_t *r = &f->r[f->n++];
@@ -1318,6 +1328,7 @@ static HRESULT hk_EndScene_(int inst, IDirect3DDevice8 *self) {
 static HRESULT hk_Present_(int inst, IDirect3DDevice8 *self, const RECT *a, const RECT *b, HWND w, const RGNDATA *r) {
     PASS(Present_t, H_PRESENT, self, a, b, w, r);
     g_cur ^= 1; frame_clear(&g_fr[g_cur]);       /* this frame's held draws are drawn in the next */
+    g_presents++;
     label_frame();
     g_drawn = 0; g_plugin = 0; g_view_seen = 0; g_hr.on = g_hr.after = 0;
     return NEXT(Present_t, H_PRESENT, self, a, b, w, r);
@@ -1329,7 +1340,7 @@ static HRESULT hk_Reset_(int inst, IDirect3DDevice8 *self, D3DPRESENT_PARAMETERS
     PASS(Reset_t, H_RESET, self, pp);
     release_all(); g_cw = g_ch = 0; g_drawn = 0; g_plugin = 0; g_ntseen = 0;
     HRESULT r = NEXT(Reset_t, H_RESET, self, pp);
-    read_bb();
+    read_bb(); g_rt_bb = 1; g_rtw = g_bbw; g_rth = g_bbh;   /* (Reset leaves the back buffer the target) */
     return r;
 }
 
@@ -1398,7 +1409,8 @@ EXPORT void mmn_turn(int turn, int flip) { g_turn = turn; g_turn_flip = flip; }
 EXPORT void mmn_style(float radius, DWORD border, float border_w, float vignette) {
     g_radius = radius; g_border = border; g_border_w = border_w; g_vignette = vignette < 0 ? 0 : vignette > 1 ? 1 : vignette;
 }
-/* [0] the textures drawn with (bits: background, line, corner, side, title letters, round buttons, menu font), [1..4]
+/* [0] the textures drawn with (bits: background, line, corner, side, title letters, round buttons, menu font, menu
+ * cursor, tracking arrow, compass letters, dial, day orbs), [1..4]
  * the map on screen (x0, y0, x1, y1), [5..6] the canvas, [7] frames drawn, [8] draws replayed, [9] draws held, [10]
  * windows drawn, [11..12] the back buffer, [13] the window type drawn (1..8), [14] the window pieces read from the
  * game's files (bits: type t's piece i at t * 4 + i), [15] the sheets read (bits) */
