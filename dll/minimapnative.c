@@ -264,7 +264,10 @@ static int bg_type(const uint32_t *px) {
     }
     return best;
 }
+static int g_find_type = 1;                  /* (off only in the replay tool, to draw a given type) */
+EXPORT void mmn_test_find_type(int on) { g_find_type = on; }
 static void find_type(IDirect3DBaseTexture8 *b) {
+    if (!g_find_type) return;
     textures_make();                             /* (the backgrounds decoded once the game's files are read) */
     if (!g_made) return;
     if (++g_tseen_age > 60 * 5 * 50) { g_ntseen = 0; g_tseen_age = 0; }   /* (forgotten now and then) */
@@ -354,20 +357,20 @@ static void rp_set(rp_t *p, IDirect3DBaseTexture8 *t, float u0, float v0, float 
 /* the window type in use, from its textures (made from the DAT) */
 static int recipe_build(recipe_t *r, int type) {
     for (int i = 0; i < T_TITLE; i++) if (!g_t[i]) return 0;
-    const DWORD (*c)[4] = TYPECOL[type].c;
+    const DWORD (*c)[4] = TYPECOL[type].c, *d = TYPECOL[type].dst;
     const float k = 1 / 32.0f;
     memset(r, 0, sizeof *r);
 #define C(i) c[i][0], c[i][1], c[i][2], c[i][3]
-    rp_set(&r->p[P_BG], g_t[T_BG], 0, 0, 0, 0, 1 / 128.0f, 1 / 128.0f, 0, 0, C(P_BG), D3DBLEND_INVSRCALPHA, D3DBLENDOP_ADD);
-    rp_set(&r->p[P_TOP], g_t[T_LINE], 0, k, 0, 6 * k, k, 0, 0, 5, C(P_TOP), D3DBLEND_ONE, D3DBLENDOP_ADD);
-    rp_set(&r->p[P_BOT], g_t[T_LINE], 0, 26 * k, 0, 31 * k, k, 0, 0, 5, C(P_BOT), D3DBLEND_ONE, D3DBLENDOP_ADD);
-    rp_set(&r->p[P_TL], g_t[T_CORNER], k, k, 25 * k, 25 * k, 0, 0, 24, 24, C(P_TL), D3DBLEND_ONE, D3DBLENDOP_ADD);
-    rp_set(&r->p[P_TR], g_t[T_CORNER], 7 * k, k, 31 * k, 25 * k, 0, 0, 24, 24, C(P_TR), D3DBLEND_ONE, D3DBLENDOP_ADD);
-    rp_set(&r->p[P_BL], g_t[T_CORNER], k, 7 * k, 25 * k, 31 * k, 0, 0, 24, 24, C(P_BL), D3DBLEND_ONE, D3DBLENDOP_ADD);
-    rp_set(&r->p[P_BR], g_t[T_CORNER], 7 * k, 7 * k, 31 * k, 31 * k, 0, 0, 24, 24, C(P_BR), D3DBLEND_ONE, D3DBLENDOP_ADD);
-    rp_set(&r->p[P_SL], g_t[T_SIDE], k, 0, 6 * k, 0, 0, k, 5, 0, C(P_SL), D3DBLEND_ONE, D3DBLENDOP_ADD);
-    rp_set(&r->p[P_SR], g_t[T_SIDE], 26 * k, 0, 31 * k, 0, 0, k, 5, 0, C(P_SR), D3DBLEND_ONE, D3DBLENDOP_ADD);
-    rp_set(&r->p[P_GAP], g_t[T_LINE], 0, k, 0, 5 * k, k, 0, 0, 4, C(P_GAP), D3DBLEND_ONE, D3DBLENDOP_REVSUBTRACT);
+    rp_set(&r->p[P_BG], g_t[T_BG], 0, 0, 0, 0, 1 / 128.0f, 1 / 128.0f, 0, 0, C(P_BG), d[P_BG], D3DBLENDOP_ADD);
+    rp_set(&r->p[P_TOP], g_t[T_LINE], 0, k, 0, 6 * k, k, 0, 0, 5, C(P_TOP), d[P_TOP], D3DBLENDOP_ADD);
+    rp_set(&r->p[P_BOT], g_t[T_LINE], 0, 26 * k, 0, 31 * k, k, 0, 0, 5, C(P_BOT), d[P_BOT], D3DBLENDOP_ADD);
+    rp_set(&r->p[P_TL], g_t[T_CORNER], k, k, 25 * k, 25 * k, 0, 0, 24, 24, C(P_TL), d[P_TL], D3DBLENDOP_ADD);
+    rp_set(&r->p[P_TR], g_t[T_CORNER], 7 * k, k, 31 * k, 25 * k, 0, 0, 24, 24, C(P_TR), d[P_TR], D3DBLENDOP_ADD);
+    rp_set(&r->p[P_BL], g_t[T_CORNER], k, 7 * k, 25 * k, 31 * k, 0, 0, 24, 24, C(P_BL), d[P_BL], D3DBLENDOP_ADD);
+    rp_set(&r->p[P_BR], g_t[T_CORNER], 7 * k, 7 * k, 31 * k, 31 * k, 0, 0, 24, 24, C(P_BR), d[P_BR], D3DBLENDOP_ADD);
+    rp_set(&r->p[P_SL], g_t[T_SIDE], k, 0, 6 * k, 0, 0, k, 5, 0, C(P_SL), d[P_SL], D3DBLENDOP_ADD);
+    rp_set(&r->p[P_SR], g_t[T_SIDE], 26 * k, 0, 31 * k, 0, 0, k, 5, 0, C(P_SR), d[P_SR], D3DBLENDOP_ADD);
+    rp_set(&r->p[P_GAP], g_t[T_LINE], 0, k, 0, 5 * k, k, 0, 0, 4, C(P_GAP), d[P_GAP], D3DBLENDOP_REVSUBTRACT);
 #undef C
     r->letter = TYPECOL[type].letter;
     r->have = (1 << NP) - 1;

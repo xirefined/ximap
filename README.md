@@ -35,8 +35,8 @@ afterwards, straight onto the screen. minimapnative's DLL (`dll\minimapnative.c`
    each type's background, lines, corners and sides from `ROM\0\14` to `ROM\0\21`, the title letters, round
    buttons and menu font from `ROM\119\51`), found by name, as the DXT bytes the game itself uploads; nothing is
    copied or written beside them. hdui knows textures by those bytes, so with hdui they are in HD too. The way each
-   type draws them (its fades and colours) is measured from captures of the game's windows (`dll\typecol.h`; a type
-   not yet measured uses type 1's).
+   type draws them (its fades, colours and blending: type 7 blends its frame over the background where the others
+   add it) is measured from captures of the game's windows, all eight (`dll\typecol.h`).
 4. It knows the window type the game is set to from the game's own windows: when the game draws in its interface
    with a 128x128 texture, its pixels (in whatever format the game keeps it) are compared with the eight types'
    backgrounds read from the files. The texture is only read, never copied. Until the game draws a window, it is

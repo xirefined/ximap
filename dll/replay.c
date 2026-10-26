@@ -200,6 +200,8 @@ int main(int argc, char **argv) {
         for (int a = 4; a < argc; a++) if (!strncmp(argv[a], "dat=", 4)) ffxi = argv[a] + 4;
         if (datload) { int sh = 0; unsigned mask = datload(ffxi, &sh); printf("game files: window pieces %08x, sheets %x\n", mask, sh); }
         for (int a = 4; a < argc; a++) if (!strncmp(argv[a], "type=", 5) && wtype) wtype(atoi(argv[a] + 5));
+        void (*findtype)(int) = (void *)GetProcAddress(m, "mmn_test_find_type");
+        for (int a = 4; a < argc; a++) if (!strcmp(argv[a], "nofind") && findtype) findtype(0);   /* the type= one, whatever the capture's */
         void (*turnf)(int, int) = (void *)GetProcAddress(m, "mmn_turn");
         for (int a = 4; a < argc; a++) if (!strcmp(argv[a], "camera") && turnf) turnf(1, 0);   /* the map turned to the camera */
         void (*buttons)(int, int, int) = (void *)GetProcAddress(m, "mmn_buttons");
