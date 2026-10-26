@@ -105,11 +105,36 @@ function track.update(lib, s, zone)
     lib.mmn_track_name(track.index ~= nil and track.name(track.index) or '');
 end
 
--- the target's name: from the entity list, or else as the Wide Scan list gave it
+-- the zone's entities' names by index, from the game's files (its npc list, as Ashita's ffxi.dats finds it: 32-byte
+-- entries, a 28-byte name then the id, its index the id's low 12 bits); read once a zone, when first needed
+local zone_names, zone_names_of = {}, nil;
+local function zone_name(index)
+    local zone = nil;
+    pcall(function () zone = AshitaCore:GetMemoryManager():GetParty():GetMemberZone(0); end);
+    if (zone == nil or zone == 0) then return nil; end
+    if (zone_names_of ~= zone) then
+        zone_names, zone_names_of = {}, zone;
+        pcall(function ()
+            local file = require('ffxi.dats').get_zone_npclist(zone, 0);
+            local f = file and file ~= '' and io.open(file, 'rb') or nil;
+            if (f == nil) then return; end
+            local data = f:read('*a'); f:close();
+            for o = 1, #data - 0x1F, 0x20 do
+                local nm = data:sub(o, o + 27):gsub('%z.*', '');
+                local id = struct.unpack('L', data, o + 28);
+                if (nm ~= '') then zone_names[bit.band(id, 0x0FFF)] = nm; end
+            end
+        end);
+    end
+    return zone_names[index];
+end
+
+-- the target's name: from the entity list, as the Wide Scan list gave it, or from the zone's list in the game's files
+-- (a target tracked from before the addon loaded, far away)
 function track.name(index)
     local ok, n = pcall(function () return AshitaCore:GetMemoryManager():GetEntity():GetName(index); end);
     if (ok and type(n) == 'string' and n ~= '') then return n; end
-    return track.names[index] or '';
+    return track.names[index] or zone_name(index) or '';
 end
 
 -- the game's track packets, and its Wide Scan list (0x0F4: an entry's index at 0x04, its name at 0x0C, 16 bytes)

@@ -1032,7 +1032,8 @@ static void draw_ours(void) {
             if (beside && tl < tk * 0.75f) { lown = 1; lx1 = X1 - 8; tl = fminf(tk, (lx1 - lx0) / need); }
         }
     }
-    float labrow = lab && lown ? ceilf(NAME_ROOM * tl) : 0, namerow = name ? ceilf(NAME_ROOM * tk) : 0;
+    float tn = lab ? tl : tk;                    /* (the name the line's size: all the window's text alike) */
+    float labrow = lab && lown ? ceilf(NAME_ROOM * tl) : 0, namerow = name ? ceilf(NAME_ROOM * tn) : 0;
     if (!g_shape) {
         if (top) Y0 -= BTN_ROOM;
         Y1 += (beside ? BTN_ROOM : 0) + labrow + namerow;
@@ -1073,7 +1074,7 @@ static void draw_ours(void) {
             draw_text(px, ly, lplace, lx1, 0xc0808080, tl);
         }
     }
-    if (name) draw_text(X0 + 8, floorf(Y1 - 7 - 11 * tk) + 0.5f, g_name, X1 - 8, 0xc0808080, tk);
+    if (name) draw_text(X0 + 8, floorf(Y1 - 7 - 11 * tn) + 0.5f, g_name, X1 - 8, 0xc0808080, tn);
     draw_btn_cursor();
     states_set(&keep); states_release(&keep);
     g_alpha = keep_alpha;

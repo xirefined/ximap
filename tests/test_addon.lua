@@ -108,6 +108,11 @@ ffi.load = function () return {
     end,
 } end
 
+-- the zone's npc list in the game's files, stood in for: one entry, "Leech" (the stand-in struct reads its id as 249)
+do
+    local f = io.open(install .. '/npclist.dat', 'wb'); f:write('Leech' .. string.rep('\0', 23) .. '\249\0\0\0'); f:close()
+    package.loaded['ffxi.dats'] = { get_zone_npclist = function () return install .. '/npclist.dat' end }
+end
 local fails = 0
 status_room = nil
 local function check(what, ok) if not ok then fails = fails + 1; print('FAIL ' .. what) else print('ok   ' .. what) end end
@@ -194,6 +199,7 @@ events.d3d_present()
 check('tracked, but the map not learned yet: no marker', cfg.track and cfg.track[1] == 0)
 for i = 1, 12 do player_x = i * 1.5; player_y = i * (i % 3); events.d3d_present() end
 check('the map learned: the target at its map point', cfg.track[1] == 1 and math.abs(cfg.track[2] - 0.749) < 1e-4 and math.abs(cfg.track[3] - 0.251) < 1e-4)
+check('a target tracked before any Wide Scan list: its name from the zone\'s list in the game\'s files', cfg.name == 'Leech')
 events.packet_out({ id = 0x0F6, data = '' }); events.d3d_present()
 check('the game\'s track cancelled: no marker', cfg.track[1] == 0)
 check('the compass letters on, at their own size', cfg.compass and cfg.compass[1] == 1 and cfg.compass[2] == 1 and cfg.compass[3] == 1)
