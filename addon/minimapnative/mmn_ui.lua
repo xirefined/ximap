@@ -114,7 +114,7 @@ function ui.draw(env)
         section('The map (the Minimap plugin\'s settings)');
         if (not plugin.loaded()) then imgui.TextWrapped('The Minimap plugin is not loaded (/load minimap).'); end
         local z = { main_val('zoom', 1) };
-        if (imgui.SliderFloat(('Zoom in this zone##mmn_zoom'):fmt(), z, 0.1, 6.0, '%.2f')) then
+        if (imgui.SliderFloat('Zoom in this zone##mmn_zoom', z, 0.1, 6.0, '%.2f')) then
             set_ini('main', 'zoom', z[1]); plugin.command(('/minimap zoom %.2f'):fmt(z[1]));
             if (env.zone ~= nil) then s.zoom[tostring(env.zone)] = z[1]; env.save(); end
         end

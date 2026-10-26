@@ -2,8 +2,8 @@
 * minimapnative - Ashita's Minimap plugin (atom0s) drawn as part of FINAL FANTASY XI's own interface: the map sits
 * in a window of the game's own kind (its background, silver lines and title letters), drawn into the game's
 * interface layer with the game's own textures, under every game window, in whichever window type the game is set to
-* (found from the game's own windows as it draws them, so it changes when the game's does). A larger map makes a larger window;
-* its lines and title stay the size of the game's interface. With hdui loaded, the window and the map are drawn in
+* (found from the game's own windows as it draws them, so it changes when the game's does). A larger map makes a
+* larger window; its lines and title stay the size of the game's interface. With hdui loaded, the window and the map are drawn in
 * HD by hdui like the rest of the interface; without it, as the game draws its windows.
 * Also does what the minimapcontrol addon (onimitch, MIT) does: hides the map in menus, fights, cutscenes... and
 * remembers its zoom in each zone (use one or the other).
@@ -14,6 +14,12 @@
 *   /mmn title <word>          the window's title ("none" for none)
 *   /mmn radius <n> | vignette <0..1> | border <RRGGBB | off>   the map's corners, darkening and border
 *   /mmn turn north | me | camera   the map north up, turned with the character, or with the camera
+*   /mmn buttons on | off | above | below   the zoom buttons, and their row above the map or below it
+*   /mmn compass on | north | off   the compass's letters on the map's edge (or N alone)
+*   /mmn compass replace | keep     the window in the game's compass's place, instead of it, or not
+*   /mmn time on | off | place on | off | text <0.4..2>   the day and time, where you are, and the text's size
+*   /mmn effect game | fade | instant   how it opens and closes (with the game's Window Effect on)
+*   /mmn frame <0..1>          the window's own opacity (0: no window, only what is in it)
 *   /mmn on | off              minimapnative on or off (off: the plugin draws its map itself again)
 *
 * Files: minimapnative-<version>.dll, mmn_*.lua. The window's pieces are read from the game's own files (its ROM
@@ -22,7 +28,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.14.2';
+addon.version   = '0.14.3';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -66,7 +72,7 @@ ffi.cdef[[
     void mmn_track_name(const char* name);
     void mmn_track(int on, float u, float v, uint32_t colour);
     int mmn_map_point(double* out, int n);
-    void mmn_turn(int turn, int flip);
+    void mmn_turn(int turn);
     void mmn_style(float radius, uint32_t border, float border_w, float vignette);
 ]]
 
@@ -130,9 +136,6 @@ local function remove_old_dlls()
             if (v ~= addon.version) then os.remove(('%s\\minimapnative-%s.dll'):fmt(dir, v)); end
         end
     end
-    -- (before 0.9 the window's pieces were copies kept here: now read from the game's files)
-    os.remove(dir .. '\\window.bin');
-    for i = 0, 6 do os.remove(('%s\\window%d.bin'):fmt(dir, i)); end
 end
 
 local function read_status()
@@ -160,7 +163,7 @@ local function apply_config(alpha)
     lib.mmn_layout(s.x >= 0 and s.x or 0, s.y >= 0 and s.y or 0, (s.x >= 0 and s.y >= 0) and s.size or 0);
     local bc = s.border and hex_color(s.border_color) or 0;
     lib.mmn_style(s.radius, bc or 0, s.border_width, s.vignette);
-    lib.mmn_turn(s.turn == 'camera' and 1 or 0, 0);
+    lib.mmn_turn(s.turn == 'camera' and 1 or 0);
 end
 
 -- the plugin told where the map is and how large (in screen pixels), when that changed
@@ -207,7 +210,6 @@ local function game_config(id)
 end
 local function window_effect_off() return game_config(164) == 1; end
 
--- the compass's replacement comes and goes at once (not with the compass's animation)
 -- how the window opens and closes: 'game' (as the game's windows, in the DLL), 'fade' or 'instant'; with the game's
 -- Window Effect off, or no window to see (its opacity 0), at once
 local function motion()
@@ -245,8 +247,9 @@ local function status_lines()
     out[#out + 1] = ('Last button sound: result %d, device %08x, volume %.1f dB, status %x, focus %s, game in front %s, click %s.'):fmt(
         sl[0], sl[1], sl[2] / 100, sl[3], sl[4] == 1 and 'global' or 'game only', sl[5] == 1 and 'yes' or 'no', sl[6] == 1 and 'game\'s' or 'click.wav');
     local we = game_config(164);
-    out[#out + 1] = we == nil and 'The game\'s Window Effect could not be read: the map fades in and out.'
-        or ('The game\'s Window Effect is %s (config 164 = %d): the map %s.'):fmt(we == 1 and 'off' or 'on', we, we == 1 and 'shows and hides at once' or 'fades in and out');
+    local how = ({ game = 'opens and closes as the game\'s windows do', fade = 'fades in and out', instant = 'shows and hides at once' })[motion()];
+    out[#out + 1] = we == nil and ('The game\'s Window Effect could not be read (taken as on): the map %s.'):fmt(how)
+        or ('The game\'s Window Effect is %s (config 164 = %d): the map %s.'):fmt(we == 1 and 'off' or 'on', we, how);
     return out;
 end
 
@@ -269,8 +272,8 @@ local function make_sounds()
     if (s.click == '' and ashita.fs.exists(dir .. '\\click.wav')) then s.click = 'click.wav'; save(); end
 end
 
-ashita.events.register('load', 'mmn_load', function ()
-    s = settings.load(defaults);
+-- settings saved by older versions, brought up to date (at load, and when another character's are loaded)
+local function migrate()
     -- (before 0.13 the window could be a circle: now the square's corners rounded all the way)
     if (s.shape ~= nil) then if (s.shape == 'circle') then s.radius = math.floor(s.size / 2); end s.shape = nil; save(); end
     -- (before 0.14.1 replacing the compass had its own choice: now the one for both)
@@ -278,7 +281,12 @@ ashita.events.register('load', 'mmn_load', function ()
         if (s.replace_motion == 'instant') then s.show_motion = 'instant'; elseif (s.replace_motion == 'animate') then s.show_motion = 'fade'; end
         s.replace_motion = nil; save();
     end
-    settings.register('settings', 'mmn_settings_update', function (n) if (n ~= nil) then s = n; sent = {}; control.resend(); end end);
+end
+
+ashita.events.register('load', 'mmn_load', function ()
+    s = settings.load(defaults);
+    migrate();
+    settings.register('settings', 'mmn_settings_update', function (n) if (n ~= nil) then s = n; migrate(); sent = {}; control.resend(); end end);
     if (not s.imported) then                    -- minimapcontrol's settings for this character, if it had any
         local name = AshitaCore:GetMemoryManager():GetParty():GetMemberName(0);
         local id = AshitaCore:GetMemoryManager():GetParty():GetMemberServerId(0);
@@ -320,9 +328,13 @@ ashita.events.register('unload', 'mmn_unload', function ()
         say('minimapnative is off. Another addon hooked the game\'s graphics after it, so it stays in place doing nothing until it is loaded again.');
     end
     lib = nil;
-    -- the plugin's own opacities back (minimapnative may have faded it out)
+    -- the plugin's own opacities back (minimapnative may have faded it out), and its map where it was put (replacing
+    -- the compass, minimapnative had moved it there)
     local o = s.opacity;
     AshitaCore:GetPluginManager():RaiseEvent('minimap', struct.pack('Lffffff', 0x01, o.map, 0, o.arrow, o.monsters, o.npcs, o.players):totable());
+    if (s.replace_compass and s.x >= 0 and s.y >= 0 and st.cw > 0) then
+        plugin.command(('/minimap pos %d %d'):fmt(math.floor(s.x * k() + 0.5), math.floor(s.y * k() + 0.5)));
+    end
 end);
 
 ashita.events.register('packet_in', 'mmn_packet_in', function (e)
@@ -343,18 +355,18 @@ ashita.events.register('d3d_present', 'mmn_present', function ()
     place();
     -- (shown whatever the rules only while it is being dragged into place: else they apply, the settings window open or not)
     -- (the compass replaced: shown as the game shows its compass, never in a cutscene, whatever the rules)
+    local m = motion();
     local by = nil;
-    if (s.replace_compass) then                 -- (as much as the compass shows; with Window Effect off, all or nothing: gone as
-        by = control.in_event() and 0 or lib.mmn_compass_seen();   -- soon as the compass starts to go, back once it is all there)
-        -- (coming and going at once: the DLL decides, in the same frame as the compass; the map is not faded here)
-        if (replace_snap()) then by = control.in_event() and 0 or 1; end
+    if (s.replace_compass) then                 -- (fading: as much as the compass shows; else the DLL decides, in the same
+        by = control.in_event() and 0 or lib.mmn_compass_seen();   -- frame as the compass, and the map is not faded here)
+        if (m ~= 'fade') then by = control.in_event() and 0 or 1; end
     end
     -- (as the game's windows: in the DLL, told here whether it is wanted shown (replacing the compass, the DLL decides by
     -- the compass), the plugin's map kept drawn while it closes)
-    local effect = motion() == 'game';
+    local effect = m == 'game';
     local hold = effect and lib.mmn_effect_step() > 0.001;
     -- (shown while the settings window is open, whatever the rules: it shows what is being set)
-    local fade = control.update(s, ui.open[1] and not s.replace_compass, motion() ~= 'fade' or s.replace_compass, by, hold);   -- (as the compass: at once)
+    local fade = control.update(s, ui.open[1] and not s.replace_compass, m ~= 'fade' or s.replace_compass, by, hold);
     lib.mmn_effect(effect and 1 or 0, fade > 0.5 and 1 or 0);
     apply_config((effect and hold) and 1 or fade);
     map_shown = s.on and st.map and fade > 0.01;

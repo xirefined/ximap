@@ -1,5 +1,5 @@
 --[[
-* minimapnative - the zoom buttons under the map: the mouse over them (hover, press, release), the zoom they change
+* minimapnative - the zoom buttons (below the map, or above it): the mouse over them (hover, press, release), the zoom they change
 * (the plugin's, kept for the zone), and the game's own sounds: one when the mouse comes onto a button, one when it
 * is pressed.
 --]]

@@ -14,7 +14,7 @@ static const char *const DP_NAME[DP_N] = { "newtex", "hfr1", "corner", "vfr1", "
 static const struct { int w, h, dxt; } DP_SIZE[DP_N] = { { 128, 128, 1 }, { 32, 32, 1 }, { 32, 32, 1 }, { 32, 32, 1 },
                                                           { 256, 256, 3 }, { 64, 64, 1 }, { 256, 256, 3 }, { 64, 64, 3 }, { 64, 64, 3 }, { 32, 32, 3 }, { 32, 32, 3 }, { 64, 64, 1 } };
 #define DAT_TYPES 8
-typedef struct { uint8_t *blocks; DWORD bytes; uint64_t hash; } datpiece_t;
+typedef struct { uint8_t *blocks; uint64_t hash; } datpiece_t;
 static datpiece_t g_win_dat[DAT_TYPES][4];      /* each window type's background, line, corner, side */
 #define DAT_SHEETS 8
 static datpiece_t g_sheet_dat[DAT_SHEETS];      /* title letters, round buttons, menu font, menu cursor, tracking arrow, compass letters, compass dial, days' orbs */
@@ -56,7 +56,7 @@ static int dat_find(const char *path, const int *want, int nwant, datpiece_t *ou
                 if (bytes != need || q + 12 + need > d + o + size) continue;
                 out[i].blocks = malloc(need);
                 if (!out[i].blocks) continue;
-                memcpy(out[i].blocks, q + 12, need); out[i].bytes = need;
+                memcpy(out[i].blocks, q + 12, need);
                 out[i].hash = dat_fnv(out[i].blocks, need);
                 found++;
             }

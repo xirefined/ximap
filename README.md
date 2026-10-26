@@ -31,13 +31,13 @@ afterwards, straight onto the screen. minimapnative's DLL (`dll\minimapnative.c`
    the map turns behind the crop and fills it. Then the vignette and border, the plugin's dots and arrow (moved with the
    map, keeping their size), and the window's lines and title over its edge.
 3. It draws the window the way the game draws its windows in the window type it is set to. Each type has its own
-   textures, colours and fades: the textures are read from the game's own files when the addon loads (read-only:
-   each type's background, lines, corners and sides from `ROM\0\14` to `ROM\0\21`, the title letters, round
-   buttons, menu font, menu cursor, compass pieces and day orbs from `ROM\119\51` (or another language's copy)),
-   found by name, as the DXT bytes the game itself uploads; the files are only read, and nothing is copied or written
-   beside them. A tracked target's name can come from the zone's entity list in the same files. hdui knows textures by those bytes, so with hdui they are in HD too. The way each
-   type draws them (its fades, colours and blending: type 7 blends its frame over the background where the others
-   add it) is measured from captures of the game's windows, all eight (`dll\typecol.h`).
+   textures, colours and fades: the textures are read from the game's own files when the addon loads (read-only: each
+   type's background, lines, corners and sides from `ROM\0\14` to `ROM\0\21`, the title letters, round buttons, menu
+   font, menu cursor, compass pieces and day orbs from `ROM\119\51` (or another language's copy)), found by name, as the
+   DXT bytes the game itself uploads; the files are only read, and nothing is copied or written beside them. A tracked
+   target's name can come from the zone's entity list in the same files. hdui knows textures by those bytes, so with
+   hdui they are in HD too. The way each type draws them (its fades, colours and blending: type 7 blends its frame over
+   the background where the others add it) is measured from captures of the game's windows, all eight (`dll\typecol.h`).
 4. It knows the window type the game is set to from the game's own windows: when the game draws in its interface
    with a 128x128 texture, its pixels (in whatever format the game keeps it) are compared with the eight types'
    backgrounds read from the files. The texture is only read, never copied. Until the game draws a window, it is
@@ -64,18 +64,21 @@ its own). Then, in game (your steps):
 
 1. `/addon unload minimapcontrol` (minimapnative replaces it), and `/addon load minimapnative`, before or after hdui
    (either order works). To load it every time, put that line in your Ashita script in place of minimapcontrol's.
-2. `/mmn` opens the settings window: the map's size, the padding and where it sits (or tick "Drag the map to move
-   it"); the map's edge (its corner radius, up to half its size for a round map in the square window, a border with
-   its colour in hex, a vignette); the title; and the plugin's own settings (zoom, wheel step, turning the map, which dots, their colours).
-   The plugin's theme does not matter: minimapnative crops the map itself and draws its own window.
+2. `/mmn` opens the settings window: replacing the game's compass and how the window opens and closes; the day,
+   time and place, the zoom buttons' row and the text's size; the map's size, the padding and where it sits (or
+   tick "Drag the map to move it"); the compass letters and the tracking marker; the window's opacity; the map's edge
+   (its corner radius, up to half its size for a round map in the square window, a border with its colour in hex, a
+   vignette); the title; when the map shows; and the plugin's own settings (zoom, wheel step, turning the map, which
+   dots, their colours). The plugin's theme does not matter: minimapnative crops the map itself and draws its own
+   window.
 
-Zoom buttons: a minus and a plus at the window's bottom right, two of the game's round buttons (as on its config
-pages) drawn as the game draws them, lit orange when the mouse is over one and pressed down when clicked. Each press
-zooms the map a step (`zoom_step`, 0.25) for the zone you are in. The click
-they make is the game's own: once the game has played its button click (click any of its buttons), minimapnative
-plays that same sound through the game, at the game's volume. The hover is the game's se000001 at 48 kHz, made once
-from the game's files into the addon's folder and played at the volume the game gives its click. The "Button sounds"
-slider takes them down from there; with the game's sound off (its configuration) they make none.
+Zoom buttons: a minus and a plus at the right of the window's bottom row (or of a row above the map), two of the game's
+round buttons (as on its config pages) drawn as the game draws them, lit orange when the mouse is over one and pressed
+down when clicked. Each press zooms the map a step (`zoom_step`, 0.25) for the zone you are in. The click they make is
+the game's own: once the game has played its button click (click any of its buttons), minimapnative plays a copy of that
+sound (click.wav until then, if there is one), at the game's volume. The hover is the game's se000001 at 48 kHz, made
+once from the game's files into the addon's folder and played at the volume the game gives its click. The "Button
+sounds" slider takes them down from there; with the game's sound off (its configuration) they make none.
 
 With a controller (XInput): the zoom buttons are a stop in the game's own Y cycle (the chat log, the buffs, the menu
 when it is open), right after the buffs, while the map is shown. Left and right move between minus and plus, A zooms,
@@ -83,11 +86,11 @@ and Y moves on (B gives the cursor back where it was); while the buttons have th
 presses, and any other button goes to the game and gives it the cursor back. The sticks are left to the game.
 
 The tracked target (the game's Wide Scan track) is on the map as the compass shows it: the compass's tracking arrow,
-pointing down, its tip at the target's place, or astride the map's edge (on the line toward it, over the window's
-frame) when it is further than the map shows. It and the menu cursor on the zoom buttons animate as the game's own do: in the frame the game shows,
-and when the game shows none, on in the order and at the pace learned from it. Where a place is on the map is learned as you walk (the Minimap plugin keeps you at its
-middle; your position against the map there gives the map's scale and place), and kept for each zone: in a zone not
-seen yet, walk a few yalms first.
+pointing down, its tip at the target's place, or astride the map's edge (on the line toward it, over the window's frame)
+when it is further than the map shows. It and the menu cursor on the zoom buttons animate as the game's own do: in the
+frame the game shows, and when the game shows none, on in the order and at the pace learned from it. Where a place is on
+the map is learned as you walk (the Minimap plugin keeps you at its middle; your position against the map there gives
+the map's scale and place), and kept for each zone: in a zone not seen yet, walk a few yalms first.
 
 The compass's directions: its own N, E, S and W (N in red) astride the map's edge, each where its direction is on
 the map, so they turn with it, or only N (`/mmn compass on | north | off`, or in `/mmn`), drawn with the game's
@@ -108,13 +111,13 @@ it; it shows whenever the game shows its compass, and never in cutscenes. It ove
 place options and "When the map shows". It comes and goes at once with the game's Window Effect off and
 with the Window Effect on, as set in "Opens and closes" (below).
 
-With the game's Window Effect off (Config > Windows > Shared), the map shows and hides at once, as the game's windows do.
-With it on, the window opens and closes as the game's windows do (measured from the game's own drawing): it grows
-from its middle, empty, over about 0.4 s, with a faint copy of it growing past it and fading, and the map, buttons
-and text show once it is open; closing, the same backwards at half opacity, its contents gone at once. Or it fades
-in and out (replacing the compass: as much as the compass shows), or comes and goes at once (`/mmn effect
-game | fade | instant`, or "Opens and closes" in `/mmn`, under The window). With the window's opacity at 0 there is no
-window to animate: the map comes and goes at once.
+With the game's Window Effect off (Config > Windows > Shared), the map shows and hides at once, as the game's windows
+do. With it on, the window opens and closes as the game's windows do (measured from the game's own drawing): it grows
+from its middle, empty, over about 0.4 s, with a faint copy of it growing past it and fading, and the map, buttons and
+text show once it is open; closing, the same backwards at half opacity, its contents gone at once. Or it fades in and
+out (replacing the compass: as much as the compass shows), or comes and goes at once (`/mmn effect game | fade |
+instant`, or "Opens and closes" in `/mmn`, under The window). With the window's opacity at 0 there is no window to
+animate: the map comes and goes at once.
 
 The window's own opacity (its background, frame and title) is apart from the map's, the buttons' and the text's: a
 slider in `/mmn`, or `/mmn frame <0..1>` (0: no window, only what is in it).
@@ -123,7 +126,7 @@ Commands: `/mmn`, `/mmn status`, `/mmn on | off`, `/mmn size <n>`, `/mmn pad <n>
 `/mmn title <word> | none`, `/mmn radius <n>`, `/mmn vignette <0..1>`, `/mmn border <RRGGBB | AARRGGBB | off>`,
 `/mmn turn north | me | camera`, `/mmn buttons on | off`, `/mmn compass on | north | off`, `/mmn time on | off`,
 `/mmn place on | off`, `/mmn buttons above | below` (the zoom buttons in a row of their own at its
-top, the bottom row the line's alone), `/mmn compass replace | keep`,
+top, the bottom row the line's alone), `/mmn compass replace | keep`, `/mmn effect game | fade | instant`,
 `/mmn frame <0..1>`, `/mmn text <0.4..2>` (the window's text, time, place and tracked name, smaller or larger than
 the size it takes from the window's).
 Sizes are in the game's interface units (a 95-unit map is about 360 pixels at 4K).
@@ -144,17 +147,19 @@ dll\replay.exe <capture.txt> out.bmp dll\minimapnative-<version>.dll radius=47 f
 
 `forcemap` makes the plugin's draws opaque (captures are often taken with a menu open, when the map is faded out);
 `dat=<the game's folder>` is where the window's pieces are read from (the game's folder on this PC by default) and
-`type=1..8` the window type drawn; `turn=<degrees>` turns the plugin's map draw as "turn the map with me" does; `x= y= size= radius= border= bw=
-vignette=` set the map's place and look. `tests\test_addon.lua` runs the addon under LuaJIT with a
+`type=1..8` the window type drawn; `x= y= size= radius= border= bw= vignette=` set the map's place and look. Every
+option (hdui's load order, the time and place line, a tracked name, replacing the compass, the Window Effect at a
+step, ...) is listed at the top of `dll\replay.c`. `tests\test_addon.lua` runs the addon under LuaJIT with a
 stand-in Ashita; `tests\test_dat.exe <dll> <the game's folder>` checks the pieces read from the game's files;
 `python tests\test_layout.py [dll] [capture.txt]` plays hdui's in-game captures (the newest with the map and the
 compass in it) through `replay.exe` with different options and checks the window's layout and drawing: the padding,
 the rows, the text size, buttons above, round corners, the window's opacity, docking in the compass's place.
 `tools\install.ps1` runs all of them before it installs.
 
-### Measuring a window type
+### Measuring a window type (how `typecol.h` was made)
 
-With the game set to the window type and a titled window on screen, `/hdui capture`. minimapnative 0.8's learner
+Done once, for all eight types: kept for the record. With the game set to the window type and a titled window on
+screen, `/hdui capture`. minimapnative 0.8's learner
 (the build before 0.9, with the replay tool of commit 030bba0) replayed on that capture with `cache=<folder>` writes
 the recipe it learned to `<folder>\window.bin`; then
 
@@ -169,11 +174,20 @@ DLL's). Rebuild, and replay the capture with `type=<type>` to compare with the g
 
 | Path | What |
 |---|---|
-| `dll\minimapnative.c` | the DLL: holding the plugin's draws, drawing the window and the map in the canvas |
-| `dll\letters.h` | where each title letter is on the game's title sheet (coordinates measured from captures) |
+| `dll\minimapnative.c` | the DLL: the device hooks, holding the plugin's draws, drawing the window and the map in the canvas, the compass (its line, replacing it), the Window Effect |
+| `dll\dat.h` | reading the window pieces and sheets from the game's DAT files |
+| `dll\buttons.h` | the zoom buttons and the controller's cursor on them |
+| `dll\soundwatch.h` | the buttons' sounds: the game's click seen and copied, its volume followed |
+| `dll\typecol.h` | each window type's colours and blending (numbers, made by `tools\typecol.py`) |
+| `dll\font0.h`, `dll\letters.h` | where each menu-font glyph and title letter is on the game's sheets (numbers) |
 | `dll\replay.c`, `dll\build.sh` | the capture replay tool; the build |
-| `addon\minimapnative\` | the addon: `minimapnative.lua` (loading, commands), `mmn_ui.lua` (settings window), `mmn_plugin.lua` (the plugin's settings and commands), `mmn_control.lua` (minimapcontrol's rules) |
-| `tools\install.ps1` | build, test, install |
+| `addon\minimapnative\` | the addon: `minimapnative.lua` (loading, commands, each frame), `mmn_ui.lua` (settings window), `mmn_control.lua` (when the map shows: minimapcontrol's rules), `mmn_buttons.lua` (the zoom buttons: mouse and controller), `mmn_track.lua` (the tracked target), `mmn_plugin.lua` (the plugin's settings and commands) |
+| `tools\install.ps1` | build, run the tests, install |
+| `tools\typecol.py`, `tools\font0.py`, `tools\spw2wav.py` | made `typecol.h` and `font0.h`; a game sound to WAV |
 | `tests\test_addon.lua` | the addon under a stand-in Ashita |
+| `tests\test_dat.c` | the DAT reader against the game's files |
+| `tests\test_layout.py` | the window's layout and drawing on in-game captures |
+| `ASSETS.md` | where every picture and sound comes from |
+| `addon\minimapnative\LICENSE-minimapcontrol.txt` | minimapcontrol's licence (its rules and menu names are used) |
 
 See [ASSETS.md](ASSETS.md) for where every picture comes from.

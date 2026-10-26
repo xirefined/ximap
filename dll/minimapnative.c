@@ -23,7 +23,8 @@
  * through. Our own draws go through the device's vtable (the top of the chain) like any other call, and pass our
  * hooks by g_self; what the game set is asked of the device the same way (game_rt, game_tex0). So whatever is hooked
  * above or below (hdui, in either order) sees the same, and the load order does not matter.
- * All state lives on the game's render thread. */
+ * The drawing's state lives on the game's render thread; the sound hooks run on the game's sound threads, and what they
+ * share with the buttons' sounds is guarded (soundwatch.h). */
 #define COBJMACROS
 #include <windows.h>
 #include <d3d8.h>
@@ -239,7 +240,7 @@ EXPORT void mmn_window_type(int type) { use_type(type - 1); }
 /* --- the window type the game is set to: its windows' background, against the eight read from its files ----------
  * When the game draws in its interface with a 128x128 texture, that texture's pixels (whatever its format: the game
  * keeps it as DXT1, 16-bit, or uncompressed after fastdxt) are compared with the eight types' backgrounds; one that
- * matches is the type in use. Each texture is looked at once (the answers are forgotten every few seconds, in case
+ * matches is the type in use. Each texture is looked at once (the answers forgotten every 15000 looks, in case
  * the game reuses a texture's place for another), and only read, never kept. */
 static uint32_t px16(unsigned c, D3DFORMAT f) {
     unsigned r, g, b;
@@ -437,7 +438,7 @@ typedef struct {
     DWORD src, dst, op;                      /* blending */
 } rp_t;
 enum { P_BG, P_TOP, P_BOT, P_TL, P_TR, P_BL, P_BR, P_SL, P_SR, P_GAP, NP };
-typedef struct { rp_t p[NP]; DWORD letter; int have; } recipe_t;   /* have: bits of the pieces */
+typedef struct { rp_t p[NP]; DWORD letter; } recipe_t;
 
 #include "typecol.h"                         /* each type's colours (alpha: 0x80 is opaque under modulate x2) */
 static void rp_set(rp_t *p, IDirect3DBaseTexture8 *t, float u0, float v0, float u1, float v1, float du, float dv, float w, float h,
@@ -463,7 +464,6 @@ static int recipe_build(recipe_t *r, int type) {
     rp_set(&r->p[P_GAP], g_t[T_LINE], 0, k, 0, 5 * k, k, 0, 0, 4, C(P_GAP), d[P_GAP], D3DBLENDOP_REVSUBTRACT);
 #undef C
     r->letter = TYPECOL[type].letter;
-    r->have = (1 << NP) - 1;
     return 1;
 }
 /* the recipe to draw with now, or NULL (the game's files not read) */
@@ -552,7 +552,6 @@ static void trim_square(const recipe_t *r, float X0, float Y0, float X1, float Y
     blend(b); quad(lx0, Y1 - b->h, lx1, Y1, 0, b->v0, (lx1 - lx0) * b->du, b->v1, b->c[0], b->c[1], b->c[2], b->c[3]);
     for (int s = 0; s < 2; s++) {
         const rp_t *p = &r->p[s ? P_SR : P_SL];
-        if (!(r->have & (1 << (s ? P_SR : P_SL)))) continue;
         float sy0 = Y0 + (s ? tr->h : tl->h), sy1 = Y1 - (s ? br->h : bl->h), x = s ? X1 - p->w : X0;
         if (sy1 <= sy0) continue;
         blend(p); quad(x, sy0, x + p->w, sy1, p->u0, 0, p->u1, (sy1 - sy0) * p->dv, p->c[0], p->c[1], p->c[2], p->c[3]);
@@ -572,7 +571,7 @@ static void trim_square(const recipe_t *r, float X0, float Y0, float X1, float Y
  * square, its corners rounded as chosen, up to a circle) that never turns: turning the map turns it behind the crop. */
 static float g_lx, g_ly, g_lsize;           /* where the map goes, canvas texels (size 0: where the plugin has it) */
 static float g_radius, g_border_w, g_vignette;
-static int g_turn, g_turn_flip;              /* the map turned to the camera's facing (and, if it shows mirrored, the other way) */
+static int g_turn;                           /* the map turned to the camera's facing */
 static float g_fwd[2] = { 0, 1 };           /* the camera's facing on the ground: x, z of the view's third column */
 static int g_view_seen;                      /* this frame's camera view has been read */
 static DWORD g_border;                       /* ARGB; alpha 0: no border */
@@ -1064,7 +1063,6 @@ static void draw_ours(void) {
     float keep_alpha = g_alpha;
     g_alpha *= (((const mvtx_t *)mv)->c >> 24) / 255.0f;
     float turn = g_turn ? atan2f(g_fwd[0], g_fwd[1]) : 0;      /* camera: its facing up (measured: +x east, +z north) */
-    if (g_turn_flip) turn = -turn;
     p.c = cosf(turn); p.s = sinf(turn);
     p.rr = fminf(fmaxf(g_radius, 0), p.h);
     g_mp_at = g_presents; g_mp[0] = 1; g_mp[1] = maff(&m, 0, p.pcx, p.pcy); g_mp[2] = maff(&m, 1, p.pcx, p.pcy); g_mp[3] = (double)(uintptr_t)mr->st.tex[0];
@@ -1408,7 +1406,7 @@ static void release_all(void) {
 }
 static HRESULT hk_Reset_(int inst, IDirect3DDevice8 *self, D3DPRESENT_PARAMETERS *pp) {
     PASS(Reset_t, H_RESET, self, pp);
-    release_all(); g_cw = g_ch = 0; g_drawn = 0; g_plugin = 0; g_ntseen = 0;
+    release_all(); g_cw = g_ch = 0; g_drawn = 0; g_plugin = 0; g_ntseen = 0; g_hr.on = g_hr.after = 0;
     HRESULT r = NEXT(Reset_t, H_RESET, self, pp);
     read_bb(); g_rt_bb = 1; g_rtw = g_bbw; g_rth = g_bbh;   /* (Reset leaves the back buffer the target) */
     return r;
@@ -1440,6 +1438,7 @@ EXPORT int mmn_install(void *dev) {
     for (int h = 0; h < NH; h++) if (g_top[h] >= MAXI) return 2;
     for (int h = 0; h < NH; h++) { g_stack[h][g_top[h]] = g_vtbl[g_vi[h]]; put(h, g_hookfn[h][g_top[h]]); g_top[h]++; }
     g_fr[0].map_rec = g_fr[1].map_rec = -1;
+    g_restacks = g_cover_frames = 0; g_hr.on = g_hr.after = 0;   /* (the DLL stays loaded: a reload starts these again) */
     sound_hook(1);                               /* (the game's click known when it plays it) */
     g_active = 1;
     read_bb();
@@ -1455,7 +1454,7 @@ EXPORT int mmn_uninstall(void) {
         if (g_vtbl[g_vi[h]] == g_hookfn[h][g_top[h] - 1]) { g_top[h]--; put(h, g_stack[h][g_top[h]]); }
         else clean = 0;
     }
-    release_all();
+    release_all(); g_hr.on = g_hr.after = 0;
     textures_release(); dat_free();
     if (g_vtex) { IDirect3DTexture8_Release(g_vtex); g_vtex = NULL; }
     return clean;
@@ -1484,7 +1483,7 @@ EXPORT void mmn_config(int on, float pad, float alpha, const char *title) {
 EXPORT void mmn_layout(float x, float y, float size) { g_lx = x; g_ly = y; g_lsize = size; }
 /* turn: 0 as the plugin draws it (north up, or the plugin's own turn with the character), 1 to the camera's facing;
  * flip: the other way round */
-EXPORT void mmn_turn(int turn, int flip) { g_turn = turn; g_turn_flip = flip; }
+EXPORT void mmn_turn(int turn) { g_turn = turn; }
 /* the map's look: corner radius (square; texels), a border (ARGB, alpha 0 for none; width in texels), and the
  * vignette's strength (0..1) */
 EXPORT void mmn_style(float radius, DWORD border, float border_w, float vignette) {

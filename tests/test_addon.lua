@@ -98,7 +98,7 @@ ffi.load = function () return {
     mmn_make_wav = function () return 0 end,
     mmn_sound_volume = function (set) return -900 end,
     mmn_play_sound = function (p, g, click) played = { ffi.string(p), click } return 0 end,
-    mmn_turn = function (turn, flip) cfg.turn = turn end,
+    mmn_turn = function (turn) cfg.turn = turn end,
     mmn_layout = function (x, y, size) cfg.layout = { x, y, size } end,
     mmn_style = function (r, b, bw, v) cfg.style = { r, b, bw, v } end,
     mmn_status = function (o, n)                 -- (as the DLL: 16 values, never more than the room given)

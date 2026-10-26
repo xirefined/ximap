@@ -1,10 +1,18 @@
 /* replay: a captured game frame (hdui's "/hdui capture": every device call of one frame, and the textures it bound,
  * saved beside it in tex\) made again on a 4K back buffer through minimapnative, and saved as a BMP: the game's
  * screen as minimapnative would draw it, without the game. Optionally hdui is installed first, as in game.
- *   replay.exe capture.txt out.bmp <minimapnative.dll|-> [hdui=<dll>,<sheet>,<glyphs>,<textures>]
- *              [pad=<texels>] [title=<word>] [alpha=<0..1>] [forcemap] [squaremask]
- *              [x=<texels> y=<texels> size=<texels>] [radius=<texels>] [border=<AARRGGBB>] [bw=<texels>] [vignette=<0..1>]
- * The frame is played three times (the map is held from one frame and drawn in the next); the third is saved. */
+ *   replay.exe capture.txt out.bmp <minimapnative.dll|-> [options]
+ * hdui:      hdui=<dll>,<sheet>,<glyphs>,<textures> (installed first, as loaded in order), hduiafter (after: hdui
+ *            reloaded), restack (minimapnative back above it), reload (minimapnative unloaded and loaded again)
+ * the files: dat=<the game's folder>, type=<1..8> with nofind (that window type, not the capture's)
+ * the look:  pad=, title=<word|->, alpha=<0..1>, x= y= size= (canvas texels), radius=, border=<AARRGGBB>, bw=,
+ *            vignette=<0..1>, frame=<0..1> (the window's opacity), text=<0.4..2>, nobuttons, buttonsabove,
+ *            nolabel, camera (the map turned to the camera), turn=<degrees> (the plugin's map turned)
+ * the state: forcemap (the plugin's draws opaque), squaremask, hover=<0|1>, press=<0|1>, cursor=<0|1>,
+ *            label=<text>,<orb> (_ for spaces), name=<text>, track=<du>,<dv>, replace, compass=<x>,<y>,
+ *            effect=<step>,<opening> (the Window Effect held at a step)
+ * The frame is played three times (the map is held from one frame and drawn in the next); the third is saved. A line
+ * "LAYOUT window ... map ... buttons ..." reports where things went (tests\test_layout.py reads it). */
 #define COBJMACROS
 #include <windows.h>
 #include <d3d8.h>
@@ -130,7 +138,7 @@ static int install_hdui(IDirect3DDevice8 *dev, int argc, char **argv) {
 }
 
 int main(int argc, char **argv) {
-    if (argc < 4) { printf("usage: replay capture.txt out.bmp <minimapnative.dll|-> [hdui=dll,sheet,glyphs,textures] [pad=] [title=] [alpha=]\n"); return 2; }
+    if (argc < 4) { printf("usage: replay capture.txt out.bmp <minimapnative.dll|-> [options] (the options: at the top of replay.c)\n"); return 2; }
     FILE *f = fopen(argv[1], "rb");
     if (!f) { printf("no capture\n"); return 2; }
     fseek(f, 0, SEEK_END); long size = ftell(f); fseek(f, 0, SEEK_SET);
@@ -196,8 +204,8 @@ int main(int argc, char **argv) {
         for (int a = 4; a < argc; a++) if (!strncmp(argv[a], "type=", 5) && wtype) wtype(atoi(argv[a] + 5));
         void (*findtype)(int) = (void *)GetProcAddress(m, "mmn_test_find_type");
         for (int a = 4; a < argc; a++) if (!strcmp(argv[a], "nofind") && findtype) findtype(0);   /* the type= one, whatever the capture's */
-        void (*turnf)(int, int) = (void *)GetProcAddress(m, "mmn_turn");
-        for (int a = 4; a < argc; a++) if (!strcmp(argv[a], "camera") && turnf) turnf(1, 0);   /* the map turned to the camera */
+        void (*turnf)(int) = (void *)GetProcAddress(m, "mmn_turn");
+        for (int a = 4; a < argc; a++) if (!strcmp(argv[a], "camera") && turnf) turnf(1);   /* the map turned to the camera */
         void (*buttons)(int, int, int) = (void *)GetProcAddress(m, "mmn_buttons");
         for (int a = 4; a < argc; a++) {                  /* the zoom buttons: off, or one hovered or pressed */
             if (!strcmp(argv[a], "nobuttons") && buttons) buttons(0, -1, -1);

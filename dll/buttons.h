@@ -1,10 +1,11 @@
 /* The zoom buttons: two of the game's round buttons (as on its config pages, the window type's 1 to 8) with a minus
- * and a plus from its menu font, at the window's bottom right. Drawn as the game draws its own (measured from a
+ * and a plus from its menu font, at the right of the window's bottom row (or of a row above the map). Drawn as the game draws its own (measured from a
  * capture of the config page): a dark shadow, the button two texels up and left of it (three when it is the one the
  * cursor is on: lifted, and orange), its glyph a texel inside it with a soft shadow taken away two texels lower.
  * Hovered: lifted and orange, as the game's cursor shows a button; pressed: orange, down at its rest. */
 typedef struct { float x, y; } btn_t;                 /* a button's shadow's top left, canvas texels */
 static btn_t g_btn[2];                                /* 0: minus, 1: plus */
+static unsigned g_btn_at;                     /* the frame they were last drawn in */
 static int g_btn_on = 1, g_btn_hover = -1, g_btn_press = -1, g_btn_shown, g_btn_cursor = -1, g_btn_top = 0;
 static float g_btn_k[2];                              /* (canvas to screen, for the addon) */
 #define BTN 15                                        /* the game's: fifteen texels across */
@@ -16,7 +17,7 @@ static const struct { int x, y, w, h, top; } BTN_GLYPH[2] = { { 11, 17, 8, 4, 4 
 
 static void draw_buttons(void) {
     if (!g_t[T_ROUND] || !g_t[T_FONT]) { g_btn_shown = 0; return; }
-    g_btn_shown = 1;
+    g_btn_shown = 1; g_btn_at = g_presents;
     const float s = 15 / 64.0f;
     ui_states(0);
     IDirect3DDevice8_SetTexture(g_dev, 0, g_t[T_ROUND]);
@@ -73,12 +74,12 @@ EXPORT int mmn_button_rects(double *out, int n) {
         o[4 * i] = (g_btn[i].x - 2) * g_btn_k[0]; o[4 * i + 1] = (g_btn[i].y - 2) * g_btn_k[1];
         o[4 * i + 2] = (g_btn[i].x - 2 + BTN) * g_btn_k[0]; o[4 * i + 3] = (g_btn[i].y - 2 + BTN) * g_btn_k[1];
     }
-    o[8] = g_btn_shown && g_btn_on;
+    o[8] = g_btn_shown && g_btn_on && g_presents - g_btn_at <= 2;   /* (drawn lately: not where they were before the map went) */
     for (int i = 0; i < n && i < 9; i++) out[i] = o[i];
     return 9;
 }
 
-/* The game's sound effect (sound\win\se\...\*.spw, "SeWave") as a WAV file, for the buttons' click (made on this PC
+/* The game's sound effect (sound\win\se\...\*.spw, "SeWave") as a WAV file, for the buttons' hover (made on this PC
  * from the game's own sound). SeWave: a 0x30-byte header (format at 0x0C: 0 ADPCM, 1 16-bit PCM; channels at 0x2A),
  * then the sound; ADPCM: 9-byte blocks of 16 samples (a header byte: filter high, shift low; 4-bit samples, low
  * nibble first), predicted from the two before, blocks alternating by channel. Returns 0, or why not. */

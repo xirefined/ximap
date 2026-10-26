@@ -153,7 +153,8 @@ end
 -- twenty times a second: the fade (0..1) toward shown or hidden, and the plugin's opacities with it (sent only when
 -- they change). force: shown whatever the rules say (the settings window is open)
 local fade, sent, last = 1, nil, 0;
--- instant: the game's Window Effect is off (its windows come and go at once): so does the map. shown_by: when not nil,
+-- instant: the map comes and goes at once (not faded: the game's Window Effect off, or the window opening and closing
+-- as the game's in the DLL, or at once as chosen). shown_by: when not nil,
 -- how much it shows (0..1), whatever the rules (the game's compass replaced: as much as the compass, as it animates).
 -- hold: the plugin's map kept drawn whatever the fade (the window closing with the game's Window Effect: the map
 -- places it)

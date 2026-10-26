@@ -29,9 +29,15 @@ static void sound_release(void);
  * the game plays it or sets its volume. Checked by its bytes every time: the game reuses its buffers for other sounds
  * of the same length, whose volumes (a distant sound's, a fade) are not the sound-effect volume. Hashed until it has
  * been seen, compared with the copy after. */
+static CRITICAL_SECTION g_snd_cs;             /* (the game's sound calls come on its threads, ours on the render thread) */
+static void note_click_(IDirectSoundBuffer *b, LONG v, const DSBCAPS *pc);
 static void note_click(IDirectSoundBuffer *b, LONG v) {
     DSBCAPS caps = { sizeof caps };
     if (FAILED(IDirectSoundBuffer_GetCaps(b, &caps)) || caps.dwBufferBytes != CLICK_BYTES) return;
+    EnterCriticalSection(&g_snd_cs); note_click_(b, v, &caps); LeaveCriticalSection(&g_snd_cs);
+}
+static void note_click_(IDirectSoundBuffer *b, LONG v, const DSBCAPS *pc) {
+    DSBCAPS caps = *pc;
     int is = 0;
     WAVEFORMATEX wf; DWORD got = 0; void *p1, *p2; DWORD n1, n2;
     if (SUCCEEDED(IDirectSoundBuffer_GetFormat(b, &wf, sizeof wf, &got)) && wf.wFormatTag == WAVE_FORMAT_PCM &&
@@ -67,10 +73,16 @@ static void patch(void **slot, void *fn) {
 /* the hook in place (at install) or taken out (at uninstall); 0, or why not */
 static int sound_hook(int on) {
     if (!on) {
-        if (g_dsb_slot) { patch(g_dsb_slot, (void *)g_dsb_play); patch(g_dsb_vslot, (void *)g_dsb_vol); g_dsb_slot = g_dsb_vslot = NULL; }
+        /* (put back only where the slot is still ours: something patched after us keeps calling ours, which passes on) */
+        if (g_dsb_slot) {
+            if (*g_dsb_slot == (void *)sw_Play) patch(g_dsb_slot, (void *)g_dsb_play);
+            if (*g_dsb_vslot == (void *)sw_SetVolume) patch(g_dsb_vslot, (void *)g_dsb_vol);
+            g_dsb_slot = g_dsb_vslot = NULL;
+        }
         return 0;
     }
     if (g_dsb_slot) return 0;
+    static int cs; if (!cs) { InitializeCriticalSection(&g_snd_cs); cs = 1; }
     if (!g_dsound) g_dsound = LoadLibraryA("dsound.dll");
     HRESULT(WINAPI *create)(LPCGUID, LPDIRECTSOUND *, LPUNKNOWN) = g_dsound ? (void *)GetProcAddress(g_dsound, "DirectSoundCreate") : NULL;
     IDirectSound *d = NULL; IDirectSoundBuffer *buf = NULL;
@@ -122,10 +134,13 @@ static double g_snd_last[7];
 static int play_sound(const char *path, float gain, int click);
 EXPORT int mmn_sound_last(double *out, int n) { for (int i = 0; i < n && i < 7; i++) out[i] = g_snd_last[i]; return 7; }
 EXPORT int mmn_play_sound(const char *path, float gain, int click) {
+    if (!g_dsb_slot) return 6;                   /* (not installed) */
+    EnterCriticalSection(&g_snd_cs);
     g_snd_last[1] = g_snd_last[2] = g_snd_last[3] = 0;
     int r = play_sound(path, gain, click);
     g_snd_last[0] = r; g_snd_last[4] = g_ui_focus != 0; g_snd_last[5] = g_game_hwnd && GetForegroundWindow() == g_game_hwnd;
     g_snd_last[6] = g_click_pcm != NULL;
+    LeaveCriticalSection(&g_snd_cs);
     return r;
 }
 static int play_sound(const char *path, float gain, int click) {
@@ -176,6 +191,8 @@ static void sound_release(void) {
     if (g_ds) { IDirectSound_Release(g_ds); g_ds = NULL; }
 }
 static void sound_forget(void) {
+    EnterCriticalSection(&g_snd_cs);
     sound_release();
     free(g_click_pcm); g_click_pcm = NULL; g_click_n = 0;
+    LeaveCriticalSection(&g_snd_cs);
 }

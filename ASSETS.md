@@ -4,8 +4,8 @@ Every picture minimapnative puts on screen, how it is made, and who or what made
 
 ## The four kinds of origin
 
-- **Human-made asset**: made by people. Square Enix's game art (the game's own textures, drawn from the game's
-  memory as the game has them; nothing of it is shipped), and the Minimap plugin's arrow and dots (by atom0s,
+- **Human-made asset**: made by people. Square Enix's game art (the game's own textures and sounds, read from the game's
+  files on this PC when the addon loads; nothing of it is shipped), and the Minimap plugin's arrow and dots (by atom0s,
   shipped with Ashita, drawn by the plugin).
 - **Made programmatically by AI**: made by code that an AI wrote. All of minimapnative's code (the DLL, the addon,
   the tools and tests) was written by Claude (Anthropic's Claude Code), directed and checked by the project's
@@ -18,15 +18,22 @@ Every picture minimapnative puts on screen, how it is made, and who or what made
 
 | Piece | Made | How |
 |---|---|---|
-| Window background | game's | the game's window background texture for its current window type, tiled 1:1 in the game's interface units, with that type's vertex colours (learned from the game's own windows) |
+| Window background | game's | the game's window background texture for its current window type, tiled 1:1 in the game's interface units, with that type's vertex colours (measured from the game's own windows once, kept as numbers in `dll\typecol.h`) |
 | Silver lines, corners, side lines | game's | the game's line, corner and side textures, placed as the game places them on its windows (24-unit corners, 5-unit lines, the same UVs and vertex colours) |
 | Title letters | game's | the game's own title letters, drawn from its title sheet. Where each letter is on the sheet (`dll\letters.h`) was measured from how the game draws its own window titles in frame captures: coordinates only, no pixels |
 | The line under the title | game's | the game's three short pieces of the line, faded in and out as the game draws them under its titles |
 | The map | plugin's | the map texture the plugin draws (the game's map, or a map pack), drawn again by minimapnative: the part the plugin shows, in minimapnative's place and size, cropped to its shape with a soft three-quarter-texel edge |
 | Dots and arrow | plugin's | drawn by the plugin; moved with the map into the interface layer |
+| Time, place, tracked name | game's | the game's menu font (its glyphs, read from its files), placed by the DLL; the text is what the game shows under its compass (read from its drawing of it) and the tracked target's name. Where each glyph is on the sheet (`dll\font0.h`) is coordinates only |
+| Day orb | game's | the game's day orbs (its compass's), the day's one drawn beside the time |
+| Compass letters | game's | the game's N, E, S, W from its compass sheet, on the map's edge as the camera turns |
+| Tracking marker | game's | the game's Wide Scan tracking arrow, animated as the game animates it |
+| Controller cursor | game's | the game's menu cursor (its hand), animated as the game animates it, at the highlighted zoom button |
 | Zoom buttons | game's | the game's round buttons and its menu font's minus and plus, placed and coloured as the game draws its config pages' round buttons (measured from a capture) |
-| The buttons' click | game's | the game's own sound buffer, played as the game plays it (DirectSound); a click.wav kept from earlier, if any, stays in the addon's folder on this PC; never in this repository |
-| Rounded corners, border, vignette | drawn | plain shapes: the crop's outline (corner arcs), a band of the chosen colour along it, and darkening bands toward the edge inside it |
+| The buttons' click | game's | a copy of the game's own click, taken from its sound buffer when the game plays it, played at the game's volume (DirectSound); until then click.wav, if there is one in the addon's folder on this PC |
+| The buttons' hover | game's | the game's se000001, converted to hover.wav at 48 kHz in the addon's folder on this PC the first time; never in this repository |
+| Opening and closing | drawn | the game's Window Effect as measured from its own windows' drawing (the window grown from its middle, a fading copy past it), done by the DLL with the window's own pieces |
+| Rounded corners, border, vignette | drawn | plain shapes: the crop's outline (corner arcs, up to a circle), a band of the chosen colour along it, and a darkening toward the edge inside it (a small texture the DLL computes) |
 
 ## Provenance
 
@@ -34,6 +41,8 @@ Every picture minimapnative puts on screen, how it is made, and who or what made
 |---|---|---|---|---|
 | Window background, lines, corners, sides | yes: Square Enix's window textures (the game's, at run time) | yes: placed and coloured by the DLL as the game does | no | no |
 | Title letters | yes: Square Enix's title letters (the game's, at run time) | yes: placed by the DLL; their positions measured from captures by code | no | no |
+| Time, place and name text, day orb, compass letters, tracking marker, cursor | yes: Square Enix's font and interface sheets (the game's, at run time) | yes: placed, sized and animated by the DLL as the game does | no | no |
+| Click and hover sounds | yes: Square Enix's sounds (the game's, on this PC) | yes: copied or converted, and played, by the DLL | no | no |
 | Map, dots, arrow | yes: the game's maps (or a map pack), atom0s's plugin art | yes: redrawn, cropped and moved into the interface layer by the DLL | no | no |
 | Rounded corners, border, vignette | no | yes: drawn by the DLL | no | no |
 | Code (DLL, addon, tools, tests) and these notes | design decisions and checks: the project's author; the visibility rules and the game's menu names and memory patterns: minimapcontrol (onimitch, MIT, see `addon\minimapnative\LICENSE-minimapcontrol.txt`) | yes: written by Claude | no | no |
