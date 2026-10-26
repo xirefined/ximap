@@ -33,14 +33,20 @@ afterwards, straight onto the screen. minimapnative's DLL (`dll\minimapnative.c`
 3. It draws the window the way the game draws its windows in the window type it is set to. Each type has its own
    textures, colours and fades: the textures are read from the game's own files when the addon loads (read-only:
    each type's background, lines, corners and sides from `ROM\0\14` to `ROM\0\21`, the title letters, round
-   buttons and menu font from `ROM\119\51`), found by name, as the DXT bytes the game itself uploads; nothing is
-   copied or written beside them. hdui knows textures by those bytes, so with hdui they are in HD too. The way each
+   buttons, menu font, menu cursor, compass pieces and day orbs from `ROM\119\51` (or another language's copy)),
+   found by name, as the DXT bytes the game itself uploads; the files are only read, and nothing is copied or written
+   beside them. A tracked target's name can come from the zone's entity list in the same files. hdui knows textures by those bytes, so with hdui they are in HD too. The way each
    type draws them (its fades, colours and blending: type 7 blends its frame over the background where the others
    add it) is measured from captures of the game's windows, all eight (`dll\typecol.h`).
 4. It knows the window type the game is set to from the game's own windows: when the game draws in its interface
    with a 128x128 texture, its pixels (in whatever format the game keeps it) are compared with the eight types'
    backgrounds read from the files. The texture is only read, never copied. Until the game draws a window, it is
    type 1.
+5. It hooks the device once, when it loads, and puts the hooks back when it unloads (or, if something hooked the
+   device after it, stays in that chain passing calls through). What the game has set (its canvas, its textures) it
+   asks of the device, not of the call that reached it, and it draws through the device like any other caller: so it
+   works the same whether hdui (or anything else) is hooked above or below it, and the order the addons load in does
+   not matter.
 
 The window is drawn the way the game draws its own (measured from frame captures of the game's windows): the
 background tiled 1:1 with the game's top-to-bottom fade, the corner pieces faded along the line, the top and bottom
@@ -56,9 +62,8 @@ powershell -File tools\install.ps1
 builds the DLL (WSL with MinGW), runs the tests, and copies the addon to `ashita\addons\minimapnative` (a folder of
 its own). Then, in game (your steps):
 
-1. `/addon unload minimapcontrol` (minimapnative replaces it), and `/addon load minimapnative` **after hdui** if you
-   use hdui (so it sees the game's own drawing). To load it every time, put that line after hdui's in your Ashita
-   script, in place of minimapcontrol's.
+1. `/addon unload minimapcontrol` (minimapnative replaces it), and `/addon load minimapnative`, before or after hdui
+   (either order works). To load it every time, put that line in your Ashita script in place of minimapcontrol's.
 2. `/mmn` opens the settings window: the window's shape, the map's size, the padding and where it sits (or tick
    "Drag the map to move it"); the map's edge (corner radius for the square, a border with its colour in hex, a
    vignette); the title; and the plugin's own settings (zoom, wheel step, turning the map, which dots, their colours).

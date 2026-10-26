@@ -23,7 +23,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.12.8';
+addon.version   = '0.12.9';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -350,33 +350,6 @@ local function sound(which)
     if (p ~= '' or which == 'click') then lib.mmn_play_sound(p, s.sound_gain, which == 'click' and 1 or 0); end
 end
 
--- TEMPORARY research (/mmn focuslog): the game's focused window as it changes, and the controller's buttons, to
--- focus.log; to put the map's zoom buttons into the game's own Y cycle
-local focuslog, focus_last = nil, nil;
-local function focus_note(what)
-    if (focuslog == nil) then return; end
-    focuslog:write(('%.3f %s\n'):fmt(os.clock(), what)); focuslog:flush();
-end
-ashita.events.register('xinput_button', 'mmn_focus_xi', function (e)
-    if (focuslog ~= nil and e.button ~= nil and e.button < 16) then focus_note(('xinput button %d state %d (focus %s)'):fmt(e.button, e.state or -1, control.menu_name())); end
-end);
-ashita.events.register('dinput_button', 'mmn_focus_di', function (e)
-    if (focuslog ~= nil and e.button ~= nil and e.button < 32) then focus_note(('dinput button %d state %d (focus %s)'):fmt(e.button, e.state or -1, control.menu_name())); end
-end);
--- (and the game's Wide Scan track packets, raw: 0x0F5 in, 0x0F6 out)
-local function hex(d, n) local t = {}; for i = 1, math.min(#d, n) do t[#t + 1] = ('%02x'):fmt(d:byte(i)); end return table.concat(t, ' '); end
-ashita.events.register('packet_in', 'mmn_focus_pin', function (e)
-    if (focuslog ~= nil and (e.id == 0x0F5 or e.id == 0x0F4)) then focus_note(('in 0x%03X %s'):fmt(e.id, hex(e.data, 0x20))); end
-end);
-ashita.events.register('packet_out', 'mmn_focus_pout', function (e)
-    if (focuslog ~= nil and (e.id == 0x0F5 or e.id == 0x0F6)) then focus_note(('out 0x%03X %s'):fmt(e.id, hex(e.data, 0x20))); end
-end);
-ashita.events.register('d3d_present', 'mmn_focus_present', function ()
-    if (focuslog == nil) then return; end
-    local now = control.menu_name();
-    if (now ~= focus_last) then focus_last = now; focus_note(('focus -> "%s"'):fmt(now)); end
-end);
-
 ashita.events.register('packet_out', 'mmn_packet_out', function (e) track.packet_out(e); end);
 
 -- the controller: the zoom buttons as a stop in the game's own Y cycle (see mmn_buttons.lua)
@@ -416,10 +389,6 @@ ashita.events.register('command', 'mmn_command', function (e)
         if (v == 'off') then s.border = false; elseif (hex_color(v)) then s.border = true; s.border_color = v:gsub('^#', ''):upper(); end
         save();
     elseif (c == 'turn' and (v == 'north' or v == 'me' or v == 'camera')) then s.turn = v; save();
-    elseif (c == 'focuslog' and (v == 'on' or v == 'off')) then
-        if (focuslog ~= nil) then focuslog:close(); focuslog = nil; end
-        if (v == 'on') then focuslog = io.open(dir .. '\\focus.log', 'w'); focus_last = nil; end
-        say(v == 'on' and ('Logging the game\'s focus and the controller\'s buttons to %s\\focus.log.'):fmt(dir) or 'Focus log off.');
     elseif (c == 'sounddebug' and lib ~= nil and (v == 'on' or v == 'off')) then
         -- temporary research: the game's sound calls, to sounddebug.log
         lib.mmn_sound_debug(v == 'on' and (dir .. '\\sounddebug.log') or nil);
