@@ -8,18 +8,21 @@
  *   - keeps the plugin's draws off the screen: from its map draw (a strip of two textures, the map and its mask) to
  *     the end of that scene, every screen-space draw is held instead of drawn;
  *   - draws them in the next frame's canvas, right after the scene copy, so every game window is drawn over the map;
- *   - around the map, draws a window of the game's own kind (window type 1) the way the game draws its windows: its
- *     striped background, its corners, its silver lines and their side pieces, and a title in the game's title
- *     letters, all from the game's own textures, with the game's states and vertex colours (measured from frame
- *     captures of the game's windows). It is part of the canvas, so it is the size the game's interface is, and a
- *     larger map makes a larger window, not larger lines and letters.
- * The game's textures are found by a hash of their pixels when the game binds them (a window must have been drawn
- * once). Anything else that changes the game's textures or canvas (hdui) sees these draws as the game's own: hdui
- * draws the window in HD, and the map at its canvas' resolution.
+ *   - around the map, draws a window of the game's own kind, in the window type the game is set to, the way the game
+ *     draws its windows: background, corners, lines and side pieces, and a title in the game's title letters, with
+ *     the game's states and vertex colours (measured from frame captures of the game's windows). It is part of the
+ *     canvas, so it is the size the game's interface is, and a larger map makes a larger window, not larger lines and
+ *     letters.
+ * The window's textures are read from the game's own files (dat.h) as the bytes the game uploads; the window type is
+ * found by comparing the game's windows' background with the eight read. Anything else that changes the game's
+ * textures or canvas (hdui) sees these draws as the game's own: hdui draws the window in HD, and the map at its
+ * canvas' resolution.
  *
- * Chaining: each slot keeps the pointer that was in it (another hook, or d3d8's own) and calls it. Uninstall puts it
- * back only while the slot still points here; otherwise this stays in that chain, passing straight through. Install
- * after anything that changes the canvas (hdui), so these hooks see the game's own calls.
+ * Chaining: each slot keeps the pointer that was in it (another hook, or d3d8's own) and calls it, once, at install.
+ * Uninstall puts it back only while the slot still points here; otherwise this stays in that chain, passing straight
+ * through. Our own draws go through the device's vtable (the top of the chain) like any other call, and pass our
+ * hooks by g_self; what the game set is asked of the device the same way (game_rt, game_tex0). So whatever is hooked
+ * above or below (hdui, in either order) sees the same, and the load order does not matter.
  * All state lives on the game's render thread. */
 #define COBJMACROS
 #include <windows.h>
@@ -39,11 +42,10 @@ typedef HRESULT(__stdcall *Reset_t)(IDirect3DDevice8 *, D3DPRESENT_PARAMETERS *)
 typedef HRESULT(__stdcall *Present_t)(IDirect3DDevice8 *, const RECT *, const RECT *, HWND, const RGNDATA *);
 typedef HRESULT(__stdcall *SetRT_t)(IDirect3DDevice8 *, IDirect3DSurface8 *, IDirect3DSurface8 *);
 typedef HRESULT(__stdcall *EndScene_t)(IDirect3DDevice8 *);
-typedef HRESULT(__stdcall *SetTex_t)(IDirect3DDevice8 *, DWORD, IDirect3DBaseTexture8 *);
 typedef HRESULT(__stdcall *DPUP_t)(IDirect3DDevice8 *, D3DPRIMITIVETYPE, UINT, const void *, UINT);
 typedef HRESULT(__stdcall *SetXf_t)(IDirect3DDevice8 *, D3DTRANSFORMSTATETYPE, const D3DMATRIX *);
 
-enum { H_RESET, H_PRESENT, H_SETRT, H_ENDSCENE, H_SETTEX, H_DPUP, H_SETXF, NH };
+enum { H_RESET, H_PRESENT, H_SETRT, H_ENDSCENE, H_DPUP, H_SETXF, NH };
 static int g_vi[NH];                         /* each hook's vtable index */
 static void *g_hookfn[NH][8];               /* each slot's hook, one function per instance */
 #define MAXI 8
@@ -108,9 +110,9 @@ static void frame_clear(frame_t *f) {
 /* --- per frame -------------------------------------------------------------------------------------------------- */
 static UINT g_bbw, g_bbh;                    /* the back buffer */
 static int g_rt_bb = 1;                      /* the render target is the back buffer */
+static int g_rt_ask;                         /* another target was set: asked of the device at the next draw */
 static UINT g_rtw, g_rth;                    /* the render target's size */
 static UINT g_cw, g_ch;                      /* the canvas (the render target the scene is copied into) */
-static IDirect3DBaseTexture8 *g_tex0;        /* stage 0's texture, as the game set it */
 static int g_drawn;                          /* this frame's canvas has had our draws */
 static int g_plugin;                         /* inside the plugin's draws (from its map to the end of its scene) */
 static int g_self;                           /* our own calls, going down the chain */
@@ -709,18 +711,37 @@ static void draw_ours(void) {
 }
 
 /* --- hooks ------------------------------------------------------------------------------------------------------ */
-static HRESULT hk_SetTexture_(int inst, IDirect3DDevice8 *self, DWORD stage, IDirect3DBaseTexture8 *t) {
-    PASS(SetTex_t, H_SETTEX, self, stage, t);
-    if (!g_self && stage == 0) g_tex0 = t;
-    return NEXT(SetTex_t, H_SETTEX, self, stage, t);
+/* What the game has set, asked through the device's vtable (the top of the chain), not taken from the call that reached
+ * us: a hook above ours (hdui) may have changed that call (its larger canvas, an HD texture), and answers Get* calls
+ * with what the game set. So minimapnative sees the same above or below it. */
+static IDirect3DBaseTexture8 *game_tex0(IDirect3DDevice8 *d) {
+    IDirect3DBaseTexture8 *t = NULL;
+    g_self++;
+    if (SUCCEEDED(IDirect3DDevice8_GetTexture(d, 0, &t)) && t) IDirect3DBaseTexture8_Release(t);   /* (only compared: the game holds it) */
+    g_self--;
+    return t;
+}
+static void game_rt(IDirect3DDevice8 *d) {
+    IDirect3DSurface8 *rt = NULL; D3DSURFACE_DESC sd;
+    g_self++;
+    if (SUCCEEDED(IDirect3DDevice8_GetRenderTarget(d, &rt)) && rt) {
+        if (SUCCEEDED(IDirect3DSurface8_GetDesc(rt, &sd))) { g_rtw = sd.Width; g_rth = sd.Height; g_rt_bb = sd.Width == g_bbw && sd.Height == g_bbh; }
+        IDirect3DSurface8_Release(rt);
+    }
+    g_self--;
 }
 static HRESULT hk_SetRenderTarget_(int inst, IDirect3DDevice8 *self, IDirect3DSurface8 *rt, IDirect3DSurface8 *z) {
     PASS(SetRT_t, H_SETRT, self, rt, z);
+    HRESULT hr = NEXT(SetRT_t, H_SETRT, self, rt, z);
     if (!g_self && rt) {
+        /* the back buffer is never replaced, and while a hook above is still setting it, it may yet answer with the
+         * target before: so the back buffer is taken as given, anything else asked of the device at the next draw (by
+         * then a hook above has set it) */
         D3DSURFACE_DESC d;
-        if (SUCCEEDED(IDirect3DSurface8_GetDesc(rt, &d))) { g_rtw = d.Width; g_rth = d.Height; g_rt_bb = d.Width == g_bbw && d.Height == g_bbh; }
+        if (SUCCEEDED(IDirect3DSurface8_GetDesc(rt, &d)) && d.Width == g_bbw && d.Height == g_bbh) { g_rtw = d.Width; g_rth = d.Height; g_rt_bb = 1; }
+        else { g_rt_bb = 0; g_rt_ask = 1; }
     }
-    return NEXT(SetRT_t, H_SETRT, self, rt, z);
+    return hr;
 }
 static int tex_is_bb_sized(IDirect3DBaseTexture8 *b) {
     if (!b || IDirect3DBaseTexture8_GetType(b) != D3DRTYPE_TEXTURE) return 0;
@@ -738,16 +759,17 @@ static int covers(const void *v, UINT nv, UINT stride) {
 static HRESULT hk_DrawPrimitiveUP_(int inst, IDirect3DDevice8 *self, D3DPRIMITIVETYPE pt, UINT count, const void *v, UINT stride) {
     PASS(DPUP_t, H_DPUP, self, pt, count, v, stride);
     if (g_self || !g_on) return NEXT(DPUP_t, H_DPUP, self, pt, count, v, stride);
+    if (g_rt_ask) { g_rt_ask = 0; game_rt(self); }
     UINT nv = pt == D3DPT_TRIANGLESTRIP || pt == D3DPT_TRIANGLEFAN ? count + 2 : pt == D3DPT_TRIANGLELIST ? count * 3 : 0;
     /* the canvas: our draws go in once, right after the game's copy of the scene (or before its first draw) */
     if (!g_rt_bb && !g_drawn && g_rtw >= 640 && g_rtw < g_bbw) {
         g_cw = g_rtw; g_ch = g_rth; g_drawn = 1;
-        if (covers(v, nv, stride) || tex_is_bb_sized(g_tex0)) { HRESULT r = NEXT(DPUP_t, H_DPUP, self, pt, count, v, stride); draw_ours(); return r; }
+        if (covers(v, nv, stride) || tex_is_bb_sized(game_tex0(self))) { HRESULT r = NEXT(DPUP_t, H_DPUP, self, pt, count, v, stride); draw_ours(); return r; }
         draw_ours();
         return NEXT(DPUP_t, H_DPUP, self, pt, count, v, stride);
     }
     /* the game's own windows: their background tells the window type it is set to */
-    if (!g_rt_bb && pt == D3DPT_TRIANGLESTRIP && count == 2 && g_tex0) find_type(g_tex0);
+    if (!g_rt_bb && pt == D3DPT_TRIANGLESTRIP && count == 2) { IDirect3DBaseTexture8 *t = game_tex0(self); if (t) find_type(t); }
     /* the plugin's map: a screen-space strip of two textures (the map, its mask) on the back buffer */
     if (g_rt_bb && !g_plugin && pt == D3DPT_TRIANGLESTRIP && count == 2 && stride == 36) {
         IDirect3DBaseTexture8 *t1 = NULL;
@@ -788,24 +810,11 @@ static HRESULT hk_EndScene_(int inst, IDirect3DDevice8 *self) {
     g_plugin = 0;
     return NEXT(EndScene_t, H_ENDSCENE, self);
 }
-/* Something that hooks the device after us (hdui loaded or reloaded after minimapnative) would see the game's calls
- * first and change them (its canvas, its textures) before we do. So once a frame, any slot no longer ours gets our
- * hook on top again; what was there becomes our next, and our older instance further down passes straight through
- * (see PASS). hdui is made for this: under a later hook it keeps working, and unloaded it stays in place doing
- * nothing. */
-static void put(int h, void *fn);
-static void stay_on_top(void) {
-    if (!g_active) return;
-    for (int h = 0; h < NH; h++)
-        if (g_vtbl[g_vi[h]] != g_hookfn[h][g_top[h] - 1] && g_top[h] < MAXI) { g_stack[h][g_top[h]] = g_vtbl[g_vi[h]]; put(h, g_hookfn[h][g_top[h]]); g_top[h]++; }
-}
 static HRESULT hk_Present_(int inst, IDirect3DDevice8 *self, const RECT *a, const RECT *b, HWND w, const RGNDATA *r) {
     PASS(Present_t, H_PRESENT, self, a, b, w, r);
     g_cur ^= 1; frame_clear(&g_fr[g_cur]);       /* this frame's held draws are drawn in the next */
     g_drawn = 0; g_plugin = 0; g_view_seen = 0;
-    HRESULT hr = NEXT(Present_t, H_PRESENT, self, a, b, w, r);
-    stay_on_top();
-    return hr;
+    return NEXT(Present_t, H_PRESENT, self, a, b, w, r);
 }
 static void release_all(void) {
     frame_clear(&g_fr[0]); frame_clear(&g_fr[1]);
@@ -819,7 +828,7 @@ static HRESULT hk_Reset_(int inst, IDirect3DDevice8 *self, D3DPRESENT_PARAMETERS
 }
 
 /* the hooks' instances: hk_<name>_<n> is instance n */
-#define INST(n)     static HRESULT __stdcall hk_SetTexture_##n(IDirect3DDevice8 *d, DWORD s, IDirect3DBaseTexture8 *t) { return hk_SetTexture_(n, d, s, t); }     static HRESULT __stdcall hk_SetRenderTarget_##n(IDirect3DDevice8 *d, IDirect3DSurface8 *rt, IDirect3DSurface8 *z) { return hk_SetRenderTarget_(n, d, rt, z); }     static HRESULT __stdcall hk_DrawPrimitiveUP_##n(IDirect3DDevice8 *d, D3DPRIMITIVETYPE pt, UINT c, const void *v, UINT st) { return hk_DrawPrimitiveUP_(n, d, pt, c, v, st); }     static HRESULT __stdcall hk_SetTransform_##n(IDirect3DDevice8 *d, D3DTRANSFORMSTATETYPE st, const D3DMATRIX *m) { return hk_SetTransform_(n, d, st, m); }     static HRESULT __stdcall hk_EndScene_##n(IDirect3DDevice8 *d) { return hk_EndScene_(n, d); }     static HRESULT __stdcall hk_Present_##n(IDirect3DDevice8 *d, const RECT *a, const RECT *b, HWND w, const RGNDATA *r) { return hk_Present_(n, d, a, b, w, r); }     static HRESULT __stdcall hk_Reset_##n(IDirect3DDevice8 *d, D3DPRESENT_PARAMETERS *pp) { return hk_Reset_(n, d, pp); }
+#define INST(n)     static HRESULT __stdcall hk_SetRenderTarget_##n(IDirect3DDevice8 *d, IDirect3DSurface8 *rt, IDirect3DSurface8 *z) { return hk_SetRenderTarget_(n, d, rt, z); }     static HRESULT __stdcall hk_DrawPrimitiveUP_##n(IDirect3DDevice8 *d, D3DPRIMITIVETYPE pt, UINT c, const void *v, UINT st) { return hk_DrawPrimitiveUP_(n, d, pt, c, v, st); }     static HRESULT __stdcall hk_SetTransform_##n(IDirect3DDevice8 *d, D3DTRANSFORMSTATETYPE st, const D3DMATRIX *m) { return hk_SetTransform_(n, d, st, m); }     static HRESULT __stdcall hk_EndScene_##n(IDirect3DDevice8 *d) { return hk_EndScene_(n, d); }     static HRESULT __stdcall hk_Present_##n(IDirect3DDevice8 *d, const RECT *a, const RECT *b, HWND w, const RGNDATA *r) { return hk_Present_(n, d, a, b, w, r); }     static HRESULT __stdcall hk_Reset_##n(IDirect3DDevice8 *d, D3DPRESENT_PARAMETERS *pp) { return hk_Reset_(n, d, pp); }
 INST(0) INST(1) INST(2) INST(3) INST(4) INST(5) INST(6) INST(7)
 #define FILL(h, name) do { g_hookfn[h][0] = name##_0; g_hookfn[h][1] = name##_1; g_hookfn[h][2] = name##_2; g_hookfn[h][3] = name##_3;     g_hookfn[h][4] = name##_4; g_hookfn[h][5] = name##_5; g_hookfn[h][6] = name##_6; g_hookfn[h][7] = name##_7; } while (0)
 
@@ -837,10 +846,10 @@ EXPORT int mmn_install(void *dev) {
     GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, (LPCSTR)mmn_install, &self);
     g_dev = dev; g_vtbl = *(void ***)dev;
     g_vi[H_RESET] = VSLOT(Reset); g_vi[H_PRESENT] = VSLOT(Present); g_vi[H_SETRT] = VSLOT(SetRenderTarget);
-    g_vi[H_ENDSCENE] = VSLOT(EndScene); g_vi[H_SETTEX] = VSLOT(SetTexture); g_vi[H_DPUP] = VSLOT(DrawPrimitiveUP);
+    g_vi[H_ENDSCENE] = VSLOT(EndScene); g_vi[H_DPUP] = VSLOT(DrawPrimitiveUP);
     g_vi[H_SETXF] = VSLOT(SetTransform);
     FILL(H_RESET, hk_Reset); FILL(H_PRESENT, hk_Present); FILL(H_SETRT, hk_SetRenderTarget); FILL(H_ENDSCENE, hk_EndScene);
-    FILL(H_SETTEX, hk_SetTexture); FILL(H_DPUP, hk_DrawPrimitiveUP); FILL(H_SETXF, hk_SetTransform);
+    FILL(H_DPUP, hk_DrawPrimitiveUP); FILL(H_SETXF, hk_SetTransform);
     for (int h = 0; h < NH; h++) if (g_top[h] >= MAXI) return 2;
     for (int h = 0; h < NH; h++) { g_stack[h][g_top[h]] = g_vtbl[g_vi[h]]; put(h, g_hookfn[h][g_top[h]]); g_top[h]++; }
     g_fr[0].map_rec = g_fr[1].map_rec = -1;

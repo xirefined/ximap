@@ -215,6 +215,19 @@ int main(int argc, char **argv) {
     }
 
     if (hdui_after && install_hdui(dev, argc, argv)) return 2;
+    /* "reload": minimapnative unloaded and loaded again, as the addon does (after hdui with hduiafter: it stays in
+     * hdui's chain passing through, and installs once more on top) */
+    for (int a = 4; a < argc; a++) if (!strcmp(argv[a], "reload") && strcmp(argv[3], "-")) {
+        HMODULE m = LoadLibraryA(argv[3]);
+        int (*uninstall)(void) = (void *)GetProcAddress(m, "mmn_uninstall");
+        int (*install)(void *) = (void *)GetProcAddress(m, "mmn_install");
+        unsigned (*datload)(const char *, int *) = (void *)GetProcAddress(m, "mmn_dat_load");
+        int u = uninstall(), i = install(dev);
+        const char *ffxi = "C:\\Games\\FFXI\\SquareEnix\\FINAL FANTASY XI";
+        for (int b = 4; b < argc; b++) if (!strncmp(argv[b], "dat=", 4)) ffxi = argv[b] + 4;
+        datload(ffxi, NULL);
+        printf("reloaded: uninstall %d (0: stays passing through), install %d\n", u, i);
+    }
     IDirect3DSurface8 *bb = NULL, *zs = NULL;
     IDirect3DDevice8_GetRenderTarget(dev, &bb); IDirect3DDevice8_GetDepthStencilSurface(dev, &zs);
     struct { UINT w, h; IDirect3DTexture8 *t; IDirect3DSurface8 *s; } rts[8]; int nrt = 0;
