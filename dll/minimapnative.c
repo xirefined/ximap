@@ -1022,6 +1022,7 @@ static void draw_ours(void) {
     /* the text's size: with the window's (tk: the game's own at a 123-texel window). Beside the buttons the line is
      * smaller if it must be (tl); if it would be under three quarters of tk there, it gets a row of its own */
     int top = btns && g_btn_top && !g_shape, beside = btns && !top && !g_shape;
+    float bm = fmaxf(g_pad, 2);                  /* (below the bottom rows: the window's padding, as around the map) */
     float tk = fminf(fmaxf((X1 - X0) / 123.0f, 0.6f), 1.6f), tl = tk;
     float lx0 = X0 + 8, lx1 = beside ? X1 - 8 - BTN + 2 - BTN_STEP - 5 : X1 - 8;
     int lown = !beside;
@@ -1036,10 +1037,11 @@ static void draw_ours(void) {
     float labrow = lab && lown ? ceilf(NAME_ROOM * tl) : 0, namerow = name ? ceilf(NAME_ROOM * tn) : 0;
     if (!g_shape) {
         if (top) Y0 -= BTN_ROOM;
-        Y1 += (beside ? BTN_ROOM : 0) + labrow + namerow;
+        float rows = (beside ? BTN : 0) + labrow + namerow;
+        if (rows > 0) Y1 += rows + bm;              /* (the rows, then the window's padding below them) */
     }
     /* (the buttons' row's bottom: above the map, seven below the window's top line; else seven above its foot) */
-    float rowb = top ? Y0 + 7 + BTN : (g_shape ? p.cy + R : Y1 - namerow - labrow) - 7;
+    float rowb = top ? Y0 + 7 + BTN : g_shape ? p.cy + R - 7 : Y1 - namerow - labrow - bm;
     if (btns) {
         float bx = (g_shape ? p.cx + R : X1) - 8 - BTN, by = rowb - BTN;
         g_btn[1].x = bx + 2; g_btn[1].y = by + 2; g_btn[0].x = bx + 2 - BTN_STEP; g_btn[0].y = by + 2;
@@ -1059,7 +1061,7 @@ static void draw_ours(void) {
     if (g_alpha > 0.004f) draw_news(&m, &p);
     if (btns && win) draw_buttons(); else g_btn_shown = 0;
     if (lab) {                                   /* (the orb 10x10 at 61808080, then the text a texel after, as the game's) */
-        float lx = lx0, ly = floorf(lown ? Y1 - namerow - 7 - 11 * tl : rowb - BTN / 2.0f - 5.5f * tl) + 0.5f;
+        float lx = lx0, ly = floorf(lown ? Y1 - namerow - bm - 11 * tl : rowb - BTN / 2.0f - 5.5f * tl) + 0.5f;
         if (lorb >= 0 && g_t[T_DAYS]) {
             float u = (lorb % 4) * 16 / 64.0f, v = (lorb / 4) * 16 / 64.0f, e = 1 / 64.0f;
             ui_states(0); IDirect3DDevice8_SetTexture(g_dev, 0, g_t[T_DAYS]);
@@ -1074,7 +1076,7 @@ static void draw_ours(void) {
             draw_text(px, ly, lplace, lx1, 0xc0808080, tl);
         }
     }
-    if (name) draw_text(X0 + 8, floorf(Y1 - 7 - 11 * tn) + 0.5f, g_name, X1 - 8, 0xc0808080, tn);
+    if (name) draw_text(X0 + 8, floorf(Y1 - bm - 11 * tn) + 0.5f, g_name, X1 - 8, 0xc0808080, tn);
     draw_btn_cursor();
     states_set(&keep); states_release(&keep);
     g_alpha = keep_alpha;
