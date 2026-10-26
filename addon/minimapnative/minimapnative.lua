@@ -22,7 +22,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.14.1';
+addon.version   = '0.14.2';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -52,7 +52,6 @@ ffi.cdef[[
     int mmn_restacks(void);
     void mmn_effect(int on, int want);
     float mmn_effect_step(void);
-    int mmn_winlog(const char* path);
     void mmn_layout(float x, float y, float size);
     unsigned mmn_dat_load(const char* ffxi, int* sheets);
     void mmn_button_cursor(int which);
@@ -424,10 +423,6 @@ ashita.events.register('command', 'mmn_command', function (e)
     elseif (c == 'compass' and (v == 'replace' or v == 'keep')) then s.replace_compass = v == 'replace'; save();
     elseif (c == 'frame' and tonumber(v)) then s.window_opacity = math.max(0, math.min(1, tonumber(v))); save();
     elseif ((c == 'time' or c == 'place') and (v == 'on' or v == 'off')) then s['label_' .. c] = v == 'on'; save();
-    elseif (c == 'winlog' and lib ~= nil) then
-        -- temporary research: the game's window draws for twelve seconds, to winlog.txt
-        lib.mmn_winlog(dir .. '\\winlog.txt');
-        say(('Logging the game\'s window draws for 12 seconds to %s\\winlog.txt: open and close a few menus now.'):fmt(dir));
     elseif (c == 'effect' and (v == 'game' or v == 'fade' or v == 'instant')) then s.show_motion = v; save();
     elseif (c == 'text' and tonumber(v)) then s.text_size = math.max(0.4, math.min(2, tonumber(v))); save();
     elseif (c == 'compass' and (v == 'on' or v == 'off' or v == 'north')) then s.compass = v ~= 'off'; s.compass_north = v == 'north'; save();

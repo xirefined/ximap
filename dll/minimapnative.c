@@ -1248,9 +1248,6 @@ static int covers(const void *v, UINT nv, UINT stride) {
         x0 = fminf(x0, q[0]); y0 = fminf(y0, q[1]); x1 = fmaxf(x1, q[0]); y1 = fmaxf(y1, q[1]); }
     return x0 <= 1 && y0 <= 1 && x1 >= g_rtw - 2 && y1 >= g_rth - 2;
 }
-static FILE *g_wlog;                         /* (TEMPORARY research: /mmn winlog, below) */
-static void winlog_draw(IDirect3DDevice8 *self, const vtx_t *q, UINT nv);
-static void winlog_frame(void);
 static HRESULT hk_DrawPrimitiveUP_(int inst, IDirect3DDevice8 *self, D3DPRIMITIVETYPE pt, UINT count, const void *v, UINT stride) {
     PASS(DPUP_t, H_DPUP, self, pt, count, v, stride);
     const void *vcall = v;                       /* (what is passed on: as it reached us) */
@@ -1266,7 +1263,6 @@ static HRESULT hk_DrawPrimitiveUP_(int inst, IDirect3DDevice8 *self, D3DPRIMITIV
         for (UINT k = 0; k < nv; k++) { float *q = (float *)(scaled + k * stride); q[0] *= kx; q[1] *= ky; }
         v = scaled;
     }
-    if (g_wlog && !g_rt_bb && stride == sizeof(vtx_t) && nv >= 4 && pt == D3DPT_TRIANGLESTRIP) winlog_draw(self, (const vtx_t *)v, nv);
     /* the canvas: our draws go in once, right after the game's copy of the scene (or before its first draw) */
     if (!g_rt_bb && !g_drawn && g_rtw >= 640 && g_rtw < g_bbw) {
         g_cw = g_rtw; g_ch = g_rth; g_drawn = 1;
@@ -1378,31 +1374,6 @@ static HRESULT hk_EndScene_(int inst, IDirect3DDevice8 *self) {
  * us (hdui draws the game's text its own way: the line under the compass could not be read). Once one has been there
  * a while (done loading), ours goes in again above it, on the slots it covers; the instance below stays in the chain
  * passing calls through. A few times at most, so two hooks that each want the top do not take turns forever. */
-/* TEMPORARY (0.13 research, /mmn winlog): the game's interface draws for a few seconds, frame by frame (each quad
- * strip's texture, kind, box, UV box and corner colours), to see how its Window Effect opens and closes windows */
-static FILE *g_wlog; static int g_wlog_frames;
-static void winlog_draw(IDirect3DDevice8 *self, const vtx_t *q, UINT nv) {
-    IDirect3DBaseTexture8 *t = game_tex0(self);
-    int k = t ? tex_kind(t) : -1;
-    for (UINT s = 0; s + 3 < nv; s += 4) {          /* (a strip of quads: each four) */
-        const vtx_t *p = q + s;
-        float x0 = fminf(fminf(p[0].x, p[1].x), fminf(p[2].x, p[3].x)), x1 = fmaxf(fmaxf(p[0].x, p[1].x), fmaxf(p[2].x, p[3].x));
-        float y0 = fminf(fminf(p[0].y, p[1].y), fminf(p[2].y, p[3].y)), y1 = fmaxf(fmaxf(p[0].y, p[1].y), fmaxf(p[2].y, p[3].y));
-        fprintf(g_wlog, "d %p %d %.1f %.1f %.1f %.1f %.4f %.4f %.4f %.4f %08lx %08lx\n", (void *)t, k, x0, y0, x1, y1,
-                p[0].u, p[0].v, p[3].u, p[3].v, (unsigned long)p[0].c, (unsigned long)p[3].c);
-        if (nv != 4) break;
-    }
-}
-static void winlog_frame(void) {
-    fprintf(g_wlog, "f %lu\n", GetTickCount());
-    if (++g_wlog_frames >= 60 * 12) { fclose(g_wlog); g_wlog = NULL; }   /* (twelve seconds or so) */
-}
-EXPORT int mmn_winlog(const char *path) {
-    if (g_wlog) { fclose(g_wlog); g_wlog = NULL; }
-    if (path && path[0]) { g_wlog = fopen(path, "w"); g_wlog_frames = 0; }
-    return g_wlog != NULL;
-}
-EXPORT int mmn_winlog_on(void) { return g_wlog != NULL; }
 static int g_cover_frames, g_restacks;
 static void put(int h, void *fn);
 static void restack(void) {
@@ -1426,7 +1397,6 @@ static HRESULT hk_Present_(int inst, IDirect3DDevice8 *self, const RECT *a, cons
         DWORD now = GetTickCount(); float dt = fminf((now - g_eff_t) / 1000.0f, 0.1f); g_eff_t = now;
         if (g_eff_on && !g_eff_frozen) g_eff_n = fmaxf(0, fminf(25, g_eff_n + (g_eff_want ? 60 : -60) * dt));
     }
-    if (g_wlog) winlog_frame();
     g_cur ^= 1; frame_clear(&g_fr[g_cur]);       /* this frame's held draws are drawn in the next */
     g_presents++;
     label_frame();

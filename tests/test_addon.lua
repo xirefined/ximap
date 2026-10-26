@@ -76,7 +76,6 @@ ffi.load = function () return {
     mmn_text_size = function (k) cfg.textk = k end,
     mmn_sound_last = function (o, n) return 7 end,
     mmn_restacks = function () return 1 end,
-    mmn_winlog = function () return 1 end,
     mmn_effect = function (on, want) effect_sent = { on, want } end,
     mmn_effect_step = function () return effect_step end,
     mmn_replace = function (on, snap) cfg.replace = on; cfg.snap = snap end,
