@@ -106,13 +106,14 @@ compass and the line under it are not drawn, and the map's window takes their pl
 its windows (at its left margin, two texels above the window below, the chat log), with the day, time and place in
 it; it shows whenever the game shows its compass, and never in cutscenes. It overrides the placement, the time and
 place options and "When the map shows". It comes and goes at once with the game's Window Effect off and
-with the compass's own animation with it on, or always one way (`/mmn motion auto | instant | animate`).
+with the Window Effect on, as set in "Opens and closes" (below).
 
 With the game's Window Effect off (Config > Windows > Shared), the map shows and hides at once, as the game's windows do.
 With it on, the window opens and closes as the game's windows do (measured from the game's own drawing): it grows
 from its middle, empty, over about 0.4 s, with a faint copy of it growing past it and fading, and the map, buttons
 and text show once it is open; closing, the same backwards at half opacity, its contents gone at once. Or it fades
-in and out (`/mmn effect game | fade`, or "Opens and closes" in `/mmn`). With the window's opacity at 0 there is no
+in and out (replacing the compass: as much as the compass shows), or comes and goes at once (`/mmn effect
+game | fade | instant`, or "Opens and closes" in `/mmn`, under The window). With the window's opacity at 0 there is no
 window to animate: the map comes and goes at once.
 
 The window's own opacity (its background, frame and title) is apart from the map's, the buttons' and the text's: a
@@ -122,7 +123,7 @@ Commands: `/mmn`, `/mmn status`, `/mmn on | off`, `/mmn size <n>`, `/mmn pad <n>
 `/mmn title <word> | none`, `/mmn radius <n>`, `/mmn vignette <0..1>`, `/mmn border <RRGGBB | AARRGGBB | off>`,
 `/mmn turn north | me | camera`, `/mmn buttons on | off`, `/mmn compass on | north | off`, `/mmn time on | off`,
 `/mmn place on | off`, `/mmn buttons above | below` (the zoom buttons in a row of their own at its
-top, the bottom row the line's alone), `/mmn compass replace | keep`, `/mmn motion auto | instant | animate`,
+top, the bottom row the line's alone), `/mmn compass replace | keep`,
 `/mmn frame <0..1>`, `/mmn text <0.4..2>` (the window's text, time, place and tracked name, smaller or larger than
 the size it takes from the window's).
 Sizes are in the game's interface units (a 95-unit map is about 360 pixels at 4K).

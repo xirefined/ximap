@@ -114,6 +114,10 @@ def main():
     check('Window Effect, open: as without it', e25 and e25['shown'] == 1 and pixel(e25, *mid) == pixel(full, *mid) and pixel(e25, *wc) == pixel(full, *wc))
     check('Window Effect, closing: fainter than opening at the same step', c20 and o20 and pixel(c20, *mid) != pixel(o20, *mid))
 
+    r12, r25 = run(dll, cap, ['replace', 'effect=12,1'], 'r12'), run(dll, cap, ['replace', 'effect=25,1'], 'r25')
+    rmid = r25 and (r25['map'][0] + r25['map'][2] / 2, r25['map'][1] + r25['map'][2] / 2)
+    check('Window Effect replacing the compass: opening in its place, empty', r12 and r25 and r12['shown'] == 0 and r25['shown'] == 1 and pixel(r12, *rmid) != pixel(r25, *rmid))
+
     rp0 = run(dll, cap, ['replace'])
     rp = run(dll, cap, PLACE + [LABEL, 'replace', 'compass=1840,600'])
     check('replacing the compass: docked at the left margin (15.5)', rp and near(rp['win'][0], 15.5, 0.01), rp and str(rp['win']))

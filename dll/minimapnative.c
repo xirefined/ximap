@@ -67,12 +67,12 @@ static volatile int g_active;
 static int g_on = 1;
 static float g_pad = 8, g_alpha = 1;         /* pad: canvas texels between the map and the window's edge */
 static char g_title[32] = "Map";
-static float g_win_k = 1;
+static float g_win_k = 1;                    /* the window's own opacity (its background, frame and title), apart from the rest */
 /* the game's Window Effect, as it opens and closes its windows (measured from its draws): step n of 25, 60 a second.
  * Opening, the window grows from its middle by (n/25)^2, and a copy of it by 1.6 n/25 at (0.75 - n/25) of its
  * opacity (gone below 0); what is in it shows once it is open. Closing, the same backwards at half opacity, what is
  * in it gone at once. */
-static int g_eff_on, g_eff_want = 1, g_eff_frozen; static float g_eff_n = 25; static DWORD g_eff_t;                    /* the window's own opacity (its background, frame and title), apart from the rest */
+static int g_eff_on, g_eff_want = 1, g_eff_frozen; static float g_eff_n = 25; static DWORD g_eff_t;
 
 /* --- the plugin's draws, held from one frame and drawn in the next frame's canvas ---------------------------------- */
 static const D3DRENDERSTATETYPE RS[] = { D3DRS_ZENABLE, D3DRS_ZWRITEENABLE, D3DRS_ALPHATESTENABLE, D3DRS_SRCBLEND,
@@ -963,7 +963,7 @@ EXPORT int mmn_placed(double *out, int n) { for (int i = 0; i < n && i < 3; i++)
 static void label_frame(void) {
     if (g_dial_seen && g_dial[2] > 0) { g_cmp_c[0] = g_dial[0] / g_dial[2]; g_cmp_c[1] = g_dial[1] / g_dial[2]; g_cmp_seen = GetTickCount(); }
     g_cmp_last = g_dial_seen && g_dial[2] > 0;
-    if (!g_cmp_last) { g_rep_on = 0; g_rep_prev = 0; }   /* (no compass: it comes again from nothing) */
+    if (!g_cmp_last) { g_rep_on = 0; g_rep_prev = 0; if (g_replace && g_eff_on) g_eff_want = 0; }   /* (no compass: it comes again from nothing) */
     if (g_cmp_last) {
         float a = g_dial_area;
         g_cmp_steady = fabsf(a - g_cmp_prev) < a * 0.005f ? g_cmp_steady + 1 : 0; g_cmp_prev = a;
@@ -1218,7 +1218,8 @@ static void rep_end(void) {
     if (vis >= 0.98f || vis > g_rep_prev + 0.001f) g_rep_on = 1;
     else if (vis < g_rep_prev - 0.001f) g_rep_on = 0;
     g_rep_prev = vis;
-    if (!g_replace_snap || g_rep_on) draw_ours();
+    if (g_eff_on) { g_eff_want = g_rep_on; draw_ours(); }   /* (the Window Effect: opening or closing with the compass) */
+    else if (!g_replace_snap || g_rep_on) draw_ours();
 }
 static HRESULT hk_SetRenderTarget_(int inst, IDirect3DDevice8 *self, IDirect3DSurface8 *rt, IDirect3DSurface8 *z) {
     PASS(SetRT_t, H_SETRT, self, rt, z);
@@ -1270,6 +1271,13 @@ static HRESULT hk_DrawPrimitiveUP_(int inst, IDirect3DDevice8 *self, D3DPRIMITIV
     if (!g_rt_bb && !g_drawn && g_rtw >= 640 && g_rtw < g_bbw) {
         g_cw = g_rtw; g_ch = g_rth; g_drawn = 1;
         if (!g_replace) {                        /* (replacing the compass: drawn where its run ends, below) */
+            if (covers(v, nv, stride) || tex_is_bb_sized(game_tex0(self))) { HRESULT r = NEXT(DPUP_t, H_DPUP, self, pt, count, vcall, stride); draw_ours(); return r; }
+            draw_ours();
+            return NEXT(DPUP_t, H_DPUP, self, pt, count, vcall, stride);
+        }
+        /* (replacing the compass with the Window Effect, the compass gone: the window still closing, drawn here) */
+        if (g_eff_on && !g_eff_want && g_eff_n > 0 && !g_cmp_last) {
+            g_rep_drawn = 1;
             if (covers(v, nv, stride) || tex_is_bb_sized(game_tex0(self))) { HRESULT r = NEXT(DPUP_t, H_DPUP, self, pt, count, vcall, stride); draw_ours(); return r; }
             draw_ours();
             return NEXT(DPUP_t, H_DPUP, self, pt, count, vcall, stride);
@@ -1486,7 +1494,8 @@ EXPORT int mmn_uninstall(void) {
  * then opens, else closes, from where it is) */
 EXPORT void mmn_effect(int on, int want) {
     if (!on) g_eff_n = 25; else if (!g_eff_on) g_eff_n = want ? 25 : 0;   /* (switched on: where it is, not animated) */
-    g_eff_on = on; g_eff_want = want;
+    g_eff_on = on;
+    if (!g_replace || !want) g_eff_want = want;   /* (replacing the compass: wanted as the compass shows, decided by it) */
 }
 /* how far open (0..25): while closing and above 0 the map must still be drawn by the plugin (it places the window) */
 EXPORT float mmn_effect_step(void) { return g_eff_n; }

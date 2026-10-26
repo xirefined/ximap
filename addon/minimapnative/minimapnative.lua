@@ -22,7 +22,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.14.0';
+addon.version   = '0.14.1';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -83,10 +83,10 @@ local defaults = T{
     buttons = true,                           -- the zoom buttons under the map
     buttons_above = false,                    -- ... above it instead
     window_opacity = 1,                       -- the window's own (background, frame, title): 0 none, apart from the rest
-    show_motion = 'game',                     -- with the game's Window Effect on: 'game' (opens and closes as its windows do) or 'fade'
+    show_motion = 'game',                     -- with the game's Window Effect on, how it opens and closes: 'game' (as the game's
+                                              -- windows), 'fade' (in and out; replacing the compass, as much as it shows),
+                                              -- 'instant'. With Window Effect off: at once
     replace_compass = false,                  -- the map's window in the game's compass's place, instead of it (overrides)
-    replace_motion = 'auto',                  -- ... how it comes and goes: 'auto' (at once with Window Effect off, else with
-                                              -- the compass's animation), 'instant', 'animate'
     label_time = true,                        -- the game's day and time (under its compass) in the window
     label_place = true,                       -- ... and where you are ("(K-7)")
     text_size = 1,                            -- the window's text (time, place, tracked name): 1 its size for the window
@@ -209,7 +209,16 @@ end
 local function window_effect_off() return game_config(164) == 1; end
 
 -- the compass's replacement comes and goes at once (not with the compass's animation)
-replace_snap = function () return s.replace_motion == 'instant' or (s.replace_motion ~= 'animate' and window_effect_off()); end
+-- how the window opens and closes: 'game' (as the game's windows, in the DLL), 'fade' or 'instant'; with the game's
+-- Window Effect off, or no window to see (its opacity 0), at once
+local function motion()
+    if (window_effect_off()) then return 'instant'; end
+    local m = s.show_motion or 'game';
+    if (m == 'game' and (s.window_opacity or 1) <= 0.004) then return 'instant'; end
+    return m;
+end
+-- (replacing the compass: at once or with the Window Effect, the DLL decides in the same frame as the compass)
+replace_snap = function () return motion() ~= 'fade'; end
 
 -- the game's sound on (its configuration's 0007, as the game started)
 local function game_sound()
@@ -265,6 +274,11 @@ ashita.events.register('load', 'mmn_load', function ()
     s = settings.load(defaults);
     -- (before 0.13 the window could be a circle: now the square's corners rounded all the way)
     if (s.shape ~= nil) then if (s.shape == 'circle') then s.radius = math.floor(s.size / 2); end s.shape = nil; save(); end
+    -- (before 0.14.1 replacing the compass had its own choice: now the one for both)
+    if (s.replace_motion ~= nil) then
+        if (s.replace_motion == 'instant') then s.show_motion = 'instant'; elseif (s.replace_motion == 'animate') then s.show_motion = 'fade'; end
+        s.replace_motion = nil; save();
+    end
     settings.register('settings', 'mmn_settings_update', function (n) if (n ~= nil) then s = n; sent = {}; control.resend(); end end);
     if (not s.imported) then                    -- minimapcontrol's settings for this character, if it had any
         local name = AshitaCore:GetMemoryManager():GetParty():GetMemberName(0);
@@ -336,12 +350,12 @@ ashita.events.register('d3d_present', 'mmn_present', function ()
         -- (coming and going at once: the DLL decides, in the same frame as the compass; the map is not faded here)
         if (replace_snap()) then by = control.in_event() and 0 or 1; end
     end
-    -- (with the game's Window Effect on, the window opens and closes as the game's do, in the DLL: shown or not here, the
-    -- plugin's map kept drawn while it closes; with no window to see, at once)
-    local effect = not s.replace_compass and not window_effect_off() and (s.show_motion or 'game') == 'game' and (s.window_opacity or 1) > 0.004;
+    -- (as the game's windows: in the DLL, told here whether it is wanted shown (replacing the compass, the DLL decides by
+    -- the compass), the plugin's map kept drawn while it closes)
+    local effect = motion() == 'game';
     local hold = effect and lib.mmn_effect_step() > 0.001;
     -- (shown while the settings window is open, whatever the rules: it shows what is being set)
-    local fade = control.update(s, ui.open[1] and not s.replace_compass, window_effect_off() or s.replace_compass or effect, by, hold);   -- (as the compass: at once)
+    local fade = control.update(s, ui.open[1] and not s.replace_compass, motion() ~= 'fade' or s.replace_compass, by, hold);   -- (as the compass: at once)
     lib.mmn_effect(effect and 1 or 0, fade > 0.5 and 1 or 0);
     apply_config((effect and hold) and 1 or fade);
     map_shown = s.on and st.map and fade > 0.01;
@@ -408,16 +422,15 @@ ashita.events.register('command', 'mmn_command', function (e)
     elseif (c == 'buttons' and (v == 'on' or v == 'off')) then s.buttons = v == 'on'; save();
     elseif (c == 'buttons' and (v == 'above' or v == 'below')) then s.buttons_above = v == 'above'; save();
     elseif (c == 'compass' and (v == 'replace' or v == 'keep')) then s.replace_compass = v == 'replace'; save();
-    elseif (c == 'motion' and (v == 'auto' or v == 'instant' or v == 'animate')) then s.replace_motion = v; save();
     elseif (c == 'frame' and tonumber(v)) then s.window_opacity = math.max(0, math.min(1, tonumber(v))); save();
     elseif ((c == 'time' or c == 'place') and (v == 'on' or v == 'off')) then s['label_' .. c] = v == 'on'; save();
     elseif (c == 'winlog' and lib ~= nil) then
         -- temporary research: the game's window draws for twelve seconds, to winlog.txt
         lib.mmn_winlog(dir .. '\\winlog.txt');
         say(('Logging the game\'s window draws for 12 seconds to %s\\winlog.txt: open and close a few menus now.'):fmt(dir));
-    elseif (c == 'effect' and (v == 'game' or v == 'fade')) then s.show_motion = v; save();
+    elseif (c == 'effect' and (v == 'game' or v == 'fade' or v == 'instant')) then s.show_motion = v; save();
     elseif (c == 'text' and tonumber(v)) then s.text_size = math.max(0.4, math.min(2, tonumber(v))); save();
     elseif (c == 'compass' and (v == 'on' or v == 'off' or v == 'north')) then s.compass = v ~= 'off'; s.compass_north = v == 'north'; save();
     elseif (c == 'title' and v ~= nil) then s.title = v == 'none' and '' or table.concat(args, ' ', 3):gsub('[^%a ]', ''); save();
-    else say('/mmn, /mmn status, /mmn on | off, /mmn size <n>, /mmn pad <n>, /mmn title <word> | none, /mmn radius <n>, /mmn vignette <0..1>, /mmn border <RRGGBB> | off, /mmn turn north | me | camera, /mmn buttons on | off | above | below, /mmn compass on | north | off | replace | keep, /mmn motion auto | instant | animate, /mmn frame <0..1>, /mmn text <0.4..2>, /mmn effect game | fade, /mmn time on | off, /mmn place on | off'); end
+    else say('/mmn, /mmn status, /mmn on | off, /mmn size <n>, /mmn pad <n>, /mmn title <word> | none, /mmn radius <n>, /mmn vignette <0..1>, /mmn border <RRGGBB> | off, /mmn turn north | me | camera, /mmn buttons on | off | above | below, /mmn compass on | north | off | replace | keep, /mmn frame <0..1>, /mmn text <0.4..2>, /mmn effect game | fade | instant, /mmn time on | off, /mmn place on | off'); end
 end);

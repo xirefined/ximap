@@ -286,9 +286,11 @@ check('replacing the compass: on, the whole line in the window', cfg.replace == 
 local pos = nil
 for _, c in ipairs(commands) do local x, y = c:match('^/minimap pos (%d+) (%d+)'); if x then pos = { tonumber(x), tonumber(y) } end end
 check('the plugin told the map is where the compass was', pos and pos[2] == math.floor(300 * 3840 / 1010 + 0.5))
-events.command({ command = '/mmn motion instant', blocked = false }); compass_seen = 0.5; events.d3d_present()
+events.command({ command = '/mmn effect game', blocked = false }); events.d3d_present()
+check('replacing the compass, as the game\'s windows: the DLL\'s effect on, deciding with the compass', effect_sent[1] == 1 and cfg.snap == 1)
+events.command({ command = '/mmn effect instant', blocked = false }); compass_seen = 0.5; events.d3d_present()
 check('at once: the DLL decides with the compass, the map not faded here', cfg.snap == 1 and cfg.alpha == 1)
-events.command({ command = '/mmn motion animate', blocked = false }); events.d3d_present()
+events.command({ command = '/mmn effect fade', blocked = false }); events.d3d_present()
 check('with the compass: half gone, half shown', math.abs(cfg.alpha - 0.5) < 1e-6)
 compass_seen = 1.0
 events.command({ command = '/mmn compass keep', blocked = false }); events.d3d_present()

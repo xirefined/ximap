@@ -36,15 +36,13 @@ function ui.draw(env)
         local rc = { s.replace_compass == true };
         if (imgui.Checkbox('Replace the game\'s compass##mmn_replace', rc)) then s.replace_compass = rc[1]; env.save(); end
         tip('The game\'s compass and the line under it are hidden, and this window takes their place: docked where the compass was as the game docks its windows, with the day, time and place in it; shown whenever the game shows its compass, never in cutscenes. It overrides the placement and "When the map shows".');
-        if (s.replace_compass) then
-            imgui.TextDisabled('(Replacing the compass: place and "When the map shows" are set by it.)');
-            imgui.Text('Comes and goes:');
-            for _, m in ipairs({ { 'auto', 'As Window Effect' }, { 'instant', 'At once' }, { 'animate', 'With the compass' } }) do
-                imgui.SameLine();
-                if (imgui.RadioButton(m[2] .. '##mmn_motion_' .. m[1], (s.replace_motion or 'auto') == m[1])) then s.replace_motion = m[1]; env.save(); end
-            end
-            tip('As the game\'s Window Effect is set (off: at once; on: with the compass\'s own animation), always at once, or always with the compass\'s animation.');
+        if (s.replace_compass) then imgui.TextDisabled('(Replacing the compass: place and "When the map shows" are set by it.)'); end
+        imgui.Text('Opens and closes:');
+        for _, m in ipairs({ { 'game', 'As the game\'s windows' }, { 'fade', 'Fades' }, { 'instant', 'At once' } }) do
+            imgui.SameLine();
+            if (imgui.RadioButton(m[2] .. '##mmn_smotion_' .. m[1], (s.show_motion or 'game') == m[1])) then s.show_motion = m[1]; env.save(); end
         end
+        tip('With the game\'s Window Effect on (Config > Windows > Shared): the window grows from its middle and shrinks back as the game\'s windows do, fades in and out (replacing the compass: as much as the compass shows), or comes and goes at once. With Window Effect off, or the window\'s opacity 0, always at once.');
         local lt = { s.label_time };
         if (imgui.Checkbox('Day and time##mmn_ltime', lt)) then s.label_time = lt[1]; env.save(); end
         tip('The day and the time from under the game\'s compass, in the window\'s bottom row.');
@@ -158,14 +156,6 @@ function ui.draw(env)
         end
 
         section('When the map shows');
-        if (not s.replace_compass) then
-            imgui.Text('Opens and closes:');
-            for _, m in ipairs({ { 'game', 'As the game\'s windows' }, { 'fade', 'Fades' } }) do
-                imgui.SameLine();
-                if (imgui.RadioButton(m[2] .. '##mmn_smotion_' .. m[1], (s.show_motion or 'game') == m[1])) then s.show_motion = m[1]; env.save(); end
-            end
-            tip('With the game\'s Window Effect on: the window grows from its middle and shrinks back as the game\'s windows do, or fades in and out. With Window Effect off, or the window\'s opacity 0, it comes and goes at once.');
-        end
         imgui.TextDisabled('(While this window is open the map always shows; they apply once it is closed.)');
         for _, r in ipairs(env.rules) do
             local c = { s.show_when[r[1]] == true };
