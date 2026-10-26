@@ -134,9 +134,9 @@ static void read_bb(void) {
  * textures by their bytes (hdui's HD pack) knows these too. Where the device cannot make a DXT texture (the replay
  * tool under Windows' own d3d8 has no DXT3), the blocks are decoded to A8R8G8B8 instead. */
 #include "dat.h"
-enum { T_BG, T_LINE, T_CORNER, T_SIDE, T_TITLE, T_ROUND, T_FONT, NT };
+enum { T_BG, T_LINE, T_CORNER, T_SIDE, T_TITLE, T_ROUND, T_FONT, T_CURSOR, NT };
 static IDirect3DBaseTexture8 *g_t[NT];       /* drawn with now: the window type's four, then the sheets (not held here) */
-static IDirect3DTexture8 *g_wt[DAT_TYPES][4], *g_st[3];   /* made from the DAT (ours) */
+static IDirect3DTexture8 *g_wt[DAT_TYPES][4], *g_st[DAT_SHEETS];   /* made from the DAT (ours) */
 static int g_type;                           /* the window type drawn (0..7: types 1..8) */
 static int g_made;                           /* the textures are made (or were tried) */
 static uint32_t *g_bgpx[DAT_TYPES];          /* the eight backgrounds, decoded (A8R8G8B8) */
@@ -198,11 +198,11 @@ static void use_type(int type) {
     if (type < 0 || type >= DAT_TYPES) type = 0;
     g_type = type;
     for (int i = 0; i < 4; i++) g_t[i] = (IDirect3DBaseTexture8 *)g_wt[type][i];
-    for (int i = 0; i < 3; i++) g_t[T_TITLE + i] = (IDirect3DBaseTexture8 *)g_st[i];
+    for (int i = 0; i < DAT_SHEETS; i++) g_t[T_TITLE + i] = (IDirect3DBaseTexture8 *)g_st[i];
 }
 static void textures_release(void) {
     for (int t = 0; t < DAT_TYPES; t++) for (int i = 0; i < 4; i++) if (g_wt[t][i]) { IDirect3DTexture8_Release(g_wt[t][i]); g_wt[t][i] = NULL; }
-    for (int i = 0; i < 3; i++) if (g_st[i]) { IDirect3DTexture8_Release(g_st[i]); g_st[i] = NULL; }
+    for (int i = 0; i < DAT_SHEETS; i++) if (g_st[i]) { IDirect3DTexture8_Release(g_st[i]); g_st[i] = NULL; }
     for (int i = 0; i < NT; i++) g_t[i] = NULL;
     for (int t = 0; t < DAT_TYPES; t++) { free(g_bgpx[t]); g_bgpx[t] = NULL; }
     g_ntseen = 0; g_made = 0;
@@ -210,9 +210,9 @@ static void textures_release(void) {
 /* (from the first frame after the DAT is read: the device is ready then) */
 static void textures_make(void) {
     if (g_made || !g_dat_read) return;
-    static const int WIN[4] = { DP_BG, DP_LINE, DP_CORNER, DP_SIDE }, SH[3] = { DP_TITLE, DP_ROUND, DP_FONT };
+    static const int WIN[4] = { DP_BG, DP_LINE, DP_CORNER, DP_SIDE }, SH[DAT_SHEETS] = { DP_TITLE, DP_ROUND, DP_FONT, DP_CURSOR };
     for (int t = 0; t < DAT_TYPES; t++) for (int i = 0; i < 4; i++) g_wt[t][i] = make_tex(&g_win_dat[t][i], WIN[i]);
-    for (int i = 0; i < 3; i++) g_st[i] = make_tex(&g_sheet_dat[i], SH[i]);
+    for (int i = 0; i < DAT_SHEETS; i++) g_st[i] = make_tex(&g_sheet_dat[i], SH[i]);
     for (int t = 0; t < DAT_TYPES; t++) if (g_win_dat[t][0].blocks && (g_bgpx[t] = malloc(128 * 128 * 4)) != NULL)
         dxt_decode(g_win_dat[t][0].blocks, 128, 128, 1, g_bgpx[t]);
     g_made = 1;

@@ -35,6 +35,7 @@ function buttons.update(lib, s, visible, focus)
     buttons.focus = focus;
     if (buttons.pad >= 0 and (not s.buttons or not visible or back)) then buttons.pad = -1; end
     lib.mmn_buttons(s.buttons and 1 or 0, buttons.pad >= 0 and buttons.pad or buttons.hover, buttons.press);
+    lib.mmn_button_cursor(buttons.pad);           -- (the game's menu cursor at the controller's button)
 end
 
 -- the zoom one step out (0) or in (1), for this zone; env: s, zone, ini (the plugin's settings), command, save, sound

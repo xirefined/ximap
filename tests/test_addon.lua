@@ -70,7 +70,8 @@ local cfg = {}
 ffi.load = function () return {
     mmn_install = function () return 0 end, mmn_uninstall = function () return 1 end,
     mmn_config = function (on, shape, pad, alpha, title) cfg = { on = on, shape = shape, pad = pad, alpha = alpha, title = ffi.string(title) } end,
-    mmn_dat_load = function (dir, sh) sh[0] = 7; return 0xffffffff end,
+    mmn_dat_load = function (dir, sh) sh[0] = 15; return 0xffffffff end,
+    mmn_button_cursor = function (w) cfg.cursor = w end,
     mmn_window_type = function () end,
     mmn_buttons = function (on, hover, press) cfg.buttons = { on, hover, press } end,
     mmn_button_rects = function (o, n)              -- (minus at 100..115, plus at 120..135, y 200..215)
@@ -152,7 +153,7 @@ local function pad(b, st) local e = { button = b, state = st, blocked = false };
 local y = pad(15, 1); pad(15, 0)
 check('Y on the chat log, no buffs: the game moves on (not blocked)', y.blocked == false)
 focus = ''; events.d3d_present()
-check('the controller\'s cursor on the minus', cfg.buttons[2] == 0)
+check('the controller\'s cursor on the minus, the game\'s menu cursor at it', cfg.buttons[2] == 0 and cfg.cursor == 0)
 local r = pad(3, 1); local rr = pad(3, 0); events.d3d_present()
 check('right: on the plus, the game does not see it', r.blocked and rr.blocked and cfg.buttons[2] == 1)
 before = #commands

@@ -23,7 +23,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.9.5';
+addon.version   = '0.9.6';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -52,6 +52,7 @@ ffi.cdef[[
     void mmn_layout(float x, float y, float size);
     unsigned mmn_dat_load(const char* ffxi, int* sheets);
     void mmn_window_type(int type);
+    void mmn_button_cursor(int which);
     void mmn_turn(int turn, int flip);
     void mmn_style(float radius, uint32_t border, float border_w, float vignette);
 ]]
@@ -169,7 +170,7 @@ local function status_lines()
     if (lib == nil) then return { 'minimapnative is not running.' }; end
     if (not s.on) then out[#out + 1] = 'Off: the Minimap plugin draws its map itself.'; end
     if (not plugin.loaded()) then out[#out + 1] = 'The Minimap plugin is not loaded.'; end
-    if (st.dat ~= 0xffffffff or st.sheets ~= 7) then
+    if (st.dat ~= 0xffffffff or st.sheets ~= 15) then
         out[#out + 1] = ('Some of the game\'s window pieces could not be read from its files in %s\\ROM (window pieces %08x, sheets %x): the window is not drawn without them.'):fmt(st.ffxi or '?', st.dat or 0, st.sheets or 0);
     end
     out[#out + 1] = st.map and ('The map is in the game\'s interface (%dx%d interface units, %d x %d on screen).'):fmt(st.cw, st.ch, st.bw, st.bh)

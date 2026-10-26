@@ -209,6 +209,8 @@ int main(int argc, char **argv) {
             if (!strcmp(argv[a], "nobuttons") && buttons) buttons(0, -1, -1);
             if (!strncmp(argv[a], "hover=", 6) && buttons) buttons(1, atoi(argv[a] + 6), -1);
             if (!strncmp(argv[a], "press=", 6) && buttons) buttons(1, -1, atoi(argv[a] + 6));
+            void (*cursor)(int) = (void *)GetProcAddress(m, "mmn_button_cursor");
+            if (!strncmp(argv[a], "cursor=", 7) && cursor) { cursor(atoi(argv[a] + 7)); if (buttons) buttons(1, atoi(argv[a] + 7), -1); }   /* (the controller's) */
         }
         if (layout) layout(lx, ly, ls);
         if (style) style(rad, bc, bw, vig);

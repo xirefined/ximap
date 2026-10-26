@@ -5,7 +5,7 @@
  * Hovered: lifted and orange, as the game's cursor shows a button; pressed: orange, down at its rest. */
 typedef struct { float x, y; } btn_t;                 /* a button's shadow's top left, canvas texels */
 static btn_t g_btn[2];                                /* 0: minus, 1: plus */
-static int g_btn_on = 1, g_btn_hover = -1, g_btn_press = -1, g_btn_shown;
+static int g_btn_on = 1, g_btn_hover = -1, g_btn_press = -1, g_btn_shown, g_btn_cursor = -1;
 static float g_btn_k[2];                              /* (canvas to screen, for the addon) */
 #define BTN 15                                        /* the game's: fifteen texels across */
 #define BTN_STEP 20                                   /* from one to the next */
@@ -39,8 +39,21 @@ static void draw_buttons(void) {
         IDirect3DDevice8_SetRenderState(g_dev, D3DRS_BLENDOP, D3DBLENDOP_ADD);
         quad(gx, gy, gx + BTN_GLYPH[i].w, gy + BTN_GLYPH[i].h, u0, v0, u1, v1, gc, gc, gc, gc);
     }
+    /* the game's menu cursor on the button the controller has: as the game draws it at a menu's item (measured from a
+     * capture): one of its arrow's frames (texels 0-32, 22-42), 32x20, its right edge at the item's left, level with
+     * its middle */
+    if (g_btn_cursor >= 0 && g_btn_cursor < 2 && g_t[T_CURSOR]) {
+        int i = g_btn_cursor, up = (i == g_btn_hover && i != g_btn_press) ? 3 : 2;
+        float bx = g_btn[i].x - up, my = g_btn[i].y - up + BTN / 2.0f;
+        float x1 = bx + 1, x0 = x1 - 32, y0 = floorf(my - 10) + 0.5f;
+        ui_states(0);
+        IDirect3DDevice8_SetTexture(g_dev, 0, g_t[T_CURSOR]);
+        quad(x0, y0, x1, y0 + 20, 0, 22 / 64.0f, 32 / 64.0f, 42 / 64.0f, 0xc0808080, 0xc0808080, 0xc0808080, 0xc0808080);
+    }
 }
 
+/* which button the game's menu cursor is drawn at (the controller's: 0 minus, 1 plus, -1 none) */
+EXPORT void mmn_button_cursor(int which) { g_btn_cursor = which; }
 /* on: the buttons drawn; hover, press: which (0 minus, 1 plus, -1 none) */
 EXPORT void mmn_buttons(int on, int hover, int press) { g_btn_on = on; g_btn_hover = hover; g_btn_press = press; }
 /* where they are on screen, for the mouse: out[0..7] minus then plus (x0, y0, x1, y1, pixels), out[8] shown
