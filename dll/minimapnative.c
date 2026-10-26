@@ -760,14 +760,15 @@ static void draw_track(const maff_t *m, const place_t *p, int when) {
     float ox = (x - p->pcx) / p->k, oy = (y - p->pcy) / p->k;            /* (as the marks: turned with the map) */
     float dx = ox * p->c + oy * p->s, dy = -ox * p->s + oy * p->c;
     float r[4]; anim_rect(1, r);
-    float w = (r[2] - r[0]) * 0.5f, h = (r[3] - r[1]) * 0.5f, rad = fmaxf(w, h) * 0.5f + 1;
-    /* (the arrow's middle, half its height above its tip: inside the crop it stays where it is; past it, onto the edge) */
-    int off = crop_dist(p->cx + dx, p->cy + dy - h / 2, p->cx, p->cy, p->h, p->rr) > -rad;
+    float w = (r[2] - r[0]) * 0.5f, h = (r[3] - r[1]) * 0.5f;
+    /* the target inside the crop: the arrow's tip on it; past the crop's edge: the arrow's middle on the edge, where the
+     * line from the player (the map's middle) to the target crosses it (into the corners of a square) */
+    int off = crop_dist(p->cx + dx, p->cy + dy, p->cx, p->cy, p->h, p->rr) > 0;
     if (off != when) return;
     if (off) {
         float lo = 0, hi = 1;
-        for (int i = 0; i < 24; i++) { float t = (lo + hi) / 2; if (crop_dist(p->cx + dx * t, p->cy + dy * t - h / 2, p->cx, p->cy, p->h, p->rr) > 0) hi = t; else lo = t; }
-        dx *= lo; dy *= lo;
+        for (int i = 0; i < 24; i++) { float t = (lo + hi) / 2; if (crop_dist(p->cx + dx * t, p->cy + dy * t, p->cx, p->cy, p->h, p->rr) > 0) hi = t; else lo = t; }
+        dx *= lo; dy = dy * lo + h / 2;
     }
     float tx = p->cx + dx, ty = p->cy + dy;       /* (its tip) */
     float x0 = tx - w / 2, y0 = ty - h;
