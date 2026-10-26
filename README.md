@@ -67,13 +67,13 @@ Zoom buttons: a minus and a plus at the window's bottom right, two of the game's
 pages) drawn as the game draws them, lit orange when the mouse is over one and pressed down when clicked. Each press
 zooms the map a step (`zoom_step`, 0.25) for the zone you are in. They need the game's round-button sheet, seen the
 first time a config page with round buttons (the window type's 1 to 8) is open; after that it is kept. The click
-they make is the game's own sound, caught as the game plays it: `/mmn soundcatch on`, click one of the game's
-buttons, `/mmn soundcatch off`, then `/mmn click soundNNN` with the newest one in the addon's `sounds` folder (its
-`sounds.log` has the times).
+they make is the game's own: once the game has played its button click (click any of its buttons), minimapnative
+plays that same sound through the game, at the game's volume. The hover is the game's se000001 at 48 kHz, made once
+from the game's files into the addon's folder and played at the volume the game gives its click. The "Button sounds"
+slider takes them down from there; with the game's sound off (its configuration) they make none.
 
 Commands: `/mmn`, `/mmn status`, `/mmn on | off`, `/mmn shape square | circle`, `/mmn size <n>`, `/mmn pad <n>`,
-`/mmn title <word> | none`, `/mmn radius <n>`, `/mmn vignette <0..1>`, `/mmn border <RRGGBB | AARRGGBB | off>`, `/mmn turn north | me | camera`, `/mmn buttons on | off`,
-`/mmn click <soundNNN> | none`, `/mmn soundcatch on | off`.
+`/mmn title <word> | none`, `/mmn radius <n>`, `/mmn vignette <0..1>`, `/mmn border <RRGGBB | AARRGGBB | off>`, `/mmn turn north | me | camera`, `/mmn buttons on | off`.
 Sizes are in the game's interface units (a 95-unit map is about 360 pixels at 4K).
 
 The map's size is minimapnative's: a larger map shows the same part of the map larger (the zoom shows more or less of

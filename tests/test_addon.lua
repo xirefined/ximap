@@ -36,7 +36,10 @@ local entity = setmetatable({}, { __index = function () return function () retur
 local party = { GetMemberTargetIndex = function () return 1 end, GetMemberIsActive = function () return 0 end, GetMemberServerId = function () return 1234 end,
                 GetMemberName = function () return 'Tester' end, GetMemberZone = function () return 249 end }
 local plugin_loaded = true
+game_sound_on = 1
 AshitaCore = {
+    GetConfigurationManager = function () return { GetInt32 = function (_, f, sec, k, d)
+        if f == 'boot' and sec == 'ffxi.registry' and k == '0007' then return game_sound_on end return d end } end,
     GetInstallPath = function () return install .. '\\' end,
     GetChatManager = function () return { QueueCommand = function (_, _, c) commands[#commands + 1] = c
         if c == '/unload minimap' then plugin_loaded = false elseif c == '/load minimap' then plugin_loaded = true end end } end,
@@ -72,11 +75,9 @@ ffi.load = function () return {
         return 9
     end,
     mmn_make_wav = function () return 0 end,
-    mmn_sound_click = function () return 0 end,
+    mmn_sound_game_click = function () return 1 end,
     mmn_sound_volume = function (set) return -900 end,
-    mmn_play_sound = function (p, g) played = ffi.string(p) return 0 end,
-    mmn_debug_watch_sounds = function () return 0 end,
-    mmn_debug_watch_files = function (p) watched = p and ffi.string(p) or nil; return 3 end,
+    mmn_play_sound = function (p, g, click) played = { ffi.string(p), click } return 0 end,
     mmn_turn = function (turn, flip) cfg.turn = turn end,
     mmn_layout = function (x, y, size) cfg.layout = { x, y, size } end,
     mmn_style = function (r, b, bw, v) cfg.style = { r, b, bw, v } end,
@@ -132,13 +133,14 @@ events.d3d_present()
 check('plus shown pressed', cfg.buttons[3] == 1)
 local up = { message = 0x202, x = 125, y = 205, blocked = false }; events.mouse(up)
 local zc = commands[#commands]
+check('the click is the game\'s own', played and played[2] == 1)
 check('plus zooms in a step, for the zone', up.blocked and #commands == before + 1 and zc:match('^/minimap zoom') ~= nil)
 local away = { message = 0x201, x = 500, y = 500, blocked = false }; events.mouse(away)
 check('a click elsewhere is the game\'s', away.blocked == false)
-events.command({ command = '/mmn soundlog on', blocked = false })
-check('sound log on', watched ~= nil and watched:match('sounds.log$') ~= nil)
-events.command({ command = '/mmn soundlog off', blocked = false })
-check('sound log off', watched == nil)
+game_sound_on = 0; played = nil
+events.mouse({ message = 0x201, x = 125, y = 205, blocked = false }); events.mouse({ message = 0x202, x = 125, y = 205, blocked = false })
+check('no sound when the game\'s sound is off', played == nil)
+game_sound_on = 1
 events.unload()
 check('the status read with its room given', status_room == 16)
 check('unloaded', true)

@@ -25,7 +25,7 @@ Every picture minimapnative puts on screen, how it is made, and who or what made
 | The map | plugin's | the map texture the plugin draws (the game's map, or a map pack), drawn again by minimapnative: the part the plugin shows, in minimapnative's place and size, cropped to its shape with a soft three-quarter-texel edge |
 | Dots and arrow | plugin's | drawn by the plugin; moved with the map into the interface layer |
 | Zoom buttons | game's | the game's round buttons and its menu font's minus and plus, placed and coloured as the game draws its config pages' round buttons (measured from a capture) |
-| The buttons' click | game's | the game's own sound, written out as the game plays it (DirectSound), kept in the addon's folder on this PC; never in this repository |
+| The buttons' click | game's | the game's own sound buffer, played as the game plays it (DirectSound); a click.wav kept from earlier, if any, stays in the addon's folder on this PC; never in this repository |
 | Rounded corners, border, vignette | drawn | plain shapes: the crop's outline (corner arcs), a band of the chosen colour along it, and darkening bands toward the edge inside it |
 
 ## Provenance

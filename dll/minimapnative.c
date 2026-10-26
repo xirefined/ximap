@@ -117,7 +117,6 @@ static struct { void *t; UINT w, h; D3DFORMAT fmt; uint64_t hash; } g_alias[8]; 
 /* for the replay tool: learning the window from the game's windows off (to show a kept recipe) */
 static int g_learn = 1;
 EXPORT void mmn_test_learn(int on) { g_learn = on; }
-#include "filewatch.h"
 EXPORT void mmn_test_alias(void *t, UINT w, UINT h, DWORD fmt, uint64_t hash) {
     if (g_nalias < 8) { g_alias[g_nalias].t = t; g_alias[g_nalias].w = w; g_alias[g_nalias].h = h; g_alias[g_nalias].fmt = fmt; g_alias[g_nalias++].hash = hash; }
 }
@@ -987,6 +986,7 @@ EXPORT int mmn_install(void *dev) {
     for (int h = 0; h < NH; h++) if (g_top[h] >= MAXI) return 2;
     for (int h = 0; h < NH; h++) { g_stack[h][g_top[h]] = g_vtbl[g_vi[h]]; put(h, g_hookfn[h][g_top[h]]); g_top[h]++; }
     g_fr[0].map_rec = g_fr[1].map_rec = -1;
+    sound_hook(1);                               /* (the game's click known when it plays it) */
     g_active = 1;
     read_bb();
     return 0;
@@ -994,8 +994,7 @@ EXPORT int mmn_install(void *dev) {
 /* 1: removed; 0: something hooked over us, so we stay in its chain passing through */
 EXPORT int mmn_uninstall(void) {
     if (!g_active) return 1;
-    mmn_debug_watch_files(NULL);
-    mmn_debug_watch_sounds(NULL); sound_hook(0); sound_release();
+    sound_hook(0); sound_forget();
     g_active = 0;
     int clean = 1;
     for (int h = 0; h < NH; h++) {
