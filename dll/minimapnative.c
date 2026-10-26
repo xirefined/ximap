@@ -995,8 +995,10 @@ EXPORT void mmn_style(float radius, DWORD border, float border_w, float vignette
  * (x0, y0, x1, y1), [5..6] the canvas, [7] frames drawn, [8] draws replayed, [9] draws held, [10] windows drawn,
  * [11..12] the back buffer, [13] the window learned from the game's (1) or type 1's (0), [14] its background's
  * top-left colour, [15] the pieces it has (bits) */
-/* out[16] (the caller passes at least 16) */
-EXPORT void mmn_status(double *o) {
+/* out: n doubles, the caller's room (no more than n are written, whatever is added here); returns how many there are */
+#define NSTATUS 16
+EXPORT int mmn_status(double *out, int n) {
+    double o[NSTATUS];
     int bits = 0;
     for (int i = 0; i < NT; i++) if (g_t[i]) bits |= 1 << i;
     const frame_t *f = &g_fr[g_cur ^ 1];
@@ -1006,4 +1008,6 @@ EXPORT void mmn_status(double *o) {
     for (int i = 0; i < 4; i++) o[7 + i] = g_stats[i];
     o[11] = g_bbw; o[12] = g_bbh;
     o[13] = g_rc_learned; o[14] = g_rc_learned ? g_rc.p[P_BG].c[0] : 0; o[15] = g_rc_learned ? g_rc.have : 0;
+    for (int i = 0; i < n && i < NSTATUS; i++) out[i] = o[i];
+    return NSTATUS;
 }

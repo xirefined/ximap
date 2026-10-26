@@ -152,7 +152,7 @@ int main(int argc, char **argv) {
         if (!install || install(dev, sheet, glyphs) != 0) { printf("hdui did not install\n"); return 2; }
         if (textures) printf("hdui: %d replacements\n", textures(texs));
     }
-    void (*status)(double *) = NULL;
+    int (*status)(double *, int) = NULL;
     if (strcmp(argv[3], "-")) {
         HMODULE m = LoadLibraryA(argv[3]);
         int (*install)(void *) = m ? (void *)GetProcAddress(m, "mmn_install") : NULL;
@@ -294,7 +294,10 @@ int main(int argc, char **argv) {
         }
     }
     if (status) {
-        double s[16]; status(s);
+        double c[3] = { 0, 0, -12345 };                  /* (room for 2: the third must be left alone) */
+        status(c, 2);
+        if (c[2] != -12345) { printf("FAIL: mmn_status wrote past the room it was given\n"); return 3; }
+        double s[16]; status(s, 16);
         printf("textures found %#x (all: 0x1f), map %g,%g..%g,%g, canvas %gx%g, frames %g, replayed %g, held %g, windows %g\n",
                (int)s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7], s[8], s[9], s[10]);
         printf("window: %s, background %08lx, pieces %#x\n", s[13] ? "learned" : "type 1", (unsigned long)s[14], (int)s[15]);

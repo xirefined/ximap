@@ -66,10 +66,16 @@ ffi.load = function () return {
     mmn_turn = function (turn, flip) cfg.turn = turn end,
     mmn_layout = function (x, y, size) cfg.layout = { x, y, size } end,
     mmn_style = function (r, b, bw, v) cfg.style = { r, b, bw, v } end,
-    mmn_status = function (o) o[0] = 31; o[1] = 3394; o[2] = 988; o[3] = 3754; o[4] = 1348; o[5] = 1010; o[6] = 568; o[11] = 3840; o[12] = 2160 end,
+    mmn_status = function (o, n)                 -- (as the DLL: 16 values, never more than the room given)
+        status_room = n
+        local v = { [0] = 31, 3394, 988, 3754, 1348, 1010, 568, 0, 0, 0, 0, 3840, 2160, 0, 0, 0 }
+        for i = 0, math.min(n, 16) - 1 do o[i] = v[i] end
+        return 16
+    end,
 } end
 
 local fails = 0
+status_room = nil
 local function check(what, ok) if not ok then fails = fails + 1; print('FAIL ' .. what) else print('ok   ' .. what) end end
 
 dofile('../addon/minimapnative/minimapnative.lua')
@@ -103,6 +109,7 @@ check('turn with me: the plugin turns it', cfg.turn == 0 and commands[#commands]
 events.command({ command = '/mmn status', blocked = false })
 events.packet_in({ id = 0x00B }); events.packet_in({ id = 0x00A, data = '' })
 events.unload()
+check('the status read with its room given', status_room == 16)
 check('unloaded', true)
 ffi.load = real_load
 print(fails == 0 and 'all passed' or (fails .. ' failed'))

@@ -24,7 +24,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.4.1';
+addon.version   = '0.4.2';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -41,7 +41,7 @@ ffi.cdef[[
     int mmn_install(void* dev);
     int mmn_uninstall(void);
     void mmn_config(int on, int shape, float pad, float alpha, const char* title);
-    void mmn_status(double* o);
+    int mmn_status(double* out, int n);
     void mmn_layout(float x, float y, float size);
     void mmn_cache(const char* dir);
     void mmn_turn(int turn, int flip);
@@ -92,8 +92,8 @@ end
 
 local function read_status()
     if (lib == nil) then return; end
-    local o = ffi.new('double[16]');   -- (mmn_status writes 16: fewer and it writes past them, into LuaJIT's heap)
-    lib.mmn_status(o);
+    local o = ffi.new('double[16]');
+    lib.mmn_status(o, 16);                       -- (it writes no more than the room it is given)
     st.found, st.map, st.cw, st.ch, st.frames, st.bw, st.bh = o[0], o[3] > o[1], o[5], o[6], o[7], o[11], o[12];
 end
 local function k() return (st.cw > 0 and st.bw > 0) and st.bw / st.cw or 3.8; end
