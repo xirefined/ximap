@@ -29,7 +29,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.15.0';
+addon.version   = '0.15.1';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -237,6 +237,7 @@ local function game_sound()
     return not ok or v ~= 0;
 end
 
+local hidden = {};                               -- (the last time it went: since, why, how long, when it came back)
 local function status_lines()
     local out = {};
     if (lib == nil) then return { 'minimapnative is not running.' }; end
@@ -248,6 +249,10 @@ local function status_lines()
     out[#out + 1] = st.map and ('The map is in the game\'s interface (%dx%d interface units, %d x %d on screen).'):fmt(st.cw, st.ch, st.bw, st.bh)
         or 'No map drawn by the plugin yet (hidden, loading, or the plugin is off).';
     out[#out + 1] = ('Window type %d (the one the game\'s windows are drawn in).'):fmt(st.type or 1);
+    if (hidden.why ~= nil) then
+        out[#out + 1] = hidden.since ~= nil and ('Hidden now (%.1f s) by %s.'):fmt(os.clock() - hidden.since, hidden.why)
+            or ('Last hidden %d s ago, for %.1f s, by %s.'):fmt(os.time() - (hidden.at or os.time()), hidden.long or 0, hidden.why);
+    end
     local rs = lib.mmn_restacks();
     if (rs > 0) then out[#out + 1] = ('Hooked in again above an addon loaded after it (hdui reloaded): %d time%s.'):fmt(rs, rs == 1 and '' or 's'); end
     out[#out + 1] = s.sound_vol <= 0 and ('The buttons\' sounds follow the game\'s sound-effect volume (%.1f dB).'):fmt(s.sound_vol / 100)
@@ -381,6 +386,17 @@ ashita.events.register('d3d_present', 'mmn_present', function ()
     lib.mmn_effect(effect and 1 or 0, fade > 0.5 and 1 or 0);
     apply_config((effect and hold) and 1 or fade);
     map_shown = s.on and st.map and fade > 0.01;
+    -- (why it last went, for /mmn status: what hid it, and for how long)
+    local ev = control.in_event();
+    local up = s.replace_compass and (not ev and lib.mmn_compass_seen() > 0.5) or (not s.replace_compass and fade > 0.5);
+    if (not up and hidden.since == nil) then
+        hidden.since = os.clock();
+        hidden.why = ev and 'the game\'s event flag (a cutscene or other event)'
+            or (s.replace_compass and 'the game\'s compass went' or ('its rules' .. ((control.menu_name() or '') ~= '' and (' (menu ' .. control.menu_name() .. ')') or '')));
+        hidden.long = nil;
+    elseif (up and hidden.since ~= nil) then
+        hidden.long = os.clock() - hidden.since; hidden.at = os.time(); hidden.since = nil;
+    end
     buttons.update(lib, s, map_shown, control.menu_name());
     track.update(lib, s, zone);
     lib.mmn_compass(s.compass and (s.compass_north and 2 or 1) or 0, s.compass_size or 1, s.track_size or 1);

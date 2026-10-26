@@ -291,6 +291,9 @@ do
     events.command({ command = '/mmn effect game', blocked = false }); events.command({ command = '/mmn frame 0', blocked = false }); events.d3d_present()
     check('the window\'s opacity 0: no effect (at once)', effect_sent[1] == 0)
     events.command({ command = '/mmn frame 1', blocked = false }); ctl.menu_stand_in = nil; effect_step = 25; events.d3d_present()
+    local all = ''; local rp = print; print = function (m) all = all .. tostring(m) .. '\n' end
+    events.command({ command = '/mmn status', blocked = false }); print = rp
+    check('/mmn status: the last time it hid, and why', all:find('Last hidden', 1, true) ~= nil and all:find('by its rules', 1, true) ~= nil)
 end
 events.command({ command = '/mmn text 0.1', blocked = false }); events.d3d_present()
 check('/mmn text 0.1: no smaller than 0.4', math.abs(cfg.textk - 0.4) < 1e-6)
