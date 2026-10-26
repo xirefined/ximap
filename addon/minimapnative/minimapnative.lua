@@ -23,7 +23,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.12.5';
+addon.version   = '0.12.6';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -58,7 +58,7 @@ ffi.cdef[[
     void mmn_compass(int on, float letters, float tracker);
     void mmn_label(int on);
     void mmn_buttons_top(int top);
-    void mmn_replace(int on);
+    void mmn_replace(int on, int snap);
     float mmn_compass_seen(void);
     int mmn_placed(double* out, int n);
     void mmn_track_name(const char* name);
@@ -147,10 +147,11 @@ local function hex_color(h)
     return #h == 6 and v + 0xFF000000 or v;
 end
 
+local replace_snap;                              -- (below: the game's Window Effect is read there)
 local function apply_config(alpha)
     if (lib == nil) then return; end
     lib.mmn_config(s.on and 1 or 0, (s.shape == 'circle' and not s.replace_compass) and 1 or 0, s.pad, alpha, s.title);
-    lib.mmn_replace(s.replace_compass and 1 or 0);
+    lib.mmn_replace(s.replace_compass and 1 or 0, replace_snap() and 1 or 0);
     lib.mmn_layout(s.x >= 0 and s.x or 0, s.y >= 0 and s.y or 0, (s.x >= 0 and s.y >= 0) and s.size or 0);
     local bc = s.border and hex_color(s.border_color) or 0;
     lib.mmn_style(s.radius, bc or 0, s.border_width, s.vignette);
@@ -201,6 +202,9 @@ local function game_config(id)
     return ok and v or nil;
 end
 local function window_effect_off() return game_config(164) == 1; end
+
+-- the compass's replacement comes and goes at once (not with the compass's animation)
+replace_snap = function () return s.replace_motion == 'instant' or (s.replace_motion ~= 'animate' and window_effect_off()); end
 
 local function game_sound()
     local ok, v = pcall(function () return AshitaCore:GetConfigurationManager():GetInt32('boot', 'ffxi.registry', '0007', 1); end);
@@ -316,8 +320,8 @@ ashita.events.register('d3d_present', 'mmn_present', function ()
     local by = nil;
     if (s.replace_compass) then                 -- (as much as the compass shows; with Window Effect off, all or nothing: gone as
         by = control.in_event() and 0 or lib.mmn_compass_seen();   -- soon as the compass starts to go, back once it is all there)
-        local snap = s.replace_motion == 'instant' or (s.replace_motion ~= 'animate' and window_effect_off());
-        if (snap) then by = by >= 0.99 and 1 or 0; end
+        -- (coming and going at once: the DLL decides, in the same frame as the compass; the map is not faded here)
+        if (replace_snap()) then by = control.in_event() and 0 or 1; end
     end
     local fade = control.update(s, ui.open[1] and ui.move[1] and not s.replace_compass, window_effect_off() or s.replace_compass, by);   -- (as the compass: at once)
     apply_config(fade);

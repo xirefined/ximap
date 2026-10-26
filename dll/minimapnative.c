@@ -921,7 +921,8 @@ static void label_note(const vtx_t *q) {
  * band to the right) until the first one outside it. What the line says is still read first (above). The map's window
  * goes where the compass was, as the game places its windows: at its left margin, two texels above the window below
  * it (the chat log), found from the game's windows' backgrounds the frame before. */
-static int g_replace;                        /* the option */
+static int g_replace, g_replace_snap;        /* the option; and coming and going at once (not with the compass's animation) */
+static int g_rep_drawn;                      /* this frame's window drawn where the compass's run ended */
 static int g_cmp_run;                        /* inside the compass's run of draws this frame */
 static float g_cmp_c[2]; static DWORD g_cmp_seen;   /* the dial's middle, last frame; when the game last drew its compass */
 static int g_cmp_last;                       /* the game drew its compass in the last frame */
@@ -951,8 +952,8 @@ static int compass_anchor(float *x0, float *y1) {
     *y1 = below < 1e9f ? below - 2 : g_cmp_c[1] + 40;
     return 1;
 }
-/* the game's compass replaced (on) */
-EXPORT void mmn_replace(int on) { g_replace = on; }
+/* the game's compass replaced (on); snap: the window there at once (else as the compass animates, by the addon) */
+EXPORT void mmn_replace(int on, int snap) { g_replace = on; g_replace_snap = snap; }
 /* (for the replay tool) the game's compass as if seen, its dial's middle at cx, cy */
 EXPORT void mmn_test_compass(float cx, float cy) { g_cmp_c[0] = cx; g_cmp_c[1] = cy; g_cmp_seen = GetTickCount() + 600000; }
 /* how much the game's compass shows (0..1, last frame: 0 not drawn): the replacing window shows as much */
@@ -971,7 +972,7 @@ static void label_frame(void) {
         float v = fminf(g_cmp_full > 0 ? a / g_cmp_full : 1, g_dial_alpha / 192.0f);
         g_cmp_vis = v > 0.98f ? 1 : v < 0 ? 0 : v;
     } else g_cmp_vis = 0;
-    g_cmp_run = 0; g_nwins[g_cur] = 0;
+    g_cmp_run = 0; g_rep_drawn = 0; g_nwins[g_cur] = 0;
     if (g_ltest) { g_nlch = 0; g_lorb = -1; g_dial_seen = 0; return; }
     for (int i = 1; i < g_nlch; i++) for (int j = i; j > 0 && g_lch[j - 1].x > g_lch[j].x; j--) { float x = g_lch[j].x; char c = g_lch[j].c; g_lch[j] = g_lch[j - 1]; g_lch[j - 1].x = x; g_lch[j - 1].c = c; }
     int n = 0;
@@ -1201,9 +1202,11 @@ static HRESULT hk_DrawPrimitiveUP_(int inst, IDirect3DDevice8 *self, D3DPRIMITIV
     /* the canvas: our draws go in once, right after the game's copy of the scene (or before its first draw) */
     if (!g_rt_bb && !g_drawn && g_rtw >= 640 && g_rtw < g_bbw) {
         g_cw = g_rtw; g_ch = g_rth; g_drawn = 1;
-        if (covers(v, nv, stride) || tex_is_bb_sized(game_tex0(self))) { HRESULT r = NEXT(DPUP_t, H_DPUP, self, pt, count, v, stride); draw_ours(); return r; }
-        draw_ours();
-        return NEXT(DPUP_t, H_DPUP, self, pt, count, v, stride);
+        if (!g_replace) {                        /* (replacing the compass: drawn where its run ends, below) */
+            if (covers(v, nv, stride) || tex_is_bb_sized(game_tex0(self))) { HRESULT r = NEXT(DPUP_t, H_DPUP, self, pt, count, v, stride); draw_ours(); return r; }
+            draw_ours();
+            return NEXT(DPUP_t, H_DPUP, self, pt, count, v, stride);
+        }
     }
     /* the game's own windows: their background tells the window type it is set to */
     if (!g_rt_bb && pt == D3DPT_TRIANGLESTRIP && count == 2) {
@@ -1239,6 +1242,15 @@ static HRESULT hk_DrawPrimitiveUP_(int inst, IDirect3DDevice8 *self, D3DPRIMITIV
         int in = x0 >= cx - 90 && y0 >= cy - 50 && y1 <= cy + 44 && (x1 <= cx + 90 || (y0 >= cy + 20 && x1 <= cx + 260));
         if (in) return D3D_OK;
         g_cmp_run = 0;                                                   /* (the run is over) */
+        /* the window in the compass's place, now: as much as this frame's compass shows (its dial's area against its
+         * full area, its alpha against its own); coming and going at once, it is there while the compass is whole or
+         * growing (coming), gone as soon as it shrinks or fades (going) */
+        if (!g_rep_drawn) {
+            g_rep_drawn = 1;
+            float a = g_dial_area, vis = fminf(g_cmp_full > 0 ? a / g_cmp_full : 1, g_dial_alpha / 192.0f);
+            int there = !g_replace_snap || vis >= 0.98f || vis > g_cmp_vis + 0.001f;
+            if (there) draw_ours();
+        }
     }
     /* the game's copy of the canvas onto the screen: the sharp map goes on the screen first */
     if (g_rt_bb && g_hr.on && covers(v, nv, stride)) {

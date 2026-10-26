@@ -77,7 +77,7 @@ ffi.load = function () return {
     mmn_compass = function (on, l, t) cfg.compass = { on, l, t } end,
     mmn_label = function (on) cfg.label = on end,
     mmn_buttons_top = function (t) cfg.btop = t end,
-    mmn_replace = function (on) cfg.replace = on end,
+    mmn_replace = function (on, snap) cfg.replace = on; cfg.snap = snap end,
     mmn_compass_seen = function () return compass_seen end,
     mmn_placed = function (o, n) o[0] = 15; o[1] = 300; o[2] = 107; return 3 end,
     mmn_track_name = function (n) cfg.name = ffi.string(n) end,
@@ -247,7 +247,7 @@ local pos = nil
 for _, c in ipairs(commands) do local x, y = c:match('^/minimap pos (%d+) (%d+)'); if x then pos = { tonumber(x), tonumber(y) } end end
 check('the plugin told the map is where the compass was', pos and pos[2] == math.floor(300 * 3840 / 1010 + 0.5))
 events.command({ command = '/mmn motion instant', blocked = false }); compass_seen = 0.5; events.d3d_present()
-check('at once: a compass half gone, the window gone', cfg.alpha == 0)
+check('at once: the DLL decides with the compass, the map not faded here', cfg.snap == 1 and cfg.alpha == 1)
 events.command({ command = '/mmn motion animate', blocked = false }); events.d3d_present()
 check('with the compass: half gone, half shown', math.abs(cfg.alpha - 0.5) < 1e-6)
 compass_seen = 1.0
