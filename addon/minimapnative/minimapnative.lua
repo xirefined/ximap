@@ -111,7 +111,7 @@ local function read_status()
     if (lib == nil) then return; end
     local o = ffi.new('double[16]');
     lib.mmn_status(o, 16);                       -- (it writes no more than the room it is given)
-    st.found, st.map, st.cw, st.ch, st.frames, st.bw, st.bh = o[0], o[3] > o[1], o[5], o[6], o[7], o[11], o[12];
+    st.found, st.map, st.cw, st.ch, st.frames, st.bw, st.bh, st.type = o[0], o[3] > o[1], o[5], o[6], o[7], o[11], o[12], o[13];
 end
 local function k() return (st.cw > 0 and st.bw > 0) and st.bw / st.cw or 3.8; end
 
@@ -174,6 +174,7 @@ local function status_lines()
     end
     out[#out + 1] = st.map and ('The map is in the game\'s interface (%dx%d interface units, %d x %d on screen).'):fmt(st.cw, st.ch, st.bw, st.bh)
         or 'No map drawn by the plugin yet (hidden, loading, or the plugin is off).';
+    out[#out + 1] = ('Window type %d (the one the game\'s windows are drawn in).'):fmt(st.type or 1);
     out[#out + 1] = s.sound_vol <= 0 and ('The buttons\' sounds follow the game\'s sound-effect volume (%.1f dB).'):fmt(s.sound_vol / 100)
         or 'The buttons\' sounds will follow the game\'s sound-effect volume once the game plays its button click.';
     if (not game_sound()) then out[#out + 1] = 'The game\'s sound is off (in its configuration), so the buttons make none.'; end

@@ -85,7 +85,7 @@ ffi.load = function () return {
     mmn_style = function (r, b, bw, v) cfg.style = { r, b, bw, v } end,
     mmn_status = function (o, n)                 -- (as the DLL: 16 values, never more than the room given)
         status_room = n
-        local v = { [0] = 31, 3394, 988, 3754, 1348, 1010, 568, 0, 0, 0, 0, 3840, 2160, 0, 0, 0 }
+        local v = { [0] = 31, 3394, 988, 3754, 1348, 1010, 568, 0, 0, 0, 0, 3840, 2160, 1, 0xffffffff, 7 }
         for i = 0, math.min(n, 16) - 1 do o[i] = v[i] end
         return 16
     end,

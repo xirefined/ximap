@@ -319,7 +319,7 @@ int main(int argc, char **argv) {
         double s[16]; status(s, 16);
         printf("textures found %#x (all: 0x1f), map %g,%g..%g,%g, canvas %gx%g, frames %g, replayed %g, held %g, windows %g\n",
                (int)s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7], s[8], s[9], s[10]);
-        printf("window: %s, background %08lx, pieces %#x\n", s[13] ? "learned" : "type 1", (unsigned long)s[14], (int)s[15]);
+        printf("window: type %d, pieces read %08lx, sheets %#x\n", (int)s[13], (unsigned long)s[14], (int)s[15]);
     }
     return save_bmp(bb, argv[2]);
 }

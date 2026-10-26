@@ -35,8 +35,12 @@ afterwards, straight onto the screen. minimapnative's DLL (`dll\minimapnative.c`
    each type's background, lines, corners and sides from `ROM\0\14` to `ROM\0\21`, the title letters, round
    buttons and menu font from `ROM\119\51`), found by name, as the DXT bytes the game itself uploads; nothing is
    copied or written beside them. hdui knows textures by those bytes, so with hdui they are in HD too. The way each
-   type draws them (its fades and colours) is measured from captures of the game's windows (types 2 to 8 still use
-   type 1's until their captures are measured).
+   type draws them (its fades and colours) is measured from captures of the game's windows (`dll\typecol.h`; a type
+   not yet measured uses type 1's).
+4. It knows the window type the game is set to from the game's own windows: when the game draws in its interface
+   with a 128x128 texture, its pixels (in whatever format the game keeps it) are compared with the eight types'
+   backgrounds read from the files. The texture is only read, never copied. Until the game draws a window, it is
+   type 1.
 
 The window is drawn the way the game draws its own (measured from frame captures of the game's windows): the
 background tiled 1:1 with the game's top-to-bottom fade, the corner pieces faded along the line, the top and bottom
@@ -62,8 +66,7 @@ its own). Then, in game (your steps):
 
 Zoom buttons: a minus and a plus at the window's bottom right, two of the game's round buttons (as on its config
 pages) drawn as the game draws them, lit orange when the mouse is over one and pressed down when clicked. Each press
-zooms the map a step (`zoom_step`, 0.25) for the zone you are in. They need the game's round-button sheet, seen the
-first time a config page with round buttons (the window type's 1 to 8) is open; after that it is kept. The click
+zooms the map a step (`zoom_step`, 0.25) for the zone you are in. The click
 they make is the game's own: once the game has played its button click (click any of its buttons), minimapnative
 plays that same sound through the game, at the game's volume. The hover is the game's se000001 at 48 kHz, made once
 from the game's files into the addon's folder and played at the volume the game gives its click. The "Button sounds"
@@ -91,7 +94,20 @@ dll\replay.exe <capture.txt> out.bmp dll\minimapnative-0.1.0.dll shape=circle fo
 `dat=<the game's folder>` is where the window's pieces are read from (the game's folder on this PC by default) and
 `type=1..8` the window type drawn; `turn=<degrees>` turns the plugin's map draw as "turn the map with me" does; `x= y= size= radius= border= bw=
 vignette=` set the map's place and look. `tests\test_addon.lua` runs the addon under LuaJIT with a
-stand-in Ashita.
+stand-in Ashita; `tests\test_dat.exe <dll> <the game's folder>` checks the pieces read from the game's files.
+
+### Measuring a window type
+
+With the game set to the window type and a titled window on screen, `/hdui capture`. minimapnative 0.8's learner
+(the build before 0.9, with the replay tool of commit 030bba0) replayed on that capture with `cache=<folder>` writes
+the recipe it learned to `<folder>\window.bin`; then
+
+```bash
+python tools\typecol.py <type>=<folder>\window.bin
+```
+
+writes that type's colours into `dll\typecol.h` (only numbers; it refuses a type whose geometry differs from the
+DLL's). Rebuild, and replay the capture with `type=<type>` to compare with the game's own window.
 
 ## Layout
 
