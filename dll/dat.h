@@ -74,8 +74,13 @@ static void dat_free(void) {
 static void textures_release(void);
 /* the game's folder (where ROM is): reads every piece; a mask of what was found (bits 0-31: type t's piece i at
  * t * 4 + i), and the eight sheets in *sheets (bits 0-7) */
+static char g_dat_from[MAX_PATH];             /* (the folder they were read from) */
 EXPORT unsigned mmn_dat_load(const char *ffxi, int *sheets) {
+    /* (the same folder again, the addon reloaded: what was read, and the textures made from it, kept: the DLL stays
+     * loaded, and a texture made again is a new one to hdui, which knows its textures by where they are) */
+    if (g_dat_read && ffxi && !strcmp(ffxi, g_dat_from)) { if (sheets) *sheets = g_dat_sheets; return g_dat_mask; }
     textures_release(); dat_free();
+    snprintf(g_dat_from, sizeof g_dat_from, "%s", ffxi ? ffxi : "");
     unsigned mask = 0;
     char path[MAX_PATH];
     static const int WIN[4] = { DP_BG, DP_LINE, DP_CORNER, DP_SIDE };

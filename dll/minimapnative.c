@@ -1544,7 +1544,7 @@ EXPORT int mmn_uninstall(void) {
         else clean = 0;
     }
     release_all(); g_hr.on = g_hr.after = 0;
-    textures_release(); dat_free();
+    /* (the textures and what was read from the game's files kept: the DLL stays loaded, and they are used again) */
     if (g_vtex) { IDirect3DTexture8_Release(g_vtex); g_vtex = NULL; }
     return clean;
 }
