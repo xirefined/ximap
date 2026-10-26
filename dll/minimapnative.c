@@ -45,20 +45,19 @@ typedef HRESULT(__stdcall *SetXf_t)(IDirect3DDevice8 *, D3DTRANSFORMSTATETYPE, c
 
 enum { H_RESET, H_PRESENT, H_SETRT, H_ENDSCENE, H_SETTEX, H_DPUP, H_SETXF, NH };
 static int g_vi[NH];                         /* each hook's vtable index */
-static void *g_hookfn[NH];
+static void *g_hookfn[NH][8];               /* each slot's hook, one function per instance */
 #define MAXI 8
 static void *g_stack[NH][MAXI];              /* per slot: the next pointer of each instance written into it */
-static int g_top[NH], g_depth[NH];
+static int g_top[NH];
 static void **g_vtbl;
 static IDirect3DDevice8 *g_dev;
 static volatile int g_active;
 
-/* call the next function in the chain (from the outermost instance) */
-#define NEXT(T, h, ...) ({ g_depth[h]++; HRESULT r_ = ((T)g_stack[h][g_top[h] - 1])(__VA_ARGS__); g_depth[h]--; r_; })
-/* first line of every hook: an older instance of ours further down a chain passes straight through */
-#define PASS(T, h, ...) do { int d_ = g_depth[h]; if (d_ > 0 || !g_active) { \
-        int i_ = g_top[h] - 1 - d_; if (i_ < 0) return D3DERR_INVALIDCALL; \
-        g_depth[h]++; HRESULT r_ = ((T)g_stack[h][i_])(__VA_ARGS__); g_depth[h]--; return r_; } } while (0)
+/* Each instance of a hook is its own function and knows its place (inst): the top one does the work and calls the
+ * function that was in the slot when it was written there; one further down (something hooked over it, and it was
+ * uninstalled or written again on top) passes straight through to its own next. */
+#define NEXT(T, h, ...) (((T)g_stack[h][inst])(__VA_ARGS__))
+#define PASS(T, h, ...) do { if (!g_active || inst != g_top[h] - 1) return ((T)g_stack[h][inst])(__VA_ARGS__); } while (0)
 
 /* --- settings (from the addon) ---------------------------------------------------------------------------------- */
 static int g_on = 1, g_shape = 0;            /* shape: 0 square, 1 circle */
@@ -837,12 +836,12 @@ static void draw_ours(void) {
 }
 
 /* --- hooks ------------------------------------------------------------------------------------------------------ */
-static HRESULT __stdcall hk_SetTexture(IDirect3DDevice8 *self, DWORD stage, IDirect3DBaseTexture8 *t) {
+static HRESULT hk_SetTexture_(int inst, IDirect3DDevice8 *self, DWORD stage, IDirect3DBaseTexture8 *t) {
     PASS(SetTex_t, H_SETTEX, self, stage, t);
     if (!g_self && stage == 0) { g_tex0 = t; if (t) identify(t); }
     return NEXT(SetTex_t, H_SETTEX, self, stage, t);
 }
-static HRESULT __stdcall hk_SetRenderTarget(IDirect3DDevice8 *self, IDirect3DSurface8 *rt, IDirect3DSurface8 *z) {
+static HRESULT hk_SetRenderTarget_(int inst, IDirect3DDevice8 *self, IDirect3DSurface8 *rt, IDirect3DSurface8 *z) {
     PASS(SetRT_t, H_SETRT, self, rt, z);
     if (!g_self && rt) {
         D3DSURFACE_DESC d;
@@ -863,7 +862,7 @@ static int covers(const void *v, UINT nv, UINT stride) {
         x0 = fminf(x0, q[0]); y0 = fminf(y0, q[1]); x1 = fmaxf(x1, q[0]); y1 = fmaxf(y1, q[1]); }
     return x0 <= 1 && y0 <= 1 && x1 >= g_rtw - 2 && y1 >= g_rth - 2;
 }
-static HRESULT __stdcall hk_DrawPrimitiveUP(IDirect3DDevice8 *self, D3DPRIMITIVETYPE pt, UINT count, const void *v, UINT stride) {
+static HRESULT hk_DrawPrimitiveUP_(int inst, IDirect3DDevice8 *self, D3DPRIMITIVETYPE pt, UINT count, const void *v, UINT stride) {
     PASS(DPUP_t, H_DPUP, self, pt, count, v, stride);
     if (g_self || !g_on) return NEXT(DPUP_t, H_DPUP, self, pt, count, v, stride);
     UINT nv = pt == D3DPT_TRIANGLESTRIP || pt == D3DPT_TRIANGLEFAN ? count + 2 : pt == D3DPT_TRIANGLELIST ? count * 3 : 0;
@@ -903,7 +902,7 @@ static HRESULT __stdcall hk_DrawPrimitiveUP(IDirect3DDevice8 *self, D3DPRIMITIVE
     return NEXT(DPUP_t, H_DPUP, self, pt, count, v, stride);
 }
 /* the camera: the game's view transform, for its facing */
-static HRESULT __stdcall hk_SetTransform(IDirect3DDevice8 *self, D3DTRANSFORMSTATETYPE st, const D3DMATRIX *m) {
+static HRESULT hk_SetTransform_(int inst, IDirect3DDevice8 *self, D3DTRANSFORMSTATETYPE st, const D3DMATRIX *m) {
     PASS(SetXf_t, H_SETXF, self, st, m);
     /* (the first view of a frame is the camera's; the game also sets another for its shadows, and identities) */
     if (!g_self && !g_view_seen && st == D3DTS_VIEW && m && (m->_13 != 0 || m->_33 != 0) && !(m->_11 == 1 && m->_33 == 1)) {
@@ -911,28 +910,46 @@ static HRESULT __stdcall hk_SetTransform(IDirect3DDevice8 *self, D3DTRANSFORMSTA
     }
     return NEXT(SetXf_t, H_SETXF, self, st, m);
 }
-static HRESULT __stdcall hk_EndScene(IDirect3DDevice8 *self) {
+static HRESULT hk_EndScene_(int inst, IDirect3DDevice8 *self) {
     PASS(EndScene_t, H_ENDSCENE, self);
     g_plugin = 0;
     return NEXT(EndScene_t, H_ENDSCENE, self);
 }
-static HRESULT __stdcall hk_Present(IDirect3DDevice8 *self, const RECT *a, const RECT *b, HWND w, const RGNDATA *r) {
+/* Something that hooks the device after us (hdui loaded or reloaded after minimapnative) would see the game's calls
+ * first and change them (its canvas, its textures) before we do. So once a frame, any slot no longer ours gets our
+ * hook on top again; what was there becomes our next, and our older instance further down passes straight through
+ * (see PASS). hdui is made for this: under a later hook it keeps working, and unloaded it stays in place doing
+ * nothing. */
+static void put(int h, void *fn);
+static void stay_on_top(void) {
+    if (!g_active) return;
+    for (int h = 0; h < NH; h++)
+        if (g_vtbl[g_vi[h]] != g_hookfn[h][g_top[h] - 1] && g_top[h] < MAXI) { g_stack[h][g_top[h]] = g_vtbl[g_vi[h]]; put(h, g_hookfn[h][g_top[h]]); g_top[h]++; }
+}
+static HRESULT hk_Present_(int inst, IDirect3DDevice8 *self, const RECT *a, const RECT *b, HWND w, const RGNDATA *r) {
     PASS(Present_t, H_PRESENT, self, a, b, w, r);
     g_cur ^= 1; frame_clear(&g_fr[g_cur]);       /* this frame's held draws are drawn in the next */
     learn_frame();
     g_drawn = 0; g_plugin = 0; g_view_seen = 0;
-    return NEXT(Present_t, H_PRESENT, self, a, b, w, r);
+    HRESULT hr = NEXT(Present_t, H_PRESENT, self, a, b, w, r);
+    stay_on_top();
+    return hr;
 }
 static void release_all(void) {
     frame_clear(&g_fr[0]); frame_clear(&g_fr[1]);
 }
-static HRESULT __stdcall hk_Reset(IDirect3DDevice8 *self, D3DPRESENT_PARAMETERS *pp) {
+static HRESULT hk_Reset_(int inst, IDirect3DDevice8 *self, D3DPRESENT_PARAMETERS *pp) {
     PASS(Reset_t, H_RESET, self, pp);
     release_all(); g_cw = g_ch = 0; g_drawn = 0; g_plugin = 0; g_nseen = 0;
     HRESULT r = NEXT(Reset_t, H_RESET, self, pp);
     read_bb();
     return r;
 }
+
+/* the hooks' instances: hk_<name>_<n> is instance n */
+#define INST(n)     static HRESULT __stdcall hk_SetTexture_##n(IDirect3DDevice8 *d, DWORD s, IDirect3DBaseTexture8 *t) { return hk_SetTexture_(n, d, s, t); }     static HRESULT __stdcall hk_SetRenderTarget_##n(IDirect3DDevice8 *d, IDirect3DSurface8 *rt, IDirect3DSurface8 *z) { return hk_SetRenderTarget_(n, d, rt, z); }     static HRESULT __stdcall hk_DrawPrimitiveUP_##n(IDirect3DDevice8 *d, D3DPRIMITIVETYPE pt, UINT c, const void *v, UINT st) { return hk_DrawPrimitiveUP_(n, d, pt, c, v, st); }     static HRESULT __stdcall hk_SetTransform_##n(IDirect3DDevice8 *d, D3DTRANSFORMSTATETYPE st, const D3DMATRIX *m) { return hk_SetTransform_(n, d, st, m); }     static HRESULT __stdcall hk_EndScene_##n(IDirect3DDevice8 *d) { return hk_EndScene_(n, d); }     static HRESULT __stdcall hk_Present_##n(IDirect3DDevice8 *d, const RECT *a, const RECT *b, HWND w, const RGNDATA *r) { return hk_Present_(n, d, a, b, w, r); }     static HRESULT __stdcall hk_Reset_##n(IDirect3DDevice8 *d, D3DPRESENT_PARAMETERS *pp) { return hk_Reset_(n, d, pp); }
+INST(0) INST(1) INST(2) INST(3) INST(4) INST(5) INST(6) INST(7)
+#define FILL(h, name) do { g_hookfn[h][0] = name##_0; g_hookfn[h][1] = name##_1; g_hookfn[h][2] = name##_2; g_hookfn[h][3] = name##_3;     g_hookfn[h][4] = name##_4; g_hookfn[h][5] = name##_5; g_hookfn[h][6] = name##_6; g_hookfn[h][7] = name##_7; } while (0)
 
 /* --- install ---------------------------------------------------------------------------------------------------- */
 static void put(int h, void *fn) {
@@ -949,11 +966,11 @@ EXPORT int mmn_install(void *dev) {
     g_dev = dev; g_vtbl = *(void ***)dev;
     g_vi[H_RESET] = VSLOT(Reset); g_vi[H_PRESENT] = VSLOT(Present); g_vi[H_SETRT] = VSLOT(SetRenderTarget);
     g_vi[H_ENDSCENE] = VSLOT(EndScene); g_vi[H_SETTEX] = VSLOT(SetTexture); g_vi[H_DPUP] = VSLOT(DrawPrimitiveUP);
-    g_vi[H_SETXF] = VSLOT(SetTransform); g_hookfn[H_SETXF] = hk_SetTransform;
-    g_hookfn[H_RESET] = hk_Reset; g_hookfn[H_PRESENT] = hk_Present; g_hookfn[H_SETRT] = hk_SetRenderTarget;
-    g_hookfn[H_ENDSCENE] = hk_EndScene; g_hookfn[H_SETTEX] = hk_SetTexture; g_hookfn[H_DPUP] = hk_DrawPrimitiveUP;
+    g_vi[H_SETXF] = VSLOT(SetTransform);
+    FILL(H_RESET, hk_Reset); FILL(H_PRESENT, hk_Present); FILL(H_SETRT, hk_SetRenderTarget); FILL(H_ENDSCENE, hk_EndScene);
+    FILL(H_SETTEX, hk_SetTexture); FILL(H_DPUP, hk_DrawPrimitiveUP); FILL(H_SETXF, hk_SetTransform);
     for (int h = 0; h < NH; h++) if (g_top[h] >= MAXI) return 2;
-    for (int h = 0; h < NH; h++) { g_stack[h][g_top[h]++] = g_vtbl[g_vi[h]]; put(h, g_hookfn[h]); }
+    for (int h = 0; h < NH; h++) { g_stack[h][g_top[h]] = g_vtbl[g_vi[h]]; put(h, g_hookfn[h][g_top[h]]); g_top[h]++; }
     g_fr[0].map_rec = g_fr[1].map_rec = -1;
     g_active = 1;
     read_bb();
@@ -966,7 +983,7 @@ EXPORT int mmn_uninstall(void) {
     g_active = 0;
     int clean = 1;
     for (int h = 0; h < NH; h++) {
-        if (g_vtbl[g_vi[h]] == g_hookfn[h]) { put(h, g_stack[h][--g_top[h]]); }
+        if (g_vtbl[g_vi[h]] == g_hookfn[h][g_top[h] - 1]) { g_top[h]--; put(h, g_stack[h][g_top[h]]); }
         else clean = 0;
     }
     release_all();

@@ -119,6 +119,20 @@ static int save_bmp(IDirect3DSurface8 *bb, const char *path) {
     return 0;
 }
 
+/* hdui, installed as in game */
+static int install_hdui(IDirect3DDevice8 *dev, int argc, char **argv) {
+    for (int a = 4; a < argc; a++) if (!strncmp(argv[a], "hdui=", 5)) {
+        char dll[MAX_PATH], sheet[MAX_PATH], glyphs[MAX_PATH], texs[MAX_PATH];
+        if (sscanf(argv[a] + 5, "%259[^,],%259[^,],%259[^,],%259s", dll, sheet, glyphs, texs) != 4) { printf("hdui=dll,sheet,glyphs,textures\n"); return 1; }
+        HMODULE m = LoadLibraryA(dll);
+        int (*install)(void *, const char *, const char *) = m ? (void *)GetProcAddress(m, "hdui_install") : NULL;
+        int (*textures)(const char *) = m ? (void *)GetProcAddress(m, "hdui_textures") : NULL;
+        if (!install || install(dev, sheet, glyphs) != 0) { printf("hdui did not install\n"); return 1; }
+        if (textures) printf("hdui: %d replacements\n", textures(texs));
+    }
+    return 0;
+}
+
 int main(int argc, char **argv) {
     if (argc < 4) { printf("usage: replay capture.txt out.bmp <minimapnative.dll|-> [hdui=dll,sheet,glyphs,textures] [shape=] [pad=] [title=] [alpha=]\n"); return 2; }
     FILE *f = fopen(argv[1], "rb");
@@ -142,16 +156,11 @@ int main(int argc, char **argv) {
     if (FAILED(hr)) { pp.AutoDepthStencilFormat = D3DFMT_D16; hr = IDirect3D8_CreateDevice(d3d, 0, D3DDEVTYPE_HAL, w, D3DCREATE_SOFTWARE_VERTEXPROCESSING, &pp, &dev); }
     if (FAILED(hr)) { printf("CreateDevice failed %#lx\n", hr); return 2; }
 
-    /* hdui first (as in game, where minimapnative loads after it) */
-    for (int a = 4; a < argc; a++) if (!strncmp(argv[a], "hdui=", 5)) {
-        char dll[MAX_PATH], sheet[MAX_PATH], glyphs[MAX_PATH], texs[MAX_PATH];
-        if (sscanf(argv[a] + 5, "%259[^,],%259[^,],%259[^,],%259s", dll, sheet, glyphs, texs) != 4) { printf("hdui=dll,sheet,glyphs,textures\n"); return 2; }
-        HMODULE m = LoadLibraryA(dll);
-        int (*install)(void *, const char *, const char *) = m ? (void *)GetProcAddress(m, "hdui_install") : NULL;
-        int (*textures)(const char *) = m ? (void *)GetProcAddress(m, "hdui_textures") : NULL;
-        if (!install || install(dev, sheet, glyphs) != 0) { printf("hdui did not install\n"); return 2; }
-        if (textures) printf("hdui: %d replacements\n", textures(texs));
-    }
+    /* hdui first (as in game, where minimapnative loads after it); "hduiafter": after it, as when hdui is reloaded
+     * while minimapnative is loaded */
+    int hdui_after = 0;
+    for (int a = 4; a < argc; a++) if (!strcmp(argv[a], "hduiafter")) hdui_after = 1;
+    if (!hdui_after && install_hdui(dev, argc, argv)) return 2;
     int (*status)(double *, int) = NULL;
     if (strcmp(argv[3], "-")) {
         HMODULE m = LoadLibraryA(argv[3]);
@@ -194,6 +203,7 @@ int main(int argc, char **argv) {
         if (style) style(rad, bc, bw, vig);
     }
 
+    if (hdui_after && install_hdui(dev, argc, argv)) return 2;
     IDirect3DSurface8 *bb = NULL, *zs = NULL;
     IDirect3DDevice8_GetRenderTarget(dev, &bb); IDirect3DDevice8_GetDepthStencilSurface(dev, &zs);
     struct { UINT w, h; IDirect3DTexture8 *t; IDirect3DSurface8 *s; } rts[8]; int nrt = 0;
