@@ -10,7 +10,6 @@
 *
 *   /mmn                       opens the settings window
 *   /mmn status                what minimapnative is doing
-*   /mmn shape square|circle   the window's shape
 *   /mmn size <n> | pad <n>    the map's size and the room around it, in the game's interface units
 *   /mmn title <word>          the window's title ("none" for none)
 *   /mmn radius <n> | vignette <0..1> | border <RRGGBB | off>   the map's corners, darkening and border
@@ -23,7 +22,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.12.13';
+addon.version   = '0.13.0';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -41,7 +40,7 @@ local track    = require 'mmn_track';
 ffi.cdef[[
     int mmn_install(void* dev);
     int mmn_uninstall(void);
-    void mmn_config(int on, int shape, float pad, float alpha, const char* title);
+    void mmn_config(int on, float pad, float alpha, const char* title);
     int mmn_status(double* out, int n);
     typedef int32_t (__cdecl* mmn_get_config_t)(int32_t);
     void mmn_buttons(int on, int hover, int press);
@@ -50,6 +49,7 @@ ffi.cdef[[
     int mmn_sound_volume(int set);
     int mmn_play_sound(const char* path, float gain, int click);
     int mmn_sound_last(double* out, int n);
+    int mmn_restacks(void);
     void mmn_layout(float x, float y, float size);
     unsigned mmn_dat_load(const char* ffxi, int* sheets);
     void mmn_button_cursor(int which);
@@ -70,21 +70,20 @@ ffi.cdef[[
 
 local defaults = T{
     on = true,
-    shape = 'square',
     size = 95,                                -- the map, in the game's interface units (about 360 px at 4K)
     pad = 8,
     title = 'Map',
-    radius = 0,                               -- the square map's corners (interface units)
+    radius = 0,                               -- the map's corners (interface units; half its size: a circle)
     border = false, border_color = 'E8DCC0', border_width = 1,
     vignette = 0,                             -- darker toward the map's edge (0..1)
     turn = '',                                -- 'north', 'me' (the plugin turns it), 'camera'; '': as the plugin is set
     buttons = true,                           -- the zoom buttons under the map
-    buttons_above = false,                    -- ... above it instead (the square window)
+    buttons_above = false,                    -- ... above it instead
     window_opacity = 1,                       -- the window's own (background, frame, title): 0 none, apart from the rest
     replace_compass = false,                  -- the map's window in the game's compass's place, instead of it (overrides)
     replace_motion = 'auto',                  -- ... how it comes and goes: 'auto' (at once with Window Effect off, else with
                                               -- the compass's animation), 'instant', 'animate'
-    label_time = true,                        -- the game's day and time (under its compass) in the square window
+    label_time = true,                        -- the game's day and time (under its compass) in the window
     label_place = true,                       -- ... and where you are ("(K-7)")
     text_size = 1,                            -- the window's text (time, place, tracked name): 1 its size for the window
     compass = true,                           -- the compass's N E S W on the map's edge
@@ -152,7 +151,7 @@ end
 local replace_snap;                              -- (below: the game's Window Effect is read there)
 local function apply_config(alpha)
     if (lib == nil) then return; end
-    lib.mmn_config(s.on and 1 or 0, (s.shape == 'circle' and not s.replace_compass) and 1 or 0, s.pad, alpha, s.title);
+    lib.mmn_config(s.on and 1 or 0, s.pad, alpha, s.title);
     lib.mmn_replace(s.replace_compass and 1 or 0, replace_snap() and 1 or 0);
     lib.mmn_window_alpha(s.window_opacity or 1);
     lib.mmn_layout(s.x >= 0 and s.x or 0, s.y >= 0 and s.y or 0, (s.x >= 0 and s.y >= 0) and s.size or 0);
@@ -225,6 +224,8 @@ local function status_lines()
     out[#out + 1] = st.map and ('The map is in the game\'s interface (%dx%d interface units, %d x %d on screen).'):fmt(st.cw, st.ch, st.bw, st.bh)
         or 'No map drawn by the plugin yet (hidden, loading, or the plugin is off).';
     out[#out + 1] = ('Window type %d (the one the game\'s windows are drawn in).'):fmt(st.type or 1);
+    local rs = lib.mmn_restacks();
+    if (rs > 0) then out[#out + 1] = ('Hooked in again above an addon loaded after it (hdui reloaded): %d time%s.'):fmt(rs, rs == 1 and '' or 's'); end
     out[#out + 1] = s.sound_vol <= 0 and ('The buttons\' sounds follow the game\'s sound-effect volume (%.1f dB).'):fmt(s.sound_vol / 100)
         or 'The buttons\' sounds will follow the game\'s sound-effect volume once the game plays its button click.';
     if (not game_sound()) then out[#out + 1] = 'The game\'s sound is off (in its configuration), so the buttons make none.'; end
@@ -258,6 +259,8 @@ end
 
 ashita.events.register('load', 'mmn_load', function ()
     s = settings.load(defaults);
+    -- (before 0.13 the window could be a circle: now the square's corners rounded all the way)
+    if (s.shape ~= nil) then if (s.shape == 'circle') then s.radius = math.floor(s.size / 2); end s.shape = nil; save(); end
     settings.register('settings', 'mmn_settings_update', function (n) if (n ~= nil) then s = n; sent = {}; control.resend(); end end);
     if (not s.imported) then                    -- minimapcontrol's settings for this character, if it had any
         local name = AshitaCore:GetMemoryManager():GetParty():GetMemberName(0);
@@ -386,7 +389,6 @@ ashita.events.register('command', 'mmn_command', function (e)
     if (c == '') then ui.open[1] = not ui.open[1];
     elseif (c == 'status') then for _, l in ipairs(status_lines()) do say(l); end
     elseif (c == 'on' or c == 'off') then s.on = c == 'on'; save(); say(s.on and 'On.' or 'Off: the plugin draws its map itself.');
-    elseif (c == 'shape' and (v == 'square' or v == 'circle')) then s.shape = v; save();
     elseif ((c == 'size' or c == 'pad') and tonumber(v)) then s[c] = math.max(c == 'size' and 40 or 0, math.floor(tonumber(v))); save();
     elseif (c == 'radius' and tonumber(v)) then s.radius = math.max(0, tonumber(v)); save();
     elseif (c == 'vignette' and tonumber(v)) then s.vignette = math.max(0, math.min(1, tonumber(v))); save();
@@ -403,5 +405,5 @@ ashita.events.register('command', 'mmn_command', function (e)
     elseif (c == 'text' and tonumber(v)) then s.text_size = math.max(0.4, math.min(2, tonumber(v))); save();
     elseif (c == 'compass' and (v == 'on' or v == 'off' or v == 'north')) then s.compass = v ~= 'off'; s.compass_north = v == 'north'; save();
     elseif (c == 'title' and v ~= nil) then s.title = v == 'none' and '' or table.concat(args, ' ', 3):gsub('[^%a ]', ''); save();
-    else say('/mmn, /mmn status, /mmn on | off, /mmn shape square | circle, /mmn size <n>, /mmn pad <n>, /mmn title <word> | none, /mmn radius <n>, /mmn vignette <0..1>, /mmn border <RRGGBB> | off, /mmn turn north | me | camera, /mmn buttons on | off | above | below, /mmn compass on | north | off | replace | keep, /mmn motion auto | instant | animate, /mmn frame <0..1>, /mmn text <0.4..2>, /mmn time on | off, /mmn place on | off'); end
+    else say('/mmn, /mmn status, /mmn on | off, /mmn size <n>, /mmn pad <n>, /mmn title <word> | none, /mmn radius <n>, /mmn vignette <0..1>, /mmn border <RRGGBB> | off, /mmn turn north | me | camera, /mmn buttons on | off | above | below, /mmn compass on | north | off | replace | keep, /mmn motion auto | instant | animate, /mmn frame <0..1>, /mmn text <0.4..2>, /mmn time on | off, /mmn place on | off'); end
 end);

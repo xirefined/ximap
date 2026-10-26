@@ -1,0 +1,139 @@
+"""The DLL's window, laid out and drawn: in-game captures (hdui's /hdui capture, with the Minimap plugin's map in
+them) played through dll\\replay.exe with different options, and what it reports (the window's place, the map's,
+the buttons') and draws (pixels of the saved BMP) checked. Run: python tests\\test_layout.py [dll] [capture.txt]
+(defaults: the newest dll\\minimapnative-*.dll, and the newest capture in Ashita's hdui captures with the map)."""
+import glob, os, re, struct, subprocess, sys, tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DLLDIR = os.path.join(os.path.dirname(HERE), 'dll')
+CAPTURES = r'C:\Games\FFXI\ashita\addons\hdui\captures'
+OUT = tempfile.mkdtemp(prefix='mmn_layout_')
+# the map placed by minimapnative, away from the canvas's edges (canvas texels), as the addon does
+PLACE = ['x=400', 'y=150', 'size=107', 'pad=8', 'forcemap']
+LABEL = 'label=Firesday_12:34_(K-7),2'
+fails = 0
+
+def newest_dll():
+    def ver(p): return tuple(int(x) for x in re.search(r'(\d+)\.(\d+)\.(\d+)\.dll$', p).groups())
+    return max(glob.glob(os.path.join(DLLDIR, 'minimapnative-*.dll')), key=ver)
+
+def run(dll, cap, opts, name='x'):
+    bmp = os.path.join(OUT, name + '.bmp')
+    r = subprocess.run([os.path.join(DLLDIR, 'replay.exe'), cap, bmp, dll] + opts, capture_output=True, text=True, timeout=120, cwd=DLLDIR)
+    m = re.search(r'LAYOUT window (\S+) (\S+) (\S+) (\S+) map (\S+) (\S+) (\S+) buttons (\S+) (\S+) (\S+) (\S+) shown (\d+) windows (\S+)', r.stdout)
+    c = re.search(r'canvas (\d+)x(\d+)', r.stdout)
+    if not m or not c: return None
+    v = [float(x) for x in m.groups()]
+    return {'win': v[0:4], 'map': v[4:7], 'btn': v[7:11], 'shown': int(v[11]), 'windows': v[12],
+            'canvas': (int(c.group(1)), int(c.group(2))), 'bmp': bmp, 'compass': 'the line under the compass: ""' not in r.stdout}
+
+def pixel(L, x, y):
+    """the saved BMP's pixel at canvas texel (x, y), as (b, g, r)"""
+    with open(L['bmp'], 'rb') as f: d = f.read()
+    off, w, h, bpp = struct.unpack_from('<I', d, 10)[0], *struct.unpack_from('<iiH', d, 18)[0:2], struct.unpack_from('<H', d, 28)[0]
+    sx, sy = int(x * w / L['canvas'][0]), int(y * abs(h) / L['canvas'][1])
+    row = (w * bpp // 8 + 3) & ~3
+    yy = abs(h) - 1 - sy if h > 0 else sy
+    p = off + yy * row + sx * bpp // 8
+    return tuple(d[p:p + 3])
+
+def check(what, ok, detail=''):
+    global fails
+    if not ok: fails += 1
+    print(('ok   ' if ok else 'FAIL ') + what + ('' if ok else '  (' + detail + ')'))
+
+def near(a, b, t=0.6): return abs(a - b) <= t
+
+def find_capture(dll):
+    for d in sorted(glob.glob(os.path.join(CAPTURES, '*', 'capture.txt')), reverse=True):
+        L = run(dll, d, PLACE)                   # (the map shown, and the compass with its line: as in play)
+        if L and L['windows'] > 0 and L['compass']: return d
+    return None
+
+def main():
+    dll = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else newest_dll()
+    cap = sys.argv[2] if len(sys.argv) > 2 else find_capture(dll)
+    if not cap: print('no capture with the map in it: skipped'); return 0
+    print('dll', os.path.basename(dll), 'capture', cap)
+
+    base = run(dll, cap, PLACE + [LABEL], 'base')
+    check('the window is drawn around the map', base and base['windows'] > 0)
+    if not base: return 1
+    X0, Y0, X1, Y1 = base['win']; mx, my, ms = base['map']
+    check('the map is where it was put', near(mx, 400, 1) and near(my, 150, 1) and near(ms, 107, 0.5), str(base['map']))
+    check('padding left, top, right: the window padding', near(mx - X0, 8, 1) and near(my - Y0, 8, 1) and near(X1 - (mx + ms), 8, 1), str(base['win']))
+    check('the buttons below the map, at the right', base['btn'][1] > my + ms and near(X1 - base['btn'][2], 8, 1.5), str(base['btn']))
+    plain = run(dll, cap, PLACE + ['nolabel'])
+    check('below the buttons\' row (no line): the window padding', plain and near(plain['win'][3] - plain['btn'][3], 8, 0.6), plain and '%.2f' % (plain['win'][3] - plain['btn'][3]))
+
+    for pad in (2, 20):
+        L = run(dll, cap, [o if not o.startswith('pad=') else 'pad=%d' % pad for o in PLACE] + ['nolabel'])
+        check('pad %d: around the map and below the bottom row' % pad, L and near(L['map'][0] - L['win'][0], pad, 1) and near(L['win'][3] - L['btn'][3], max(pad, 2), 1),
+              L and str(L['win']) + ' ' + str(L['btn']))
+
+    L = run(dll, cap, PLACE + [LABEL, 'nobuttons'])
+    check('no buttons: none shown, the window no taller', L and L['shown'] == 0 and L['win'][3] <= Y1, L and str(L['win']))
+
+    L = run(dll, cap, PLACE + [LABEL, 'buttonsabove'])
+    check('buttons above: their row above the map, the window taller at the top', L and L['btn'][3] < my and L['win'][1] < Y0 - 10, L and str(L['btn']))
+
+    L0 = run(dll, cap, PLACE)
+    check('no line, no name: the window shorter than with the line beside the buttons or the same', L0 and L0['win'][3] <= Y1 + 0.01, L0 and str(L0['win']))
+
+    named = run(dll, cap, PLACE + [LABEL, 'track=0.1,0.1', 'name=Goblin_Smithy'])
+    check('a tracked name: a row more', named and named['win'][3] > Y1 + 5, named and str(named['win']))
+    # (a short line: a long one is made to fit the window's width, whatever the size asked for)
+    small, mid, big = (run(dll, cap, PLACE + ['label=12:34,2', 'track=0.1,0.1', 'name=Goblin', 'text=%g' % k]) for k in (0.5, 1, 1.5))
+    check('text size: smaller text, a shorter window; larger, a taller one', small and mid and big and small['win'][3] < mid['win'][3] < big['win'][3],
+          small and mid and big and '%.1f %.1f %.1f' % (small['win'][3], mid['win'][3], big['win'][3]))
+    check('text size: the map and the window\'s width as they were', small and big and small['map'] == mid['map'] == big['map'] and small['win'][2] == big['win'][2])
+    long_big = run(dll, cap, PLACE + [LABEL, 'text=2'])
+    check('text size: a long line still inside the window', long_big and long_big['win'][2] == X1, long_big and str(long_big['win']))
+
+    sq = run(dll, cap, PLACE + ['radius=0'], 'square')
+    rd = run(dll, cap, PLACE + ['radius=53.5'], 'round')
+    corner, middle = (mx + 2, my + 2), (mx + ms / 2, my + ms / 2)
+    check('corner radius at half the size: the map\'s corner is cut (round)', sq and rd and pixel(sq, *corner) != pixel(rd, *corner),
+          sq and rd and '%s %s' % (pixel(sq, *corner), pixel(rd, *corner)))
+    check('corner radius: the map\'s middle is the same', sq and rd and pixel(sq, *middle) == pixel(rd, *middle))
+    check('round: the window still square, with its buttons', rd and rd['win'] == sq['win'] and rd['shown'] == 1)
+
+    nf = run(dll, cap, PLACE + [LABEL, 'frame=0'], 'noframe')
+    check('window opacity 0: no window pieces drawn, the map and buttons still placed', nf and nf['windows'] == 0 and nf['shown'] == 1 and nf['map'] == base['map'])
+    edge = (X0 + 3, Y1 - 3)
+    check('window opacity 0: the window\'s corner is the game behind it', nf and pixel(nf, *edge) != pixel(run(dll, cap, PLACE + [LABEL], 'base2'), *edge))
+
+    rp0 = run(dll, cap, ['replace'])
+    rp = run(dll, cap, PLACE + [LABEL, 'replace', 'compass=1840,600'])
+    check('replacing the compass: docked at the left margin (15.5)', rp and near(rp['win'][0], 15.5, 0.01), rp and str(rp['win']))
+    check('replacing the compass: the same size as placed by hand', rp and near(rp['win'][2] - rp['win'][0], X1 - X0, 0.01) and near(rp['win'][3] - rp['win'][1], Y1 - Y0, 0.01))
+
+    # with hdui installed, before minimapnative (as loaded in order) and after it (hdui reloaded): its larger canvas
+    # scales the game's draws before they reach minimapnative, and its text replaces the game's
+    H = os.path.dirname(CAPTURES)
+    hd = sorted(glob.glob(os.path.join(H, 'hdui-*.dll')), key=lambda p: tuple(int(x) for x in re.findall(r'\d+', os.path.basename(p))))
+    if hd:
+        HD = 'hdui=%s,%s,%s,%s' % (hd[-1], os.path.join(H, 'hdui_sheet.bin'), os.path.join(H, 'hdui_glyphs.bin'), os.path.join(H, 'hdui_textures.bin'))
+        for opts, what in (([HD], 'hdui loaded first'), ([HD, 'hduiafter'], 'hdui loaded after'), ([HD, 'hduiafter', 'restack'], 'hdui loaded after, minimapnative back above it')):
+            L = run(dll, cap, ['replace'] + opts)
+            check('replacing the compass, %s: docked where it is without hdui' % what, L and L['win'] == rp0['win'], L and str(L['win']) + ' ' + str(rp0['win']))
+        r = subprocess.run([os.path.join(DLLDIR, 'replay.exe'), cap, os.path.join(OUT, 'h.bmp'), dll, 'replace', HD, 'hduiafter', 'restack'], capture_output=True, text=True, timeout=180, cwd=DLLDIR)
+        check('hdui loaded after, minimapnative back above it: the line under the compass read', 'the line under the compass: ""' not in r.stdout)
+
+    # every capture with the map and the compass: replacing it, the window drawn in its place (its run of draws can be
+    # broken by another draw between the dial's quads, which once left the window hidden)
+    if len(sys.argv) <= 2:
+        n = 0
+        for d in sorted(glob.glob(os.path.join(CAPTURES, '*', 'capture.txt')), reverse=True)[:30]:
+            L0 = run(dll, d, [])                     # (the plugin's map in it, drawn where the plugin has it)
+            if not L0 or not L0['compass'] or L0['windows'] == 0: continue
+            L = run(dll, d, ['replace'])
+            n += 1
+            check('replacing the compass, %s: the window drawn, docked' % os.path.basename(os.path.dirname(d)),
+                  L['windows'] > 0 and near(L['win'][0], 15.5, 0.01), str(L['win']))
+
+    print('all passed' if fails == 0 else '%d failed' % fails)
+    return 1 if fails else 0
+
+if __name__ == '__main__':
+    sys.exit(main())

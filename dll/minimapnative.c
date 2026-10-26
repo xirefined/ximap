@@ -64,7 +64,7 @@ static volatile int g_active;
 #define PASS(T, h, ...) do { if (!g_active || inst != g_top[h] - 1) return ((T)g_stack[h][inst])(__VA_ARGS__); } while (0)
 
 /* --- settings (from the addon) ---------------------------------------------------------------------------------- */
-static int g_on = 1, g_shape = 0;            /* shape: 0 square, 1 circle */
+static int g_on = 1;
 static float g_pad = 8, g_alpha = 1;         /* pad: canvas texels between the map and the window's edge */
 static char g_title[32] = "Map";
 static float g_win_k = 1;                    /* the window's own opacity (its background, frame and title), apart from the rest */
@@ -115,6 +115,7 @@ static UINT g_bbw, g_bbh;                    /* the back buffer */
 static int g_rt_bb = 1;                      /* the render target is the back buffer */
 static int g_rt_ask;                         /* another target was set: asked of the device at the next draw */
 static UINT g_rtw, g_rth;                    /* the render target's size */
+static UINT g_call_w, g_call_h;              /* the render target as the call that set it had it (0: the back buffer) */
 static UINT g_cw, g_ch;                      /* the canvas (the render target the scene is copied into) */
 static int g_drawn;                          /* this frame's canvas has had our draws */
 static int g_plugin;                         /* inside the plugin's draws (from its map to the end of its scene) */
@@ -463,7 +464,6 @@ static DWORD lerp_col(DWORD a, DWORD b, float t) {
     for (int s = 0; s < 32; s += 8) { float x = ((a >> s) & 255) + (((b >> s) & 255) - (float)((a >> s) & 255)) * t; o |= (DWORD)(x + 0.5f) << s; }
     return o;
 }
-static DWORD bilerp(const DWORD c[4], float tx, float ty) { return lerp_col(lerp_col(c[0], c[1], tx), lerp_col(c[2], c[3], tx), ty); }
 static const letter_t *letter(char c) {
     for (unsigned i = 0; i < sizeof LETTERS / sizeof LETTERS[0]; i++) if (LETTERS[i].ch == c) return &LETTERS[i];
     return NULL;
@@ -494,7 +494,7 @@ static void title_letters(const recipe_t *r, float x, float base) {
 
 /* the gap in the line under a window's title, as the game makes it: three short pieces of the top line taken away
  * from it, faded in over 16 texels before the title and out over 16 after; edge(x) gives the line's outer edge at x
- * (a straight line, or the circle's top) and the pieces follow it */
+ * and the pieces follow it */
 typedef float (*edge_fn)(float x, float *nx, float *ny);   /* the line's outer edge at x, and its inward normal */
 static void title_pieces(const recipe_t *r, float t0, float t1, edge_fn edge) {
     const rp_t *g = &r->p[P_GAP];
@@ -516,13 +516,8 @@ static void title_pieces(const recipe_t *r, float t0, float t1, edge_fn edge) {
     }
     IDirect3DDevice8_SetRenderState(g_dev, D3DRS_BLENDOP, D3DBLENDOP_ADD);
 }
-static float g_ey, g_ecx, g_er;              /* the edge the title's line follows */
+static float g_ey;                           /* the edge the title's line follows */
 static float flat_edge(float x, float *nx, float *ny) { (void)x; *nx = 0; *ny = 1; return g_ey; }
-static float ring_edge(float x, float *nx, float *ny) {
-    float dx = x - g_ecx, dy = sqrtf(fmaxf(g_er * g_er - dx * dx, 0));
-    *nx = -dx / g_er; *ny = dy / g_er;
-    return g_ey + (g_er - dy);
-}
 
 static void window_square(const recipe_t *r, float X0, float Y0, float X1, float Y1) {
     const rp_t *b = &r->p[P_BG];
@@ -557,42 +552,11 @@ static void trim_square(const recipe_t *r, float X0, float Y0, float X1, float Y
     }
 }
 
-enum { NSEG = 120 };
-static void window_circle(const recipe_t *r, float cx, float cy, float rin, float R) {
-    const rp_t *b = &r->p[P_BG];
-    ui_states(0); blend(b);
-    vtx_t v[2 * NSEG + 2];
-    for (int i = 0; i <= NSEG; i++) {
-        float a = i * 6.2831853f / NSEG, s = sinf(a), c = cosf(a);
-        float xo = cx + R * s, yo = cy - R * c, xi = cx + rin * s, yi = cy - rin * c;
-        v[2 * i] = (vtx_t){ xo, yo, 0, 1, col(bilerp(b->c, (xo - (cx - R)) / (2 * R), (yo - (cy - R)) / (2 * R))), (xo - (cx - R)) * b->du, (yo - (cy - R)) * b->dv };
-        v[2 * i + 1] = (vtx_t){ xi, yi, 0, 1, col(bilerp(b->c, (xi - (cx - R)) / (2 * R), (yi - (cy - R)) / (2 * R))), (xi - (cx - R)) * b->du, (yi - (cy - R)) * b->dv };
-    }
-    strip(v, 2 * NSEG + 2);
-}
-static void trim_circle(const recipe_t *r, float cx, float cy, float R) {
-    const rp_t *t = &r->p[P_TOP];
-    ui_states(1); blend(t);
-    vtx_t v[2 * NSEG + 2];
-    for (int i = 0; i <= NSEG; i++) {
-        float a = i * 6.2831853f / NSEG, s = sinf(a), c = cosf(a), u = R * a * t->du;
-        v[2 * i] = (vtx_t){ cx + R * s, cy - R * c, 0, 1, col(t->c[0]), u, t->v0 };
-        v[2 * i + 1] = (vtx_t){ cx + (R - t->h) * s, cy - (R - t->h) * c, 0, 1, col(t->c[0]), u, t->v1 };
-    }
-    strip(v, 2 * NSEG + 2);
-    if (g_title[0] && g_t[T_TITLE]) {
-        float w = title_width(), t0 = floorf(cx - w / 2) + 0.5f;
-        g_ey = cy - R; g_ecx = cx; g_er = R;
-        title_pieces(r, t0, t0 + w, ring_edge);
-        title_letters(r, t0, cy - R + t->h);
-    }
-}
-
 /* --- the map, drawn again here -----------------------------------------------------------------------------------
  * The plugin's map draw is a quad of two textures: the map (uv0) and the mask (uv1, 0..1 over the mask). From it the
  * part of the map the plugin shows is known as a mapping from the screen to the map texture, whatever the plugin
  * turned or scaled; minimapnative draws that map again, in its own place and size, cropped to its own shape (a
- * square with rounded corners, or a circle) that never turns: turning the map turns it behind the crop. */
+ * square, its corners rounded as chosen, up to a circle) that never turns: turning the map turns it behind the crop. */
 static float g_lx, g_ly, g_lsize;           /* where the map goes, canvas texels (size 0: where the plugin has it) */
 static float g_radius, g_border_w, g_vignette;
 static int g_turn, g_turn_flip;              /* the map turned to the camera's facing (and, if it shows mirrored, the other way) */
@@ -909,6 +873,11 @@ static void draw_after(void) {
 static int g_label_on = 3;                   /* the options: 1 the day and time, 2 the place */
 static float g_dial[3]; static int g_dial_seen;   /* the dial's vertices summed this frame (x, y, how many): its middle */
 static float g_dial_area, g_dial_alpha;      /* this frame: its quads' area (the same however it turns), its least alpha */
+/* its area after each of its quads, this frame and whole (the most seen, or steady a while): the compass's run of
+ * draws can be broken by another draw between its quads, so where it ends, what has been drawn so far is measured
+ * against the whole compass as far as the same quad */
+enum { NDQ = 8 };
+static float g_dial_cum[NDQ], g_full_at[NDQ]; static int g_dial_nq;
 static struct { float x; char c; } g_lch[48]; static int g_nlch;   /* this frame's glyphs below the dial */
 static int g_lorb = -1;                      /* this frame's orb (its cell: row * 4 + column), or -1 */
 static char g_ltext[48]; static int g_ldays = -1;   /* last frame's line, and its orb */
@@ -973,6 +942,7 @@ EXPORT void mmn_test_compass(float cx, float cy) { g_cmp_c[0] = cx; g_cmp_c[1] =
 /* how much the game's compass shows (0..1, last frame: 0 not drawn): the replacing window shows as much */
 EXPORT float mmn_compass_seen(void) { return (LONG)(GetTickCount() - g_cmp_seen) < 0 ? 1 : g_cmp_vis; }
 /* where the map is (its left, top and size, canvas texels): out[0..2]; no more than n are written */
+static float g_winrect[4];                   /* the window's last place (canvas texels: x0, y0, x1, y1) */
 EXPORT int mmn_placed(double *out, int n) { for (int i = 0; i < n && i < 3; i++) out[i] = g_placed[i]; return 3; }
 
 /* at the end of a frame: its line, in order */
@@ -984,6 +954,7 @@ static void label_frame(void) {
         float a = g_dial_area;
         g_cmp_steady = fabsf(a - g_cmp_prev) < a * 0.005f ? g_cmp_steady + 1 : 0; g_cmp_prev = a;
         if (a > g_cmp_full || g_cmp_steady > 120) g_cmp_full = a;
+        if (g_cmp_steady > 120) for (int i = 0; i < g_dial_nq && i < NDQ; i++) g_full_at[i] = g_dial_cum[i];
         float v = fminf(g_cmp_full > 0 ? a / g_cmp_full : 1, g_dial_alpha / 192.0f);
         g_cmp_vis = v > 0.98f ? 1 : v < 0 ? 0 : v;
     } else g_cmp_vis = 0;
@@ -1069,7 +1040,7 @@ static void draw_ours(void) {
     float turn = g_turn ? atan2f(g_fwd[0], g_fwd[1]) : 0;      /* camera: its facing up (measured: +x east, +z north) */
     if (g_turn_flip) turn = -turn;
     p.c = cosf(turn); p.s = sinf(turn);
-    p.rr = g_shape ? p.h : fminf(fmaxf(g_radius, 0), p.h);
+    p.rr = fminf(fmaxf(g_radius, 0), p.h);
     g_mp_at = g_presents; g_mp[0] = 1; g_mp[1] = maff(&m, 0, p.pcx, p.pcy); g_mp[2] = maff(&m, 1, p.pcx, p.pcy); g_mp[3] = (double)(uintptr_t)mr->st.tex[0];
     g_self++;
     states_t keep; states_get(&keep);
@@ -1077,11 +1048,10 @@ static void draw_ours(void) {
     int win = g_alpha > 0.004f && rc != NULL;
     float mx0 = p.cx - p.h, my0 = p.cy - p.h, mx1 = p.cx + p.h, my1 = p.cy + p.h;
     float X0 = floorf(mx0 - g_pad) + 0.5f, Y0 = floorf(my0 - g_pad) + 0.5f, X1 = ceilf(mx1 + g_pad) - 0.5f, Y1 = ceilf(my1 + g_pad) - 0.5f;
-    float R = p.h + g_pad;
     int btns = g_btn_on && g_t[T_ROUND] && g_t[T_FONT];
-    /* the square's rows (the window grows to hold them): the zoom buttons at the right of a row above the map (or of
-     * the row below it, beside the game's line from under its compass); below the map the line, and below it, while a
-     * target is tracked, its name. (The circle has room for the buttons only, in its bounding corner.) */
+    /* the window's rows (it grows to hold them): the zoom buttons at the right of a row above the map (or of the row
+     * below it, beside the game's line from under its compass); below the map the line, and below it, while a target
+     * is tracked, its name */
     /* the line, as chosen: the day's orb and the time (what comes before the place's bracket), the place ("(K-7)") */
     char ltime[48] = "", lplace[24] = ""; int lorb = (g_label_on & 1) ? g_ldays : -1;
     {
@@ -1091,11 +1061,11 @@ static void draw_ours(void) {
         if (g_label_on & 1) snprintf(ltime, sizeof ltime, "%.*s", tn, g_ltext);
         if ((g_label_on & 2) && b) snprintf(lplace, sizeof lplace, "%s", b);
     }
-    int lab = win && !g_shape && (ltime[0] || lplace[0] || lorb >= 0) && g_t[T_FONT];
-    int name = !g_shape && g_track.on && g_name[0] && g_t[T_FONT] && win;
+    int lab = win && (ltime[0] || lplace[0] || lorb >= 0) && g_t[T_FONT];
+    int name = g_track.on && g_name[0] && g_t[T_FONT] && win;
     /* the text's size: with the window's (tk: the game's own at a 123-texel window). Beside the buttons the line is
      * smaller if it must be (tl); if it would be under three quarters of tk there, it gets a row of its own */
-    int top = btns && g_btn_top && !g_shape, beside = btns && !top && !g_shape;
+    int top = btns && g_btn_top, beside = btns && !top;
     float bm = fmaxf(g_pad, 2);                  /* (below the bottom rows: the window's padding, as around the map) */
     float tk = fminf(fmaxf((X1 - X0) / 123.0f, 0.6f), 1.6f) * g_text_k, tl = tk;
     float lx0 = X0 + 8, lx1 = beside ? X1 - 8 - BTN + 2 - BTN_STEP - 5 : X1 - 8;
@@ -1109,27 +1079,26 @@ static void draw_ours(void) {
     }
     float tn = lab ? tl : tk;                    /* (the name the line's size: all the window's text alike) */
     float labrow = lab && lown ? ceilf(NAME_ROOM * tl) : 0, namerow = name ? ceilf(NAME_ROOM * tn) : 0;
-    if (!g_shape) {
-        if (top) Y0 -= BTN_ROOM;
-        float rows = (beside ? BTN : 0) + labrow + namerow;
-        if (rows > 0) Y1 += rows + bm;              /* (the rows, then the window's padding below them) */
-    }
+    if (top) Y0 -= BTN_ROOM;
+    float rows = (beside ? BTN : 0) + labrow + namerow;
+    if (rows > 0) Y1 += rows + bm;                  /* (the rows, then the window's padding below them) */
     float ax, ay;
-    if (g_replace && !g_shape && compass_anchor(&ax, &ay)) {   /* (in the compass's place: the whole window moved there) */
+    if (g_replace && compass_anchor(&ax, &ay)) {   /* (in the compass's place: the whole window moved there) */
         float dx = ax - X0, dy = floorf(ay - Y1);
         X0 += dx; X1 += dx; lx0 += dx; lx1 += dx; Y0 += dy; Y1 += dy; p.cx += dx; p.cy += dy;
     }
     g_placed[0] = p.cx - p.h; g_placed[1] = p.cy - p.h; g_placed[2] = 2 * p.h;
+    g_winrect[0] = X0; g_winrect[1] = Y0; g_winrect[2] = X1; g_winrect[3] = Y1;
     /* (the buttons' row's bottom: above the map, seven below the window's top line; else seven above its foot) */
-    float rowb = top ? Y0 + 7 + BTN : g_shape ? p.cy + R - 7 : Y1 - namerow - labrow - bm;
+    float rowb = top ? Y0 + 7 + BTN : Y1 - namerow - labrow - bm;
     if (btns) {
-        float bx = (g_shape ? p.cx + R : X1) - 8 - BTN, by = rowb - BTN;
+        float bx = X1 - 8 - BTN, by = rowb - BTN;
         g_btn[1].x = bx + 2; g_btn[1].y = by + 2; g_btn[0].x = bx + 2 - BTN_STEP; g_btn[0].y = by + 2;
         g_btn_k[0] = sx; g_btn_k[1] = sy;
     }
     float a_all = g_alpha;                       /* (the window's own pieces at its own opacity: background, frame, title) */
     g_alpha = a_all * g_win_k;
-    if (win && g_win_k > 0.004f) { if (g_shape) window_circle(rc, p.cx, p.cy, p.h - 0.5f, R); else window_square(rc, X0, Y0, X1, Y1); }
+    if (win && g_win_k > 0.004f) window_square(rc, X0, Y0, X1, Y1);
     g_alpha = a_all;
     draw_map(mr, mv, &m, &p);
     /* (the vignette: only on the screen, with the sharp map; in the canvas it would be cleared with the map anyway) */
@@ -1141,7 +1110,7 @@ static void draw_ours(void) {
     clear_alpha(&p, (g_border >> 24) == 0xff && g_border_w > 0 ? -g_border_w : 0);
     g_hr.on = 1; g_hr.f = f; g_hr.mr = mr; g_hr.mv = mv; g_hr.m = m; g_hr.p = p; g_hr.sx = sx; g_hr.sy = sy; g_hr.d = g_alpha;
     g_alpha = a_all * g_win_k;
-    if (win && g_win_k > 0.004f) { if (g_shape) trim_circle(rc, p.cx, p.cy, R); else trim_square(rc, X0, Y0, X1, Y1); g_stats[3]++; }
+    if (win && g_win_k > 0.004f) { trim_square(rc, X0, Y0, X1, Y1); g_stats[3]++; }
     g_alpha = a_all;
     if (g_alpha > 0.004f) draw_news(&m, &p);
     if (btns && win) draw_buttons(); else g_btn_shown = 0;
@@ -1197,7 +1166,9 @@ static void rep_end(void) {
     g_cmp_run = 0;
     if (g_rep_drawn) return;
     g_rep_drawn = 1;
-    float a = g_dial_area, vis = fminf(g_cmp_full > 0 ? a / g_cmp_full : 1, g_dial_alpha / 192.0f);
+    int qi = (g_dial_nq < NDQ ? g_dial_nq : NDQ) - 1;   /* (the whole compass as far as the quads drawn so far) */
+    float full = qi >= 0 ? g_full_at[qi] : 0;
+    float a = g_dial_area, vis = fminf(full > 0 ? a / full : 1, g_dial_alpha / 192.0f);
     /* (there: it comes when the compass grows or is whole, goes when it shrinks or fades; a frame where the compass
      * holds still keeps it as it was) */
     if (vis >= 0.98f || vis > g_rep_prev + 0.001f) g_rep_on = 1;
@@ -1213,9 +1184,9 @@ static HRESULT hk_SetRenderTarget_(int inst, IDirect3DDevice8 *self, IDirect3DSu
         /* the back buffer is never replaced, and while a hook above is still setting it, it may yet answer with the
          * target before: so the back buffer is taken as given, anything else asked of the device at the next draw (by
          * then a hook above has set it) */
-        D3DSURFACE_DESC d;
-        if (SUCCEEDED(IDirect3DSurface8_GetDesc(rt, &d)) && d.Width == g_bbw && d.Height == g_bbh) { g_rtw = d.Width; g_rth = d.Height; g_rt_bb = 1; }
-        else { g_rt_bb = 0; g_rt_ask = 1; }
+        D3DSURFACE_DESC d = { 0 };
+        if (SUCCEEDED(IDirect3DSurface8_GetDesc(rt, &d)) && d.Width == g_bbw && d.Height == g_bbh) { g_rtw = d.Width; g_rth = d.Height; g_rt_bb = 1; g_call_w = 0; }
+        else { g_rt_bb = 0; g_rt_ask = 1; g_call_w = d.Width; g_call_h = d.Height; }   /* (the one the call set: a hook above's, if it changed it) */
     }
     return hr;
 }
@@ -1234,16 +1205,26 @@ static int covers(const void *v, UINT nv, UINT stride) {
 }
 static HRESULT hk_DrawPrimitiveUP_(int inst, IDirect3DDevice8 *self, D3DPRIMITIVETYPE pt, UINT count, const void *v, UINT stride) {
     PASS(DPUP_t, H_DPUP, self, pt, count, v, stride);
-    if (g_self || !g_on) return NEXT(DPUP_t, H_DPUP, self, pt, count, v, stride);
+    const void *vcall = v;                       /* (what is passed on: as it reached us) */
+    if (g_self || !g_on) return NEXT(DPUP_t, H_DPUP, self, pt, count, vcall, stride);
     if (g_rt_ask) { g_rt_ask = 0; game_rt(self); }
     UINT nv = pt == D3DPT_TRIANGLESTRIP || pt == D3DPT_TRIANGLEFAN ? count + 2 : pt == D3DPT_TRIANGLELIST ? count * 3 : 0;
+    /* a hook above ours (hdui) drawing the game's canvas larger has scaled the game's draws to it: what we read of them
+     * (its windows, its compass and the line under it) is read in the game's own units, as the game drew them */
+    static uint8_t scaled[64 * 64];
+    if (!g_rt_bb && g_call_w && g_rtw && g_call_w != g_rtw && nv && stride >= 8 && stride <= 64 && nv * stride <= sizeof scaled) {
+        float kx = g_rtw / (float)g_call_w, ky = g_rth / (float)g_call_h;
+        memcpy(scaled, v, nv * stride);
+        for (UINT k = 0; k < nv; k++) { float *q = (float *)(scaled + k * stride); q[0] *= kx; q[1] *= ky; }
+        v = scaled;
+    }
     /* the canvas: our draws go in once, right after the game's copy of the scene (or before its first draw) */
     if (!g_rt_bb && !g_drawn && g_rtw >= 640 && g_rtw < g_bbw) {
         g_cw = g_rtw; g_ch = g_rth; g_drawn = 1;
         if (!g_replace) {                        /* (replacing the compass: drawn where its run ends, below) */
-            if (covers(v, nv, stride) || tex_is_bb_sized(game_tex0(self))) { HRESULT r = NEXT(DPUP_t, H_DPUP, self, pt, count, v, stride); draw_ours(); return r; }
+            if (covers(v, nv, stride) || tex_is_bb_sized(game_tex0(self))) { HRESULT r = NEXT(DPUP_t, H_DPUP, self, pt, count, vcall, stride); draw_ours(); return r; }
             draw_ours();
-            return NEXT(DPUP_t, H_DPUP, self, pt, count, v, stride);
+            return NEXT(DPUP_t, H_DPUP, self, pt, count, vcall, stride);
         }
     }
     /* the game's own windows: their background tells the window type it is set to */
@@ -1255,11 +1236,13 @@ static HRESULT hk_DrawPrimitiveUP_(int inst, IDirect3DDevice8 *self, D3DPRIMITIV
         if (k == 102) g_cmp_run = g_replace;                             /* (the compass's run starts) */
         if (k == 102 && stride == sizeof(vtx_t)) {                       /* (the compass's dial: where it is) */
             const vtx_t *q = v;                                          /* (a tilted disc that turns: its middle stays) */
-            if (!g_dial_seen) { g_dial[0] = g_dial[1] = g_dial[2] = 0; g_dial_area = 0; g_dial_alpha = 255; g_dial_seen = 1; }
+            if (!g_dial_seen) { g_dial[0] = g_dial[1] = g_dial[2] = 0; g_dial_area = 0; g_dial_alpha = 255; g_dial_seen = 1; g_dial_nq = 0; }
             for (int i = 0; i < 4; i++) { g_dial[0] += q[i].x; g_dial[1] += q[i].y; g_dial[2] += 1; g_dial_alpha = fminf(g_dial_alpha, (float)(q[i].c >> 24)); }
             /* (the quad's area: its strip's corners 0, 1, 3, 2 around it) */
             g_dial_area += 0.5f * fabsf((q[1].x - q[0].x) * (q[3].y - q[0].y) - (q[3].x - q[0].x) * (q[1].y - q[0].y)) +
                            0.5f * fabsf((q[3].x - q[0].x) * (q[2].y - q[0].y) - (q[2].x - q[0].x) * (q[3].y - q[0].y));
+            if (g_dial_nq < NDQ) { g_dial_cum[g_dial_nq] = g_dial_area; if (g_dial_area > g_full_at[g_dial_nq]) g_full_at[g_dial_nq] = g_dial_area; }
+            g_dial_nq++;
         }
     }
     /* the game's line under its compass: read (its glyphs and orb), to be shown in the map's window */
@@ -1287,7 +1270,7 @@ static HRESULT hk_DrawPrimitiveUP_(int inst, IDirect3DDevice8 *self, D3DPRIMITIV
         if (t && IDirect3DBaseTexture8_GetType(t) == D3DRTYPE_TEXTURE && SUCCEEDED(IDirect3DTexture8_GetLevelDesc((IDirect3DTexture8 *)t, 0, &td)) &&
             td.Width == g_cw && td.Height == g_ch) {
             draw_sharp();
-            HRESULT r = NEXT(DPUP_t, H_DPUP, self, pt, count, v, stride);
+            HRESULT r = NEXT(DPUP_t, H_DPUP, self, pt, count, vcall, stride);
             draw_after();
             return r;
         }
@@ -1308,7 +1291,7 @@ static HRESULT hk_DrawPrimitiveUP_(int inst, IDirect3DDevice8 *self, D3DPRIMITIV
         int inside = x0 >= f->map[0] - m && y0 >= f->map[1] - m && x1 <= f->map[2] + m && y1 <= f->map[3] + m;
         const float away = 96;                    /* (nowhere near the map: not the plugin's, someone else's; passed on) */
         if (x1 < f->map[0] - away || y1 < f->map[1] - away || x0 > f->map[2] + away || y0 > f->map[3] + away)
-            return NEXT(DPUP_t, H_DPUP, self, pt, count, v, stride);
+            return NEXT(DPUP_t, H_DPUP, self, pt, count, vcall, stride);
         if (inside && f->n < MAXREC && f->used + nv * stride <= RECBYTES) {
             if (f->map_rec < 0 && stride == 36 && pt == D3DPT_TRIANGLESTRIP && count == 2) f->map_rec = f->n;
             rec_t *r = &f->r[f->n++];
@@ -1319,7 +1302,7 @@ static HRESULT hk_DrawPrimitiveUP_(int inst, IDirect3DDevice8 *self, D3DPRIMITIV
         g_stats[2]++;
         return D3D_OK;                            /* held: drawn in the next frame's canvas */
     }
-    return NEXT(DPUP_t, H_DPUP, self, pt, count, v, stride);
+    return NEXT(DPUP_t, H_DPUP, self, pt, count, vcall, stride);
 }
 /* the camera: the game's view transform, for its facing */
 static HRESULT hk_SetTransform_(int inst, IDirect3DDevice8 *self, D3DTRANSFORMSTATETYPE st, const D3DMATRIX *m) {
@@ -1335,8 +1318,29 @@ static HRESULT hk_EndScene_(int inst, IDirect3DDevice8 *self) {
     g_plugin = 0;
     return NEXT(EndScene_t, H_ENDSCENE, self);
 }
+/* hooked above again: a hook put in after ours (hdui reloaded) sees the game's calls first and may change them before
+ * us (hdui draws the game's text its own way: the line under the compass could not be read). Once one has been there
+ * a while (done loading), ours goes in again above it, on the slots it covers; the instance below stays in the chain
+ * passing calls through. A few times at most, so two hooks that each want the top do not take turns forever. */
+static int g_cover_frames, g_restacks;
+static void put(int h, void *fn);
+static void restack(void) {
+    int covered = 0;
+    for (int h = 0; h < NH; h++) covered |= g_vtbl[g_vi[h]] != g_hookfn[h][g_top[h] - 1];
+    if (!covered) { g_cover_frames = 0; return; }
+    if (++g_cover_frames < 120 || g_restacks >= 4) return;
+    g_cover_frames = 0; g_restacks++;
+    for (int h = 0; h < NH; h++)
+        if (g_vtbl[g_vi[h]] != g_hookfn[h][g_top[h] - 1] && g_top[h] < MAXI) {
+            g_stack[h][g_top[h]] = g_vtbl[g_vi[h]]; put(h, g_hookfn[h][g_top[h]]); g_top[h]++;
+        }
+}
+EXPORT int mmn_restacks(void) { return g_restacks; }
+/* (for replay: as if covered a while already, so the next frame's Present goes above) */
+EXPORT void mmn_test_restack(void) { g_cover_frames = 1000; }
 static HRESULT hk_Present_(int inst, IDirect3DDevice8 *self, const RECT *a, const RECT *b, HWND w, const RGNDATA *r) {
     PASS(Present_t, H_PRESENT, self, a, b, w, r);
+    restack();
     g_cur ^= 1; frame_clear(&g_fr[g_cur]);       /* this frame's held draws are drawn in the next */
     g_presents++;
     label_frame();
@@ -1402,10 +1406,10 @@ EXPORT int mmn_uninstall(void) {
 }
 /* the window's own opacity (0..1: its background, frame and title; 0 none), apart from the map, buttons and text */
 EXPORT void mmn_window_alpha(float a) { g_win_k = a < 0 ? 0 : a > 1 ? 1 : a; }
-/* on: hold the plugin's draws and draw them (and the window) in the canvas; shape 0 square, 1 circle; pad in canvas
- * texels; alpha 0..1 (the window's fade); title in the game's title letters ("" for none) */
-EXPORT void mmn_config(int on, int shape, float pad, float alpha, const char *title) {
-    g_on = on; g_shape = shape; g_pad = pad < 0 ? 0 : pad; g_alpha = alpha < 0 ? 0 : alpha > 1 ? 1 : alpha;
+/* on: hold the plugin's draws and draw them (and the window) in the canvas; pad in canvas texels; alpha 0..1 (the
+ * window's fade); title in the game's title letters ("" for none) */
+EXPORT void mmn_config(int on, float pad, float alpha, const char *title) {
+    g_on = on; g_pad = pad < 0 ? 0 : pad; g_alpha = alpha < 0 ? 0 : alpha > 1 ? 1 : alpha;
     snprintf(g_title, sizeof g_title, "%s", title ? title : "");
 }
 /* where the map goes, in canvas texels (the game's interface units): its left, top and size (size 0: where and as
@@ -1423,9 +1427,10 @@ EXPORT void mmn_style(float radius, DWORD border, float border_w, float vignette
  * cursor, tracking arrow, compass letters, dial, day orbs), [1..4]
  * the map on screen (x0, y0, x1, y1), [5..6] the canvas, [7] frames drawn, [8] draws replayed, [9] draws held, [10]
  * windows drawn, [11..12] the back buffer, [13] the window type drawn (1..8), [14] the window pieces read from the
- * game's files (bits: type t's piece i at t * 4 + i), [15] the sheets read (bits) */
+ * game's files (bits: type t's piece i at t * 4 + i), [15] the sheets read (bits), [16..19] the window's last place
+ * (canvas texels: x0, y0, x1, y1) */
 /* out: n doubles, the caller's room (no more than n are written, whatever is added here); returns how many there are */
-#define NSTATUS 16
+#define NSTATUS 20
 EXPORT int mmn_status(double *out, int n) {
     double o[NSTATUS];
     int bits = 0;
@@ -1437,6 +1442,7 @@ EXPORT int mmn_status(double *out, int n) {
     for (int i = 0; i < 4; i++) o[7 + i] = g_stats[i];
     o[11] = g_bbw; o[12] = g_bbh;
     o[13] = g_type + 1; o[14] = g_dat_mask; o[15] = g_dat_sheets;
+    for (int i = 0; i < 4; i++) o[16 + i] = g_winrect[i];
     for (int i = 0; i < n && i < NSTATUS; i++) out[i] = o[i];
     return NSTATUS;
 }

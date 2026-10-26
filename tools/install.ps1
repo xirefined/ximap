@@ -21,6 +21,9 @@ try {
     if (Test-Path "$ffxi\ROM") {
         & .\test_dat.exe "$root\dll\minimapnative-$version.dll" $ffxi | Out-Null
         if ($LASTEXITCODE) { throw 'DAT test failed (tests\test_dat.exe)' }
+        # (the window's layout and drawing, on hdui's in-game captures with the map in them; skipped when there are none)
+        python test_layout.py "$root\dll\minimapnative-$version.dll" | Out-Null
+        if ($LASTEXITCODE) { throw 'layout test failed (python tests\test_layout.py)' }
     }
 } finally { Pop-Location }
 $dest = Join-Path $Ashita 'addons\minimapnative'

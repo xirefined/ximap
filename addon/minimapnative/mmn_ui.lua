@@ -8,7 +8,6 @@ local imgui = require 'imgui';
 
 local ui = T{ open = { false }, move = { false } };
 
-local SHAPES = { 'square', 'circle' };
 
 local function section(name) imgui.Spacing(); imgui.TextDisabled(name); imgui.Separator(); end
 local function tip(t) if (imgui.IsItemHovered()) then imgui.SetTooltip(t); end end
@@ -36,9 +35,9 @@ function ui.draw(env)
         section('The window');
         local rc = { s.replace_compass == true };
         if (imgui.Checkbox('Replace the game\'s compass##mmn_replace', rc)) then s.replace_compass = rc[1]; env.save(); end
-        tip('The game\'s compass and the line under it are hidden, and this window takes their place: square, docked where the compass was as the game docks its windows, with the day, time and place in it; shown whenever the game shows its compass, never in cutscenes. It overrides the shape, the placement and "When the map shows".');
+        tip('The game\'s compass and the line under it are hidden, and this window takes their place: docked where the compass was as the game docks its windows, with the day, time and place in it; shown whenever the game shows its compass, never in cutscenes. It overrides the placement and "When the map shows".');
         if (s.replace_compass) then
-            imgui.TextDisabled('(Replacing the compass: shape, place and "When the map shows" are set by it.)');
+            imgui.TextDisabled('(Replacing the compass: place and "When the map shows" are set by it.)');
             imgui.Text('Comes and goes:');
             for _, m in ipairs({ { 'auto', 'As Window Effect' }, { 'instant', 'At once' }, { 'animate', 'With the compass' } }) do
                 imgui.SameLine();
@@ -46,25 +45,19 @@ function ui.draw(env)
             end
             tip('As the game\'s Window Effect is set (off: at once; on: with the compass\'s own animation), always at once, or always with the compass\'s animation.');
         end
-        for i, shape in ipairs(SHAPES) do
-            if (i > 1) then imgui.SameLine(); end
-            if (imgui.RadioButton(shape:gsub('^%l', string.upper) .. '##mmn_shape', s.shape == shape)) then s.shape = shape; env.save(); end
-        end
-        if (s.shape == 'square') then
-            local lt = { s.label_time };
-            if (imgui.Checkbox('Day and time##mmn_ltime', lt)) then s.label_time = lt[1]; env.save(); end
-            tip('The day and the time from under the game\'s compass, in the window\'s bottom row. Square window only.');
-            imgui.SameLine();
-            local lp = { s.label_place };
-            if (imgui.Checkbox('Where you are##mmn_lplace', lp)) then s.label_place = lp[1]; env.save(); end
-            local tz = { s.text_size or 1 };
-            if (imgui.SliderFloat('Text size##mmn_textsize', tz, 0.4, 2, '%.2f')) then s.text_size = tz[1]; env.save(); end
-            tip('The window\'s text (day and time, where you are, the tracked target\'s name): 1 is the size it takes from the window\'s.');
-            tip('Your place on the map ("(K-7)") from under the game\'s compass, in the window\'s bottom row. Square window only.');
-            local ba = { s.buttons_above == true };
-            if (imgui.Checkbox('Zoom buttons above the map##mmn_babove', ba)) then s.buttons_above = ba[1]; env.save(); end
-            tip('In a row of their own at the top of the window, leaving the bottom row to the day, time and place.');
-        end
+        local lt = { s.label_time };
+        if (imgui.Checkbox('Day and time##mmn_ltime', lt)) then s.label_time = lt[1]; env.save(); end
+        tip('The day and the time from under the game\'s compass, in the window\'s bottom row.');
+        imgui.SameLine();
+        local lp = { s.label_place };
+        if (imgui.Checkbox('Where you are##mmn_lplace', lp)) then s.label_place = lp[1]; env.save(); end
+        tip('Your place on the map ("(K-7)") from under the game\'s compass, in the window\'s bottom row.');
+        local tz = { s.text_size or 1 };
+        if (imgui.SliderFloat('Text size##mmn_textsize', tz, 0.4, 2, '%.2f')) then s.text_size = tz[1]; env.save(); end
+        tip('The window\'s text (day and time, where you are, the tracked target\'s name): 1 is the size it takes from the window\'s.');
+        local ba = { s.buttons_above == true };
+        if (imgui.Checkbox('Zoom buttons above the map##mmn_babove', ba)) then s.buttons_above = ba[1]; env.save(); end
+        tip('In a row of their own at the top of the window, leaving the bottom row to the day, time and place.');
         local ch, v = int_slider('Map size##mmn_size', s.size, 40, 260, '%d');
         if (ch) then s.size = v; env.save(); end
         tip('In the game\'s interface units (the window grows around the map; its lines and title stay the game\'s size).');
@@ -84,10 +77,9 @@ function ui.draw(env)
         end
 
         section('The map\'s edge');
-        if (s.shape == 'square') then
-            ch, v = int_slider('Corner radius##mmn_radius', s.radius, 0, math.floor(s.size / 2), '%d');
-            if (ch) then s.radius = v; env.save(); end
-        end
+        ch, v = int_slider('Corner radius##mmn_radius', s.radius, 0, math.floor(s.size / 2), '%d');
+        if (ch) then s.radius = v; env.save(); end
+        tip('The map\'s corners: at half the map\'s size it is a circle (the window stays square, with its text and buttons).');
         local bb = { s.border };
         if (imgui.Checkbox('Border##mmn_border', bb)) then s.border = bb[1]; env.save(); end
         if (s.border) then

@@ -19,7 +19,7 @@ Every picture minimapnative puts on screen, how it is made, and who or what made
 | Piece | Made | How |
 |---|---|---|
 | Window background | game's | the game's window background texture for its current window type, tiled 1:1 in the game's interface units, with that type's vertex colours (learned from the game's own windows) |
-| Silver lines, corners, side lines | game's | the game's line, corner and side textures, placed as the game places them on its windows (24-unit corners, 5-unit lines, the same UVs and vertex colours); for the circle, the line texture bent round the ring |
+| Silver lines, corners, side lines | game's | the game's line, corner and side textures, placed as the game places them on its windows (24-unit corners, 5-unit lines, the same UVs and vertex colours) |
 | Title letters | game's | the game's own title letters, drawn from its title sheet. Where each letter is on the sheet (`dll\letters.h`) was measured from how the game draws its own window titles in frame captures: coordinates only, no pixels |
 | The line under the title | game's | the game's three short pieces of the line, faded in and out as the game draws them under its titles |
 | The map | plugin's | the map texture the plugin draws (the game's map, or a map pack), drawn again by minimapnative: the part the plugin shows, in minimapnative's place and size, cropped to its shape with a soft three-quarter-texel edge |

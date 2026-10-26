@@ -52,7 +52,7 @@ function GetPlayerEntity() return { Movement = { LocalPosition = { X = 0, Y = 0,
 package.loaded.common = true
 package.loaded.chat = { header = function () return { append = function (_, m) return m end } end, message = function (m) return m end, error = function (m) return m end }
 local saved = 0
-package.loaded.settings = { load = function (d) return d end, save = function () saved = saved + 1 end, register = function () end }
+package.loaded.settings = { load = function (d) d.shape = 'circle'; return d end, save = function () saved = saved + 1 end, register = function () end }
 package.loaded.struct = { pack = function () return { totable = function () return {} end } end, unpack = function () return 249 end }
 local imgui_calls = 0
 package.loaded.imgui = setmetatable({}, { __index = function (_, k)
@@ -66,7 +66,7 @@ local real_load = ffi.load
 local cfg = {}
 ffi.load = function () return {
     mmn_install = function () return 0 end, mmn_uninstall = function () return 1 end,
-    mmn_config = function (on, shape, pad, alpha, title) cfg = { on = on, shape = shape, pad = pad, alpha = alpha, title = ffi.string(title) } end,
+    mmn_config = function (on, pad, alpha, title) cfg = { on = on, pad = pad, alpha = alpha, title = ffi.string(title) } end,
     mmn_dat_load = function (dir, sh) sh[0] = 255; return 0xffffffff end,
     mmn_compass = function (on, l, t) cfg.compass = { on, l, t } end,
     mmn_label = function (on) cfg.label = on end,
@@ -74,6 +74,7 @@ ffi.load = function () return {
     mmn_window_alpha = function (a) cfg.walpha = a end,
     mmn_text_size = function (k) cfg.textk = k end,
     mmn_sound_last = function (o, n) return 7 end,
+    mmn_restacks = function () return 1 end,
     mmn_replace = function (on, snap) cfg.replace = on; cfg.snap = snap end,
     mmn_compass_seen = function () return compass_seen end,
     mmn_placed = function (o, n) o[0] = 15; o[1] = 300; o[2] = 107; return 3 end,
@@ -112,6 +113,10 @@ do
 end
 local fails = 0
 status_room = nil
+local said = ''
+local real_print = print
+print = function (m) said = tostring(m); real_print(m) end
+local function said_usage() return said:find('/mmn size', 1, true) ~= nil end
 local function check(what, ok) if not ok then fails = fails + 1; print('FAIL ' .. what) else print('ok   ' .. what) end end
 
 dofile('../addon/minimapnative/minimapnative.lua')
@@ -122,16 +127,17 @@ local scale, pos = false, false
 for _, c in ipairs(commands) do if c:match('^/minimap scale') then scale = true end if c:match('^/minimap pos') then pos = true end end
 check('the plugin told the map\'s size', scale)
 check('the plugin told where the map is', pos)
-check('config sent to the DLL', cfg.title == 'Map' and cfg.shape == 0)
+check('config sent to the DLL', cfg.title == 'Map')
+check('a circle saved before 0.13: the corners rounded all the way (95 / 2)', cfg.style and cfg.style[1] == 47)
 events.command({ command = '/mmn', blocked = false })
 for _ = 1, 3 do events.d3d_present() end
 check('settings window drawn', imgui_calls > 20)
 events.command({ command = '/mmn shape circle', blocked = false }); events.d3d_present()
-check('shape circle', cfg.shape == 1)
+check('no shapes any more: /mmn shape is not a command (the usage shown)', said_usage())
 events.command({ command = '/mmn title Area Map', blocked = false }); events.d3d_present()
 check('title with a space', cfg.title == 'Area Map')
 events.command({ command = '/mmn border c0a080', blocked = false }); events.command({ command = '/mmn vignette 0.5', blocked = false })
-events.command({ command = '/mmn shape square', blocked = false }); events.command({ command = '/mmn radius 9', blocked = false }); events.d3d_present()
+events.command({ command = '/mmn radius 9', blocked = false }); events.d3d_present()
 check('border, vignette and radius sent', cfg.style and cfg.style[1] == 9 and cfg.style[2] == 0xFFC0A080 and cfg.style[4] == 0.5)
 check('the map placed by minimapnative', cfg.layout and cfg.layout[3] == 95)
 events.command({ command = '/mmn size 130', blocked = false }); events.d3d_present()
@@ -235,12 +241,28 @@ do
     check('... on, shown (whatever "any other menu" is)', ctl.visible(rules) == true)
     ctl.menu_stand_in = nil
 end
--- the compass replaced: square, the line in the window, placed and shown as the compass, whatever the rules
+-- the settings window open: the map shown whatever the rules (it shows what is being set); closed, the rules again
+do
+    local ctl, ui = package.loaded['mmn_control'], package.loaded['mmn_ui']
+    local function settle() for _ = 1, 8 do local t = os.clock(); while os.clock() - t < 0.06 do end; events.d3d_present() end end
+    ctl.menu_stand_in = 'inventor'                -- (a window whose rule, by default, hides the map)
+    ui.open[1] = false; settle()
+    check('a menu its rule hides, the settings window closed: hidden', cfg.alpha < 0.01)
+    ui.open[1] = true; settle()
+    check('... the settings window open: shown, whatever the rules', cfg.alpha > 0.99)
+    ui.open[1] = false; settle()
+    check('... closed again: hidden again', cfg.alpha < 0.01)
+    ctl.menu_stand_in = nil; settle()
+end
+events.command({ command = '/mmn text 5', blocked = false }); events.d3d_present()
+check('/mmn text 5: no larger than 2', cfg.textk == 2)
+events.command({ command = '/mmn text 0.1', blocked = false }); events.d3d_present()
+check('/mmn text 0.1: no smaller than 0.4', math.abs(cfg.textk - 0.4) < 1e-6)
+-- the compass replaced: the line in the window, placed and shown as the compass, whatever the rules
 compass_seen = 1.0
-events.command({ command = '/mmn shape circle', blocked = false })
 events.command({ command = '/mmn compass replace', blocked = false })
 events.command({ command = '/mmn place off', blocked = false }); events.d3d_present()
-check('replacing the compass: on, square, the whole line in the window', cfg.replace == 1 and cfg.shape == 0 and cfg.label == 3)
+check('replacing the compass: on, the whole line in the window', cfg.replace == 1 and cfg.label == 3)
 local pos = nil
 for _, c in ipairs(commands) do local x, y = c:match('^/minimap pos (%d+) (%d+)'); if x then pos = { tonumber(x), tonumber(y) } end end
 check('the plugin told the map is where the compass was', pos and pos[2] == math.floor(300 * 3840 / 1010 + 0.5))

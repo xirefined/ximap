@@ -27,8 +27,8 @@ afterwards, straight onto the screen. minimapnative's DLL (`dll\minimapnative.c`
 2. From the plugin's map draw it knows which part of the map the plugin shows (a mapping from the screen to the map
    texture, through any turn or scale the plugin applied). In the next frame, right after the game copies the scene
    into its canvas, it draws the window, then that map again in its own place and size, cropped to its own shape (a
-   square with optional rounded corners, or a circle) that never turns: with "turn the map with me" on, the map
-   turns behind the crop and fills it. Then the vignette and border, the plugin's dots and arrow (moved with the
+   square, its corners rounded as far as you like, up to a circle) that never turns: with "turn the map with me" on,
+   the map turns behind the crop and fills it. Then the vignette and border, the plugin's dots and arrow (moved with the
    map, keeping their size), and the window's lines and title over its edge.
 3. It draws the window the way the game draws its windows in the window type it is set to. Each type has its own
    textures, colours and fades: the textures are read from the game's own files when the addon loads (read-only:
@@ -64,9 +64,9 @@ its own). Then, in game (your steps):
 
 1. `/addon unload minimapcontrol` (minimapnative replaces it), and `/addon load minimapnative`, before or after hdui
    (either order works). To load it every time, put that line in your Ashita script in place of minimapcontrol's.
-2. `/mmn` opens the settings window: the window's shape, the map's size, the padding and where it sits (or tick
-   "Drag the map to move it"); the map's edge (corner radius for the square, a border with its colour in hex, a
-   vignette); the title; and the plugin's own settings (zoom, wheel step, turning the map, which dots, their colours).
+2. `/mmn` opens the settings window: the map's size, the padding and where it sits (or tick "Drag the map to move
+   it"); the map's edge (its corner radius, up to half its size for a round map in the square window, a border with
+   its colour in hex, a vignette); the title; and the plugin's own settings (zoom, wheel step, turning the map, which dots, their colours).
    The plugin's theme does not matter: minimapnative crops the map itself and draws its own window.
 
 Zoom buttons: a minus and a plus at the window's bottom right, two of the game's round buttons (as on its config
@@ -94,18 +94,18 @@ the map, so they turn with it, or only N (`/mmn compass on | north | off`, or in
 interface (in HD with hdui). Their size and the tracked target's marker's
 are sliders in `/mmn` (1: the game's compass's own).
 
-The square window's bottom row: what the line under the game's compass says (its day's orb and the time, and where
+The window's bottom row: what the line under the game's compass says (its day's orb and the time, and where
 you are, each on or off: `/mmn time on | off`, `/mmn place on | off`, or in `/mmn`), read from the game's own drawing
 of it (the compass's line is left as it is) and drawn again in the game's font, at the left; the zoom buttons at the
 right; below them, while you track a target, its name. The text grows and shrinks with the window; where the line
 would be too small beside the buttons it takes a row of its own. The window is a row taller only while there is a
-name. (Not on the circle, which has no room.)
+name.
 
 Replacing the game's compass (`/mmn compass replace | keep`, or "Replace the game's compass" in `/mmn`): the
-compass and the line under it are not drawn, and the map's window takes their place, square, docked as the game docks
+compass and the line under it are not drawn, and the map's window takes their place, docked as the game docks
 its windows (at its left margin, two texels above the window below, the chat log), with the day, time and place in
-it; it shows whenever the game shows its compass, and never in cutscenes. It overrides the shape, the placement, the
-time and place options and "When the map shows". It comes and goes at once with the game's Window Effect off and
+it; it shows whenever the game shows its compass, and never in cutscenes. It overrides the placement, the time and
+place options and "When the map shows". It comes and goes at once with the game's Window Effect off and
 with the compass's own animation with it on, or always one way (`/mmn motion auto | instant | animate`).
 
 With the game's Window Effect off (Config > Windows > Shared), the map shows and hides at once, as the game's windows do.
@@ -113,10 +113,10 @@ With the game's Window Effect off (Config > Windows > Shared), the map shows and
 The window's own opacity (its background, frame and title) is apart from the map's, the buttons' and the text's: a
 slider in `/mmn`, or `/mmn frame <0..1>` (0: no window, only what is in it).
 
-Commands: `/mmn`, `/mmn status`, `/mmn on | off`, `/mmn shape square | circle`, `/mmn size <n>`, `/mmn pad <n>`,
+Commands: `/mmn`, `/mmn status`, `/mmn on | off`, `/mmn size <n>`, `/mmn pad <n>`,
 `/mmn title <word> | none`, `/mmn radius <n>`, `/mmn vignette <0..1>`, `/mmn border <RRGGBB | AARRGGBB | off>`,
 `/mmn turn north | me | camera`, `/mmn buttons on | off`, `/mmn compass on | north | off`, `/mmn time on | off`,
-`/mmn place on | off`, `/mmn buttons above | below` (the square window: the zoom buttons in a row of their own at its
+`/mmn place on | off`, `/mmn buttons above | below` (the zoom buttons in a row of their own at its
 top, the bottom row the line's alone), `/mmn compass replace | keep`, `/mmn motion auto | instant | animate`,
 `/mmn frame <0..1>`, `/mmn text <0.4..2>` (the window's text, time, place and tracked name, smaller or larger than
 the size it takes from the window's).
@@ -133,14 +133,18 @@ the plugin is next loaded.
 it as a BMP:
 
 ```bash
-dll\replay.exe <capture.txt> out.bmp dll\minimapnative-<version>.dll shape=circle forcemap hdui=<dll>,<sheet>,<glyphs>,<textures>
+dll\replay.exe <capture.txt> out.bmp dll\minimapnative-<version>.dll radius=47 forcemap hdui=<dll>,<sheet>,<glyphs>,<textures>
 ```
 
 `forcemap` makes the plugin's draws opaque (captures are often taken with a menu open, when the map is faded out);
 `dat=<the game's folder>` is where the window's pieces are read from (the game's folder on this PC by default) and
 `type=1..8` the window type drawn; `turn=<degrees>` turns the plugin's map draw as "turn the map with me" does; `x= y= size= radius= border= bw=
 vignette=` set the map's place and look. `tests\test_addon.lua` runs the addon under LuaJIT with a
-stand-in Ashita; `tests\test_dat.exe <dll> <the game's folder>` checks the pieces read from the game's files.
+stand-in Ashita; `tests\test_dat.exe <dll> <the game's folder>` checks the pieces read from the game's files;
+`python tests\test_layout.py [dll] [capture.txt]` plays hdui's in-game captures (the newest with the map and the
+compass in it) through `replay.exe` with different options and checks the window's layout and drawing: the padding,
+the rows, the text size, buttons above, round corners, the window's opacity, docking in the compass's place.
+`tools\install.ps1` runs all of them before it installs.
 
 ### Measuring a window type
 

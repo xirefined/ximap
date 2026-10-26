@@ -1,7 +1,7 @@
 /* replay: a captured game frame (hdui's "/hdui capture": every device call of one frame, and the textures it bound,
  * saved beside it in tex\) made again on a 4K back buffer through minimapnative, and saved as a BMP: the game's
  * screen as minimapnative would draw it, without the game. Optionally hdui is installed first, as in game.
- *   replay.exe capture.txt out.bmp <minimapnative.dll|-> [hdui=<dll>,<sheet>,<glyphs>,<textures>] [shape=square|circle]
+ *   replay.exe capture.txt out.bmp <minimapnative.dll|-> [hdui=<dll>,<sheet>,<glyphs>,<textures>]
  *              [pad=<texels>] [title=<word>] [alpha=<0..1>] [forcemap] [squaremask]
  *              [x=<texels> y=<texels> size=<texels>] [radius=<texels>] [border=<AARRGGBB>] [bw=<texels>] [vignette=<0..1>]
  * The frame is played three times (the map is held from one frame and drawn in the next); the third is saved. */
@@ -130,7 +130,7 @@ static int install_hdui(IDirect3DDevice8 *dev, int argc, char **argv) {
 }
 
 int main(int argc, char **argv) {
-    if (argc < 4) { printf("usage: replay capture.txt out.bmp <minimapnative.dll|-> [hdui=dll,sheet,glyphs,textures] [shape=] [pad=] [title=] [alpha=]\n"); return 2; }
+    if (argc < 4) { printf("usage: replay capture.txt out.bmp <minimapnative.dll|-> [hdui=dll,sheet,glyphs,textures] [pad=] [title=] [alpha=]\n"); return 2; }
     FILE *f = fopen(argv[1], "rb");
     if (!f) { printf("no capture\n"); return 2; }
     fseek(f, 0, SEEK_END); long size = ftell(f); fseek(f, 0, SEEK_SET);
@@ -161,19 +161,18 @@ int main(int argc, char **argv) {
     if (strcmp(argv[3], "-")) {
         HMODULE m = LoadLibraryA(argv[3]);
         int (*install)(void *) = m ? (void *)GetProcAddress(m, "mmn_install") : NULL;
-        void (*config)(int, int, float, float, const char *) = m ? (void *)GetProcAddress(m, "mmn_config") : NULL;
+        void (*config)(int, float, float, const char *) = m ? (void *)GetProcAddress(m, "mmn_config") : NULL;
         status = m ? (void *)GetProcAddress(m, "mmn_status") : NULL;
         if (!install || install(dev) != 0) { printf("minimapnative did not install\n"); return 2; }
-        int shape = 0; float pad = 8, alpha = 1; char title[32] = "Map";
+        float pad = 8, alpha = 1; char title[32] = "Map";
         for (int a = 4; a < argc; a++) {
             char k[32], v[64];
             if (sscanf(argv[a], "%31[^=]=%63s", k, v) != 2) continue;
-            if (!strcmp(k, "shape")) shape = !strcmp(v, "circle");
             if (!strcmp(k, "pad")) pad = (float)atof(v);
             if (!strcmp(k, "alpha")) alpha = (float)atof(v);
             if (!strcmp(k, "title")) snprintf(title, sizeof title, "%s", strcmp(v, "-") ? v : "");
         }
-        config(1, shape, pad, alpha, title);
+        config(1, pad, alpha, title);
         void (*layout)(float, float, float) = (void *)GetProcAddress(m, "mmn_layout");
         void (*style)(float, DWORD, float, float) = (void *)GetProcAddress(m, "mmn_style");
         float lx = 0, ly = 0, ls = 0, rad = 0, bw = 1, vig = 0; DWORD bc = 0;
@@ -206,6 +205,10 @@ int main(int argc, char **argv) {
             if (!strcmp(argv[a], "buttonsabove") && btop) btop(1);
             void (*repl)(int, int) = (void *)GetProcAddress(m, "mmn_replace");
             if (!strcmp(argv[a], "replace") && repl) repl(1, 1);              /* the game's compass replaced */
+            void (*labelon)(int) = (void *)GetProcAddress(m, "mmn_label");
+            if (!strcmp(argv[a], "nolabel") && labelon) labelon(0);           /* no time or place in the window */
+            void (*tsize)(float) = (void *)GetProcAddress(m, "mmn_text_size");
+            if (!strncmp(argv[a], "text=", 5) && tsize) tsize((float)atof(argv[a] + 5));   /* the window's text size */
             void (*walpha)(float) = (void *)GetProcAddress(m, "mmn_window_alpha");
             if (!strncmp(argv[a], "frame=", 6) && walpha) walpha((float)atof(argv[a] + 6));   /* the window's own opacity */
             void (*tcmp)(float, float) = (void *)GetProcAddress(m, "mmn_test_compass");
@@ -220,6 +223,11 @@ int main(int argc, char **argv) {
     }
 
     if (hdui_after && install_hdui(dev, argc, argv)) return 2;
+    /* "restack": as if hdui had been above a while, so minimapnative goes above it again at the first frame's end */
+    for (int a = 4; a < argc; a++) if (!strcmp(argv[a], "restack") && strcmp(argv[3], "-")) {
+        void (*trs)(void) = (void *)GetProcAddress(GetModuleHandleA(argv[3]), "mmn_test_restack");
+        if (trs) trs();
+    }
     /* "reload": minimapnative unloaded and loaded again, as the addon does (after hdui with hduiafter: it stays in
      * hdui's chain passing through, and installs once more on top) */
     for (int a = 4; a < argc; a++) if (!strcmp(argv[a], "reload") && strcmp(argv[3], "-")) {
@@ -358,10 +366,22 @@ int main(int argc, char **argv) {
         double c[3] = { 0, 0, -12345 };                  /* (room for 2: the third must be left alone) */
         status(c, 2);
         if (c[2] != -12345) { printf("FAIL: mmn_status wrote past the room it was given\n"); return 3; }
-        double s[16]; status(s, 16);
-        printf("textures found %#x (all: 0x1f), map %g,%g..%g,%g, canvas %gx%g, frames %g, replayed %g, held %g, windows %g\n",
+        double s[20]; status(s, 20);
+        printf("textures found %#x (all: 0xfff), map %g,%g..%g,%g, canvas %gx%g, frames %g, replayed %g, held %g, windows %g\n",
                (int)s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7], s[8], s[9], s[10]);
         printf("window: type %d, pieces read %08lx, sheets %#x\n", (int)s[13], (unsigned long)s[14], (int)s[15]);
+        /* (one line for tests/test_layout.py: the window, the map, the buttons, all in canvas texels) */
+        HMODULE mm2 = GetModuleHandleA(argv[3]);
+        int (*placed)(double *, int) = (void *)GetProcAddress(mm2, "mmn_placed");
+        int (*brects)(double *, int) = (void *)GetProcAddress(mm2, "mmn_button_rects");
+        float (*cseen)(void) = (void *)GetProcAddress(mm2, "mmn_compass_seen");
+        if (cseen) printf("compass seen %.3f\n", cseen());
+        double pl[3] = { 0 }, br[9] = { 0 };
+        if (placed) placed(pl, 3);
+        if (brects) brects(br, 9);
+        double kx = s[11] > 0 && s[5] > 0 ? s[11] / s[5] : 1, ky = s[12] > 0 && s[6] > 0 ? s[12] / s[6] : 1;
+        printf("LAYOUT window %.2f %.2f %.2f %.2f map %.2f %.2f %.2f buttons %.2f %.2f %.2f %.2f shown %d windows %g\n",
+               s[16], s[17], s[18], s[19], pl[0], pl[1], pl[2], br[0] / kx, br[1] / ky, br[6] / kx, br[7] / ky, (int)br[8], s[10]);
         int (*lread)(char *, int) = (void *)GetProcAddress(GetModuleHandleA(argv[3]), "mmn_label_read");
         if (lread) { char lt[64]; int orb = lread(lt, sizeof lt); printf("the line under the compass: \"%s\", orb %d\n", lt, orb); }
     }
