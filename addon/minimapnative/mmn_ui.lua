@@ -79,6 +79,9 @@ function ui.draw(env)
         if (imgui.Checkbox('Compass directions (N E S W)##mmn_compass', cb)) then s.compass = cb[1]; env.save(); end
         tip('The compass\'s letters on the map\'s edge, turning with the map.');
         if (s.compass) then
+            imgui.SameLine();
+            local nb = { s.compass_north == true };
+            if (imgui.Checkbox('North only##mmn_cnorth', nb)) then s.compass_north = nb[1]; env.save(); end
             local cs = { s.compass_size or 1 };
             if (imgui.SliderFloat('Letters\' size##mmn_csize', cs, 0.5, 3, '%.2f')) then s.compass_size = cs[1]; env.save(); end
             tip('1: the size of the game\'s compass\'s own.');

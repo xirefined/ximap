@@ -747,7 +747,7 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
  * map's edge (its middle on it) on the line from the player: drawn then over the window's frame, after the game's
  * copy of the canvas (on the map it is drawn with the map, under any game window over it). */
 static struct { int on; float u, v; DWORD c; } g_track;
-static int g_news_on = 1;                    /* the compass's letters on the map's edge */
+static int g_news_on = 1;                    /* the compass's letters on the map's edge: 0 none, 1 all four, 2 north only */
 static float g_news_k = 1, g_track_k = 1;     /* their size, and the tracking arrow's (1: the compass's) */
 static double g_mp[4];                       /* the map point under the player: have, u, v, and the map's texture (an id) */
 /* when: 0 with the map (in the canvas, and on the screen before the canvas's copy), 1 over it all (after the copy);
@@ -783,8 +783,9 @@ static void draw_track(const maff_t *m, const place_t *p, int when) {
 }
 /* The compass's letters (its news sheet: N E / W S, 16x16 cells, drawn 16x16; N red c0804141, the others c0616161,
  * as the game draws them, measured from a capture), each astride the map's edge in its direction: north is where the
- * map's texture goes up (v less), east where it goes right, so they turn with the map; drawn over the window's frame
- * with the off-map tracking arrow. */
+ * map's texture goes up (v less), east where it goes right, so they turn with the map. Drawn in the canvas over the
+ * window's frame, as the game draws its compass: at the interface's resolution (HD with hdui, which replaces the
+ * game's menu art in the canvas only), and under any game window drawn over them. */
 static void draw_news(const maff_t *m, const place_t *p) {
     if (!g_news_on || !g_t[T_NEWS]) return;
     static const float DU[4] = { 0, 1, 0, -1 }, DV[4] = { -1, 0, 1, 0 };          /* N E S W */
@@ -795,7 +796,7 @@ static void draw_news(const maff_t *m, const place_t *p) {
     ui_states(0);
     IDirect3DDevice8_SetTexture(g_dev, 0, g_t[T_NEWS]);
     IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < (g_news_on == 2 ? 1 : 4); i++) {
         /* the direction on the plugin's screen (the map's mapping turned round), then turned as the marks are */
         float ox = (d * DU[i] - b * DV[i]) / det, oy = (-c * DU[i] + a * DV[i]) / det;
         float dx = ox * p->c + oy * p->s, dy = -ox * p->s + oy * p->c, n = hypotf(dx, dy);
@@ -810,7 +811,8 @@ static void draw_news(const maff_t *m, const place_t *p) {
         strip(q, 4);
     }
 }
-/* the compass's letters on the map's edge (on), their size and the tracking arrow's (1: the compass's own) */
+/* the compass's letters on the map's edge (on: 0 none, 1 all four, 2 north only), their size and the tracking arrow's
+ * (1: the compass's own) */
 EXPORT void mmn_compass(int on, float letters, float tracker) {
     g_news_on = on; g_news_k = letters < 0.25f ? 0.25f : letters > 4 ? 4 : letters; g_track_k = tracker < 0.25f ? 0.25f : tracker > 4 ? 4 : tracker;
 }
@@ -858,8 +860,7 @@ static void draw_sharp(void) {
     g_self--;
     g_hr.after = 1;
 }
-/* on the screen, after the game's copy of the canvas: the compass's letters and the tracking arrow astride the map's
- * edge */
+/* on the screen, after the game's copy of the canvas: the tracking arrow astride the map's edge */
 static void draw_after(void) {
     if (!g_hr.after) return;
     g_hr.after = 0;
@@ -867,7 +868,6 @@ static void draw_after(void) {
     states_t keep; states_get(&keep);
     g_okx = g_hr.sx; g_oky = g_hr.sy;
     float a = g_alpha; g_alpha = g_hr.d;
-    draw_news(&g_hr.m, &g_hr.p);
     draw_track(&g_hr.m, &g_hr.p, 1);
     g_okx = g_oky = 1; g_alpha = a;
     states_set(&keep); states_release(&keep);
@@ -926,6 +926,7 @@ static void draw_ours(void) {
     clear_alpha(&p, (g_border >> 24) == 0xff && g_border_w > 0 ? -g_border_w : 0);
     g_hr.on = 1; g_hr.f = f; g_hr.mr = mr; g_hr.mv = mv; g_hr.m = m; g_hr.p = p; g_hr.sx = sx; g_hr.sy = sy; g_hr.d = g_alpha;
     if (win) { if (g_shape) trim_circle(rc, p.cx, p.cy, R); else trim_square(rc, X0, Y0, X1, Y1); g_stats[3]++; }
+    if (g_alpha > 0.004f) draw_news(&m, &p);
     if (btns && win) draw_buttons(); else g_btn_shown = 0;
     states_set(&keep); states_release(&keep);
     g_alpha = keep_alpha;

@@ -194,6 +194,8 @@ check('the map learned: the target at its map point', cfg.track[1] == 1 and math
 events.packet_out({ id = 0x0F6, data = '' }); events.d3d_present()
 check('the game\'s track cancelled: no marker', cfg.track[1] == 0)
 check('the compass letters on, at their own size', cfg.compass and cfg.compass[1] == 1 and cfg.compass[2] == 1 and cfg.compass[3] == 1)
+events.command({ command = '/mmn compass north', blocked = false }); events.d3d_present()
+check('/mmn compass north: only N', cfg.compass[1] == 2)
 events.command({ command = '/mmn compass off', blocked = false }); events.d3d_present()
 check('/mmn compass off', cfg.compass[1] == 0)
 game_sound_on = 0; played = nil
