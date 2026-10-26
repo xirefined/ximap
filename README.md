@@ -64,13 +64,14 @@ its own). Then, in game (your steps):
 
 1. `/addon unload minimapcontrol` (minimapnative replaces it), and `/addon load minimapnative`, before or after hdui
    (either order works). To load it every time, put that line in your Ashita script in place of minimapcontrol's.
-2. `/mmn` opens the settings window: replacing the game's compass and how the window opens and closes; the day, time and
-   place, the zoom buttons' row and the text's size; the map's size (square, or a width and height of its own), the
-   padding (all round, or each side's own and the room under the map) and where it sits (or drag the map while `/mmn` is
-   open); the compass letters and the tracking marker; the window's opacity; the map's edge (its corner radius, up to
-   half its size for a round map in the square window, a border with its colour in hex, a vignette); the title; when the
-   map shows; and the plugin's own settings (zoom, wheel step, turning the map, which dots, their colours). The plugin's
-   theme does not matter: minimapnative crops the map itself and draws its own window.
+2. `/mmn` opens the settings window, in tabs: **Window** (replacing the game's compass, where the map sits (or drag
+   it while `/mmn` is open), its size, square or a rectangle, the padding, all round or each side's own, the title and
+   the window's opacity); **Contents** (the day, time and place, the zoom buttons and their sounds, the zone's name
+   above the map, the text's size); **Map** (the zoom and its step, turning the map, its corners, vignette and
+   border, the compass letters and the tracking marker, the dots, their colours and opacities: the plugin's own
+   settings); **Showing** (how the window opens and closes, and when the map shows); **Status**. Each setting says
+   what it does when you hover over it. The plugin's theme does not matter: minimapnative crops the map itself and
+   draws its own window.
 
 Zoom buttons: a minus and a plus at the right of the window's bottom row, two of the game's
 round buttons (as on its config pages) drawn as the game draws them, lit orange when the mouse is over one and pressed
@@ -103,17 +104,17 @@ compass's line is left as it is) and drawn again in the game's font, at the left
 them, while you track a target, its name. The text is the game's own size times "Text size", however wide the window: it
 never grows with a wider one, and shrinks only when the line does not fit (where it would be too small beside the
 buttons it takes a row of its own). The window is a row taller only while there is a name. Above the map, the zone's
-name, if you want it (`/mmn zone on | off`, or "Zone name" in `/mmn`): in a row of its own, with its own padding above
-it and below it ("Zone name padding", or `/mmn zonepad <n>`; until set, the window's padding; at least 7 with a title).
-Too long for the window it is cut with "...", or, if you like ("Wrap a long zone name", `/mmn zonewrap on | off`), on up
-to three lines broken at its spaces or after a dash (one word too long is still cut).
+name, if you want it (`/mmn zone on | off`, or "Zone name" in `/mmn`, Contents): in a row of its own, with its own
+padding above it and below it (its "Padding" there, or `/mmn zonepad <n>`; until set, the window's padding; at least 7
+with a title). Too long for the window it is cut with "...", or, if you like ("Wrap a long name", `/mmn zonewrap on |
+off`), on up to three lines broken at its spaces or after a dash (one word too long is still cut).
 
-Replacing the game's compass (`/mmn compass replace | keep`, or "Replace the game's compass" in `/mmn`): the
+Replacing the game's compass (`/mmn compass replace | keep`, or "Replace the game's compass" in `/mmn`, Window): the
 compass and the line under it are not drawn, and the map's window takes their place, docked as the game docks
 its windows (at its left margin, two texels above the window below, the chat log), with the day, time and place in
 it; it shows whenever the game shows its compass, and never in cutscenes. It overrides the placement, the time and
 place options and "When the map shows". It comes and goes at once with the game's Window Effect off and
-with the Window Effect on, as set in "Opens and closes" (below).
+with the Window Effect on, as set in "Opening and closing" (below).
 
 With the game's Window Effect off (Config > Windows > Shared), the map shows and hides at once, as the game's windows
 do. With it on, the window opens and closes as the game's windows do (measured from the game's own drawing): it grows
@@ -122,7 +123,7 @@ text show once it is open; closing, the same backwards at half opacity, its cont
 game's own (read from the game, never written): 25 steps at the game's pace (60 a second, however fast frames are
 drawn), or with hdui's "Window animation speed" the length hdui sets, by real time, so the map's window keeps pace with
 the game's at any speed. Or it fades in and out (replacing the compass: as much as the compass shows), or comes and goes
-at once (`/mmn effect game | fade | instant`, or "Opens and closes" in `/mmn`, under The window). With the window's
+at once (`/mmn effect game | fade | instant`, or "Opening and closing" in `/mmn`, Showing). With the window's
 opacity at 0 there is no window to animate: the map comes and goes at once.
 
 The window's own opacity (its background, frame and title) is apart from the map's, the buttons' and the text's: a
@@ -141,9 +142,9 @@ the plugin is told the larger side, so it draws all the rectangle shows, and the
 smaller side (a pill).
 
 The map's size is minimapnative's: a larger map shows the same part of the map larger (the zoom shows more or less of
-it). The plugin is still told the size and place (`/minimap scale`, `/minimap pos`). The mouse wheel over the map
-itself (its shape, rounded corners and all; not the rest of the window) zooms a step by the plugin's wheel step,
-remembered for the zone like the buttons' zoom, and the game does not see it.
+it). The plugin is still told the size and place (`/minimap scale`, `/minimap pos`). The mouse wheel over the map itself
+(its shape, rounded corners and all; not the rest of the window) zooms a step by the plugin's zoom step ("Zoom step" in
+`/mmn`, Map), remembered for the zone like the buttons' zoom, and the game does not see it.
 
 ## Testing without the game
 

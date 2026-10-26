@@ -1,6 +1,7 @@
 --[[
-* minimapnative - the settings window (/mmn): the window around the map, the map itself (the Minimap plugin's
-* settings, through its commands), and when it shows. Resizable; its size is remembered by ImGui.
+* minimapnative - the settings window (/mmn), in tabs: Window (its place, size, padding, look), Contents (what is in
+* it), Map (zoom, edge, compass, dots: the Minimap plugin's settings through its commands), Showing (how and when),
+* Status. Resizable; its size is remembered by ImGui.
 --]]
 
 require 'common';
@@ -9,7 +10,6 @@ local imgui = require 'imgui';
 local ui = T{ open = { false } };
 
 
-local function section(name) imgui.Spacing(); imgui.TextDisabled(name); imgui.Separator(); end
 local function tip(t) if (imgui.IsItemHovered()) then imgui.SetTooltip(t); end end
 local function int_slider(label, v, lo, hi, fmt)
     local c = { v };
@@ -25,181 +25,243 @@ local function ent_val(sec, k, d) return ini and ini[sec] and tonumber(ini[sec][
 local function set_ini(sec, k, v) if (ini ~= nil) then ini[sec] = ini[sec] or T{}; ini[sec][k] = tostring(v); end end
 
 -- env: s (settings), save(), status (from the DLL), k (screen pixels a UI texel), zone, plugin, version, rules,
--- resend, status_lines, hex_color
+-- resend, status_lines, hex_color, run (a command, as typed)
+local HEAD = { 0.95, 0.80, 0.45, 1.0 };          -- (sections' titles: the game's gold)
+local W = 210;                                    -- (sliders' and inputs' width)
+local function head(name) imgui.Spacing(); imgui.TextColored(HEAD, name); imgui.Separator(); imgui.Spacing(); end
+local function note(t) imgui.PushTextWrapPos(0); imgui.TextDisabled(t); imgui.PopTextWrapPos(); end
+local function check(label, v, t) local c = { v == true }; local ch = imgui.Checkbox(label, c); tip(t); return ch, c[1]; end
+local function fslider(label, v, lo, hi, fmt, t)
+    local c = { v }; imgui.PushItemWidth(W); local ch = imgui.SliderFloat(label, c, lo, hi, fmt or '%.2f'); imgui.PopItemWidth(); tip(t); return ch, c[1];
+end
+local function islider(label, v, lo, hi, t)
+    imgui.PushItemWidth(W); local ch, nv = int_slider(label, v, lo, hi, '%d'); imgui.PopItemWidth(); tip(t); return ch, nv;
+end
+local function radios(id, cur, opts, t)               -- (one choice of several, on a line)
+    for i, o in ipairs(opts) do
+        if (i > 1) then imgui.SameLine(); end
+        if (imgui.RadioButton(o[2] .. '##' .. id .. o[1], cur == o[1])) then return o[1]; end
+        tip(t);
+    end
+    return nil;
+end
+local function px(env, v) imgui.SameLine(); imgui.TextDisabled(('%d px'):fmt(math.floor(v * env.k + 0.5))); end
+local function tab(name) return imgui.BeginTabItem(name); end
+
+local function tab_window(env, s)
+    head('Place');
+    local ch, v = check('Replace the game\'s compass##mmn_replace', s.replace_compass,
+        'Hide the game\'s compass and its line, and put this window in their place, docked as the game docks its windows. It shows when the compass would (never in cutscenes), whatever "When the map shows" says.');
+    if (ch) then s.replace_compass = v; env.save(); end
+    local cw, chh = env.status.cw, env.status.ch;
+    local mh = s.square == false and (s.height or s.size) or s.size;
+    if (s.replace_compass) then
+        note('Docked where the compass is: its place is set by the game.');
+    elseif (cw > 0) then
+        ch, v = islider('Left##mmn_x', s.x, 0, math.max(0, cw - s.size), 'The map\'s left edge, in the game\'s interface units.');
+        if (ch) then s.x = v; env.save(); end
+        ch, v = islider('Top##mmn_y', s.y, 0, math.max(0, chh - mh), 'The map\'s top edge, in the game\'s interface units.');
+        if (ch) then s.y = v; env.save(); end
+        note('Or drag the map: it can be dragged while this window is open.');
+    end
+
+    head('Size');
+    ch, v = check('Square (1:1)##mmn_square', s.square ~= false, 'As tall as wide. Untick for a rectangle, with a height of its own.');
+    if (ch) then s.square = v; if (not v and not s.height) then s.height = s.size; end env.save(); end
+    ch, v = islider((s.square ~= false and 'Size' or 'Width') .. '##mmn_size', s.size, 40, 260, 'The map, in the game\'s interface units. The window grows around it; its lines and title stay the game\'s size.');
+    if (ch) then s.size = v; env.save(); end
+    px(env, s.size);
+    if (s.square == false) then
+        ch, v = islider('Height##mmn_height', s.height or s.size, 40, 260, 'The map\'s height, apart from its width.');
+        if (ch) then s.height = v; env.save(); end
+        px(env, s.height or s.size);
+    end
+
+    head('Padding');
+    ch, v = islider('Padding##mmn_pad', s.pad, 0, 40, 'Room between the map and the window\'s edge, on every side.');
+    if (ch) then s.pad = v; env.save(); end
+    ch, v = check('Each side separately##mmn_padsown', s.pads_own, 'Set the left, right, top and bottom apart, and the room between the map and the rows under it.');
+    if (ch) then
+        s.pads_own = v;
+        if (v) then s.pads = s.pads or T{}; for _, k in ipairs({ 'left', 'top', 'right', 'bottom', 'under' }) do s.pads[k] = s.pads[k] or s.pad; end end
+        env.save();
+    end
+    if (s.pads_own) then
+        imgui.Indent();
+        for _, p in ipairs({ { 'left', 'Left' }, { 'right', 'Right' }, { 'top', 'Top' }, { 'bottom', 'Bottom', 'Below the last row under the map (or the map).' },
+                             { 'under', 'Under the map', 'Between the map and the rows under it (day and time, place, buttons).' } }) do
+            local pc, pv = islider(p[2] .. '##mmn_pad_' .. p[1], s.pads[p[1]] or s.pad, 0, 40, p[3] or ('The window\'s padding at the ' .. p[1] .. '.'));
+            if (pc) then s.pads[p[1]] = pv; env.save(); end
+        end
+        imgui.Unindent();
+    end
+
+    head('Look');
+    local t = { s.title };
+    imgui.PushItemWidth(W);
+    if (imgui.InputText('Title##mmn_title', t, 24)) then s.title = t[1]:gsub('[^%a ]', ''); env.save(); end
+    imgui.PopItemWidth();
+    tip('In the game\'s window-title letters (A to Z). Leave it empty for none.');
+    ch, v = fslider('Window opacity##mmn_wopacity', s.window_opacity or 1, 0, 1, '%.2f',
+        'The window itself (its background, frame and title), apart from the map, the buttons and the text. 0: no window, only what is in it.');
+    if (ch) then s.window_opacity = v; env.save(); end
+end
+
+local function tab_contents(env, s)
+    head('Under the map');
+    local ch, v = check('Day and time##mmn_ltime', s.label_time, 'The day\'s orb and the time, as under the game\'s compass.');
+    if (ch) then s.label_time = v; env.save(); end
+    imgui.SameLine();
+    ch, v = check('Where you are##mmn_lplace', s.label_place, 'Your place on the map\'s grid, such as (K-7).');
+    if (ch) then s.label_place = v; env.save(); end
+    ch, v = check('Zoom buttons##mmn_buttons', s.buttons ~= false, 'A minus and a plus at the right of the bottom row. The mouse wheel over the map zooms either way.');
+    if (ch) then s.buttons = v; env.save(); end
+    if (s.buttons ~= false) then
+        imgui.Indent();
+        ch, v = fslider('Button sounds##mmn_sgain', s.sound_gain, 0, 1, '%.2f', 'Their click and hover, of the game\'s sound-effect volume (1: as loud as the game\'s own buttons; 0: none).');
+        if (ch) then s.sound_gain = v; env.save(); end
+        imgui.Unindent();
+    end
+    if (s.replace_compass) then note('Replacing the compass, the day, time and place are always shown.'); end
+
+    head('Above the map');
+    ch, v = check('Zone name##mmn_zname', s.zone_name, 'The zone\'s name, in a row above the map.');
+    if (ch) then s.zone_name = v; env.save(); end
+    if (s.zone_name) then
+        imgui.Indent();
+        ch, v = check('Wrap a long name##mmn_zwrap', s.zone_wrap, 'Too long for the window: on up to three lines, broken at its spaces or after a dash. Off (or one long word): cut with "...".');
+        if (ch) then s.zone_wrap = v; env.save(); end
+        ch, v = islider('Padding##mmn_zpad', (s.zone_pad or -1) >= 0 and s.zone_pad or s.pad, 0, 40, 'Room above the name and below it (at least 7 with a title). Until moved, the window\'s padding.');
+        if (ch) then s.zone_pad = v; env.save(); end
+        imgui.Unindent();
+    end
+
+    head('Text');
+    ch, v = fslider('Text size##mmn_textsize', s.text_size or 1, 0.4, 2, '%.2f',
+        'All the window\'s text (day and time, place, zone, tracked target). 1: the game\'s own size. It never grows with a wider window, and shrinks only when a line does not fit.');
+    if (ch) then s.text_size = v; env.save(); end
+end
+
+local function tab_map(env, s, plugin)
+    if (not plugin.loaded()) then imgui.TextColored({ 1, 0.5, 0.4, 1 }, 'The Minimap plugin is not loaded (/load minimap).'); end
+    head('Zoom and turning');
+    local ch, v = fslider('Zoom in this zone##mmn_zoom', tonumber(env.zone and s.zoom[tostring(env.zone)]) or main_val('zoom', 1), 0.1, 6.0, '%.2f',
+        'Remembered for each zone. The zoom buttons and the mouse wheel over the map change it too.');
+    if (ch) then
+        set_ini('main', 'zoom', v); plugin.command(('/minimap zoom %.2f'):fmt(v));
+        if (env.zone ~= nil) then s.zoom[tostring(env.zone)] = v; env.save(); end
+    end
+    ch, v = fslider('Zoom step##mmn_zstep', main_val('zoom_step', 0.1), 0.01, 1.0, '%.2f', 'How much one press of a zoom button, or one turn of the mouse wheel, zooms.');
+    if (ch) then set_ini('main', 'zoom_step', v); plugin.command(('/minimap zoomstep %.2f'):fmt(v)); end
+    imgui.Text('Turn the map:');
+    local r = radios('mmn_turn_', s.turn, { { 'north', 'North up' }, { 'me', 'With me' }, { 'camera', 'With the camera' } },
+        'North always up; turned as your character faces; or turned with the camera.');
+    if (r ~= nil) then s.turn = r; env.save(); end
+
+    head('Edge');
+    local mh = s.square == false and (s.height or s.size) or s.size;
+    ch, v = islider('Corner radius##mmn_radius', s.radius, 0, math.floor(math.min(s.size, mh) / 2), 'Rounded corners. At its largest the map is a circle (or, as a rectangle, a pill); the window stays square.');
+    if (ch) then s.radius = v; env.save(); end
+    ch, v = fslider('Vignette##mmn_vig', s.vignette, 0, 1, '%.2f', 'Darker toward the map\'s edge, inside it. 0: none.');
+    if (ch) then s.vignette = v; env.save(); end
+    ch, v = check('Border##mmn_border', s.border, 'A line around the map.');
+    if (ch) then s.border = v; env.save(); end
+    if (s.border) then
+        imgui.Indent();
+        local hx = { s.border_color };
+        imgui.PushItemWidth(110);
+        if (imgui.InputText('Colour (hex)##mmn_bcol', hx, 10)) then
+            s.border_color = hx[1]:gsub('^#', ''):upper();
+            if (env.hex_color(s.border_color)) then env.save(); end
+        end
+        imgui.PopItemWidth();
+        tip('RRGGBB, or AARRGGBB with its opacity first.');
+        ch, v = fslider('Width##mmn_bw', s.border_width, 0.25, 4, '%.2f', 'In the game\'s interface units.');
+        if (ch) then s.border_width = v; env.save(); end
+        imgui.Unindent();
+    end
+
+    head('Compass and tracking');
+    ch, v = check('Compass letters (N E S W)##mmn_compass', s.compass, 'The compass\'s letters on the map\'s edge, turning with the map.');
+    if (ch) then s.compass = v; env.save(); end
+    if (s.compass) then
+        imgui.SameLine();
+        ch, v = check('North only##mmn_cnorth', s.compass_north, 'Only the N.');
+        if (ch) then s.compass_north = v; env.save(); end
+        imgui.Indent();
+        ch, v = fslider('Letter size##mmn_csize', s.compass_size or 1, 0.5, 3, '%.2f', '1: the size of the game\'s compass\'s own.');
+        if (ch) then s.compass_size = v; env.save(); end
+        imgui.Unindent();
+    end
+    ch, v = fslider('Tracking marker size##mmn_tsize', s.track_size or 1, 0.5, 3, '%.2f', 'The marker for the target you track (Wide Scan). 1: the size of the game\'s compass\'s own.');
+    if (ch) then s.track_size = v; env.save(); end
+
+    head('Dots');
+    ch, v = check('Hide maps I have not found##mmn_hide', main_val('hide_unknown_maps', 0) == 1, 'No map until you have it; the dots still show.');
+    if (ch) then set_ini('main', 'hide_unknown_maps', on_off(v)); plugin.command(('/minimap hideunknown %d'):fmt(on_off(v))); end
+    for _, e in ipairs({ { 'monsters', 'Monsters', 'cm', 'drawmonsters' }, { 'npcs', 'NPCs', 'cn', 'drawnpcs' }, { 'players', 'Players', 'cp', 'drawplayers' } }) do
+        local sec = 'entity.' .. e[1];
+        local c = { ent_val(sec, 'r', 255) / 255, ent_val(sec, 'g', 0) / 255, ent_val(sec, 'b', 0) / 255, ent_val(sec, 'a', 255) / 255 };
+        if (imgui.ColorEdit4('##mmn_c_' .. e[1], c, ImGuiColorEditFlags_NoInputs or 32)) then
+            local rr, g, bl, a = math.floor(c[1] * 255 + 0.5), math.floor(c[2] * 255 + 0.5), math.floor(c[3] * 255 + 0.5), math.floor(c[4] * 255 + 0.5);
+            set_ini(sec, 'r', rr); set_ini(sec, 'g', g); set_ini(sec, 'b', bl); set_ini(sec, 'a', a);
+            plugin.command(('/minimap %s %d %d %d %d'):fmt(e[3], a, rr, g, bl));
+        end
+        tip('Their colour.');
+        imgui.SameLine();
+        local vis = { ent_val(sec, 'visible', 1) == 1 };
+        if (imgui.Checkbox(e[2] .. '##mmn_v_' .. e[1], vis)) then set_ini(sec, 'visible', on_off(vis[1])); plugin.command(('/minimap %s %d'):fmt(e[4], on_off(vis[1]))); end
+        tip('Shown on the map or not.');
+    end
+    imgui.Spacing();
+    imgui.TextDisabled('Opacity');
+    for _, o in ipairs({ { 'map', 'Map' }, { 'arrow', 'My arrow' }, { 'monsters', 'Monsters' }, { 'npcs', 'NPCs' }, { 'players', 'Players' } }) do
+        ch, v = fslider(o[2] .. '##mmn_o_' .. o[1], s.opacity[o[1]], 0, 1, '%.2f', 'How see-through, 0 to 1 (the window\'s own is under Window).');
+        if (ch) then s.opacity[o[1]] = v; env.save(); env.resend(); end
+    end
+end
+
+local function tab_showing(env, s)
+    head('Opening and closing');
+    local r = radios('mmn_smotion_', s.show_motion or 'game', { { 'game', 'As the game\'s windows' }, { 'fade', 'Fade' }, { 'instant', 'At once' } },
+        'With the game\'s Window Effect on (Config > Windows > Shared): grow and shrink as the game\'s windows do, fade (replacing the compass: as the compass does), or come and go at once.');
+    if (r ~= nil) then s.show_motion = r; env.save(); end
+    note('With the game\'s Window Effect off, or the window\'s opacity at 0, it comes and goes at once.');
+
+    head('When the map shows');
+    if (s.replace_compass) then
+        note('Replacing the compass, it shows whenever the game shows its compass: these do not apply.');
+    else
+        note('While this settings window is open the map always shows; these apply once it is closed.');
+    end
+    for _, rr in ipairs(env.rules) do
+        local c = { s.show_when[rr[1]] == true };
+        if (imgui.Checkbox(rr[2] .. '##mmn_w_' .. rr[1], c)) then s.show_when[rr[1]] = c[1]; env.save(); end
+    end
+end
+
+local function tab_status(env)
+    head('What minimapnative is doing');
+    for _, line in ipairs(env.status_lines()) do imgui.PushTextWrapPos(0); imgui.Text(line); imgui.PopTextWrapPos(); end
+    head('Performance');
+    if (imgui.Button('Measure for ten seconds##mmn_perf') and env.run) then env.run('/mmn perf'); end
+    tip('Its time a frame (the DLL\'s and the addon\'s), said in the chat log after ten seconds. Play as usual meanwhile.');
+end
+
 function ui.draw(env)
     if (not ui.open[1]) then ini = nil; return; end
     local s, plugin = env.s, env.plugin;
     if (ini == nil) then ini = plugin.read_ini() or T{}; end
-    imgui.SetNextWindowSize({ 460, 560 }, ImGuiCond_FirstUseEver or 4);
+    imgui.SetNextWindowSize({ 470, 600 }, ImGuiCond_FirstUseEver or 4);
     if (imgui.Begin(('minimapnative %s###mmn_settings'):fmt(env.version), ui.open, ImGuiWindowFlags_NoCollapse or 0)) then
-        section('The window');
-        local rc = { s.replace_compass == true };
-        if (imgui.Checkbox('Replace the game\'s compass##mmn_replace', rc)) then s.replace_compass = rc[1]; env.save(); end
-        tip('The game\'s compass and the line under it are hidden, and this window takes their place: docked where the compass was as the game docks its windows, with the day, time and place in it; shown whenever the game shows its compass, never in cutscenes. It overrides the placement and "When the map shows".');
-        if (s.replace_compass) then imgui.TextDisabled('(Replacing the compass: place and "When the map shows" are set by it.)'); end
-        imgui.Text('Opens and closes:');
-        for _, m in ipairs({ { 'game', 'As the game\'s windows' }, { 'fade', 'Fades' }, { 'instant', 'At once' } }) do
-            imgui.SameLine();
-            if (imgui.RadioButton(m[2] .. '##mmn_smotion_' .. m[1], (s.show_motion or 'game') == m[1])) then s.show_motion = m[1]; env.save(); end
+        if (imgui.BeginTabBar('##mmn_tabs')) then
+            if (tab('Window')) then tab_window(env, s); imgui.EndTabItem(); end
+            if (tab('Contents')) then tab_contents(env, s); imgui.EndTabItem(); end
+            if (tab('Map')) then tab_map(env, s, plugin); imgui.EndTabItem(); end
+            if (tab('Showing')) then tab_showing(env, s); imgui.EndTabItem(); end
+            if (tab('Status')) then tab_status(env); imgui.EndTabItem(); end
+            imgui.EndTabBar();
         end
-        tip('With the game\'s Window Effect on (Config > Windows > Shared): the window grows from its middle and shrinks back as the game\'s windows do, fades in and out (replacing the compass: as much as the compass shows), or comes and goes at once. With Window Effect off, or the window\'s opacity 0, always at once.');
-        local lt = { s.label_time };
-        if (imgui.Checkbox('Day and time##mmn_ltime', lt)) then s.label_time = lt[1]; env.save(); end
-        tip('The day and the time from under the game\'s compass, in the window\'s bottom row.');
-        imgui.SameLine();
-        local lp = { s.label_place };
-        if (imgui.Checkbox('Where you are##mmn_lplace', lp)) then s.label_place = lp[1]; env.save(); end
-        tip('Your place on the map ("(K-7)") from under the game\'s compass, in the window\'s bottom row.');
-        imgui.SameLine();
-        local zc = { s.zone_name == true };
-        if (imgui.Checkbox('Zone name##mmn_zname', zc)) then s.zone_name = zc[1]; env.save(); end
-        tip('The zone\'s name just above the map, in the window.');
-        imgui.SameLine();
-        local zb = { s.buttons ~= false };
-        if (imgui.Checkbox('Zoom buttons##mmn_buttons', zb)) then s.buttons = zb[1]; env.save(); end
-        tip('The minus and plus at the right of the window\'s bottom row (the mouse wheel over the map zooms either way).');
-        local tz = { s.text_size or 1 };
-        if (imgui.SliderFloat('Text size##mmn_textsize', tz, 0.4, 2, '%.2f')) then s.text_size = tz[1]; env.save(); end
-        tip('The window\'s text (day and time, where you are, the zone, the tracked target\'s name): 1 is the game\'s own size. It never grows with a wider window; it shrinks only when the line does not fit.');
-        local sq = { s.square ~= false };
-        if (imgui.Checkbox('Square (1:1)##mmn_square', sq)) then s.square = sq[1]; if (not sq[1] and not s.height) then s.height = s.size; end env.save(); end
-        tip('As tall as wide; off, the map\'s height is its own (a rectangle).');
-        local ch, v = int_slider((s.square ~= false and 'Map size' or 'Map width') .. '##mmn_size', s.size, 40, 260, '%d');
-        if (ch) then s.size = v; env.save(); end
-        tip('In the game\'s interface units (the window grows around the map; its lines and title stay the game\'s size).');
-        imgui.SameLine(); imgui.TextDisabled(('(%d px)'):fmt(math.floor(s.size * env.k + 0.5)));
-        if (s.square == false) then
-            ch, v = int_slider('Map height##mmn_height', s.height or s.size, 40, 260, '%d');
-            if (ch) then s.height = v; env.save(); end
-            tip('In the game\'s interface units, apart from the width.');
-            imgui.SameLine(); imgui.TextDisabled(('(%d px)'):fmt(math.floor((s.height or s.size) * env.k + 0.5)));
-        end
-        ch, v = int_slider('Padding##mmn_pad', s.pad, 0, 40, '%d');
-        if (ch) then s.pad = v; env.save(); end
-        tip('Room between the map and the window\'s edge, the same on every side.');
-        local po = { s.pads_own == true };
-        if (imgui.Checkbox('Pad each side separately##mmn_padsown', po)) then
-            s.pads_own = po[1];
-            if (po[1]) then s.pads = s.pads or T{}; for _, k in ipairs({ 'left', 'top', 'right', 'bottom', 'under' }) do s.pads[k] = s.pads[k] or s.pad; end end
-            env.save();
-        end
-        tip('Left, top, right and bottom apart, and the room between the map and the rows under it (the time, the place, the buttons).');
-        if (s.pads_own) then
-            for _, p in ipairs({ { 'left', 'Left' }, { 'right', 'Right' }, { 'top', 'Top' }, { 'bottom', 'Bottom' }, { 'under', 'Under the map' } }) do
-                local pc, pv = int_slider(p[2] .. ' padding##mmn_pad_' .. p[1], s.pads[p[1]] or s.pad, 0, 40, '%d');
-                if (pc) then s.pads[p[1]] = pv; env.save(); end
-            end
-        end
-        if (s.zone_name) then
-            ch, v = int_slider('Zone name padding##mmn_zpad', (s.zone_pad or -1) >= 0 and s.zone_pad or s.pad, 0, 40, '%d');
-            if (ch) then s.zone_pad = v; env.save(); end
-            tip('Room above the zone\'s name and below it (at least 7 with a title). Until moved, the window\'s padding.');
-            local zw = { s.zone_wrap == true };
-            if (imgui.Checkbox('Wrap a long zone name##mmn_zwrap', zw)) then s.zone_wrap = zw[1]; env.save(); end
-            tip('Too long for the window: on more lines, broken at its spaces (or after a dash), three at most. Off, or one long word: cut with "...".');
-        end
-        local t = { s.title };
-        if (imgui.InputText('Title##mmn_title', t, 24)) then s.title = t[1]:gsub('[^%a ]', ''); env.save(); end
-        tip('In the game\'s window-title letters (A to Z, a to z). Empty for none.');
-        local cw, ch2 = env.status.cw, env.status.ch;
-        if (cw > 0) then
-            local cx = { s.x }; local cy = { s.y };
-            local mh = s.square == false and (s.height or s.size) or s.size;
-            if (imgui.SliderInt('Left##mmn_x', cx, 0, math.max(0, cw - s.size), '%d')) then s.x = cx[1]; env.save(); end
-            if (imgui.SliderInt('Top##mmn_y', cy, 0, math.max(0, ch2 - mh), '%d')) then s.y = cy[1]; env.save(); end
-            if (not s.replace_compass) then imgui.TextDisabled('(While this window is open, drag the map to move it.)'); end
-        end
-
-        section('The map\'s edge');
-        ch, v = int_slider('Corner radius##mmn_radius', s.radius, 0, math.floor(math.min(s.size, s.square == false and (s.height or s.size) or s.size) / 2), '%d');
-        if (ch) then s.radius = v; env.save(); end
-        tip('The map\'s corners: at half the map\'s size it is a circle (the window stays square, with its text and buttons).');
-        local bb = { s.border };
-        if (imgui.Checkbox('Border##mmn_border', bb)) then s.border = bb[1]; env.save(); end
-        if (s.border) then
-            imgui.SameLine();
-            local hx = { s.border_color };
-            imgui.PushItemWidth(110);
-            if (imgui.InputText('Colour (hex)##mmn_bcol', hx, 10)) then
-                s.border_color = hx[1]:gsub('^#', ''):upper();
-                if (env.hex_color(s.border_color)) then env.save(); end
-            end
-            imgui.PopItemWidth();
-            tip('RRGGBB, or AARRGGBB with its opacity first.');
-            local bw = { s.border_width };
-            if (imgui.SliderFloat('Border width##mmn_bw', bw, 0.25, 4, '%.2f')) then s.border_width = bw[1]; env.save(); end
-        end
-        local cb = { s.compass };
-        if (imgui.Checkbox('Compass directions (N E S W)##mmn_compass', cb)) then s.compass = cb[1]; env.save(); end
-        tip('The compass\'s letters on the map\'s edge, turning with the map.');
-        if (s.compass) then
-            imgui.SameLine();
-            local nb = { s.compass_north == true };
-            if (imgui.Checkbox('North only##mmn_cnorth', nb)) then s.compass_north = nb[1]; env.save(); end
-            local cs = { s.compass_size or 1 };
-            if (imgui.SliderFloat('Letters\' size##mmn_csize', cs, 0.5, 3, '%.2f')) then s.compass_size = cs[1]; env.save(); end
-            tip('1: the size of the game\'s compass\'s own.');
-        end
-        local ts = { s.track_size or 1 };
-        if (imgui.SliderFloat('Tracked target\'s size##mmn_tsize', ts, 0.5, 3, '%.2f')) then s.track_size = ts[1]; env.save(); end
-        tip('The marker for the target you track (Wide Scan); 1: the size of the game\'s compass\'s own.');
-        local vg = { s.vignette };
-        if (imgui.SliderFloat('Vignette##mmn_vig', vg, 0, 1, '%.2f')) then s.vignette = vg[1]; env.save(); end
-        tip('Darker toward the map\'s edge, inside it.');
-
-        section('The map (the Minimap plugin\'s settings)');
-        if (not plugin.loaded()) then imgui.TextWrapped('The Minimap plugin is not loaded (/load minimap).'); end
-        local z = { tonumber(env.zone and s.zoom[tostring(env.zone)]) or main_val('zoom', 1) };   -- (as the buttons and the wheel leave it)
-        if (imgui.SliderFloat('Zoom in this zone##mmn_zoom', z, 0.1, 6.0, '%.2f')) then
-            set_ini('main', 'zoom', z[1]); plugin.command(('/minimap zoom %.2f'):fmt(z[1]));
-            if (env.zone ~= nil) then s.zoom[tostring(env.zone)] = z[1]; env.save(); end
-        end
-        tip('Remembered for each zone. The zoom buttons and the mouse wheel over the map zoom too, by the wheel step below.');
-        local zs = { main_val('zoom_step', 0.1) };
-        if (imgui.SliderFloat('Wheel step##mmn_zstep', zs, 0.01, 1.0, '%.2f')) then set_ini('main', 'zoom_step', zs[1]); plugin.command(('/minimap zoomstep %.2f'):fmt(zs[1])); end
-        imgui.Text('Turn the map:');
-        for _, t in ipairs({ { 'north', 'North up' }, { 'me', 'With my character' }, { 'camera', 'With the camera' } }) do
-            imgui.SameLine();
-            if (imgui.RadioButton(t[2] .. '##mmn_turn_' .. t[1], s.turn == t[1])) then s.turn = t[1]; env.save(); end
-        end
-        local b;
-        b = { main_val('hide_unknown_maps', 0) == 1 };
-        if (imgui.Checkbox('Hide maps I have not found##mmn_hide', b)) then set_ini('main', 'hide_unknown_maps', on_off(b[1])); plugin.command(('/minimap hideunknown %d'):fmt(on_off(b[1]))); end
-        for _, e in ipairs({ { 'monsters', 'Monsters', 'cm', 'drawmonsters' }, { 'npcs', 'NPCs', 'cn', 'drawnpcs' }, { 'players', 'Players', 'cp', 'drawplayers' } }) do
-            local sec = 'entity.' .. e[1];
-            local vis = { ent_val(sec, 'visible', 1) == 1 };
-            if (imgui.Checkbox(e[2] .. '##mmn_v_' .. e[1], vis)) then set_ini(sec, 'visible', on_off(vis[1])); plugin.command(('/minimap %s %d'):fmt(e[4], on_off(vis[1]))); end
-            imgui.SameLine();
-            local c = { ent_val(sec, 'r', 255) / 255, ent_val(sec, 'g', 0) / 255, ent_val(sec, 'b', 0) / 255, ent_val(sec, 'a', 255) / 255 };
-            if (imgui.ColorEdit4('##mmn_c_' .. e[1], c, ImGuiColorEditFlags_NoInputs or 32)) then
-                local r, g, bl, a = math.floor(c[1] * 255 + 0.5), math.floor(c[2] * 255 + 0.5), math.floor(c[3] * 255 + 0.5), math.floor(c[4] * 255 + 0.5);
-                set_ini(sec, 'r', r); set_ini(sec, 'g', g); set_ini(sec, 'b', bl); set_ini(sec, 'a', a);
-                plugin.command(('/minimap %s %d %d %d %d'):fmt(e[3], a, r, g, bl));
-            end
-        end
-
-        local sg = { s.sound_gain };
-        if (imgui.SliderFloat('Button sounds##mmn_sgain', sg, 0, 1, '%.2f')) then s.sound_gain = sg[1]; env.save(); end
-        tip('Of the game\'s own sound-effect volume (1: as loud as the game\'s buttons).');
-
-        section('Opacity');
-        local wo = { s.window_opacity or 1 };
-        if (imgui.SliderFloat('Window##mmn_wopacity', wo, 0, 1, '%.2f')) then s.window_opacity = wo[1]; env.save(); end
-        tip('The window itself (its background, frame and title), apart from the map, the buttons and the text: 0 for none.');
-        for _, o in ipairs({ { 'map', 'Map' }, { 'arrow', 'My arrow' }, { 'monsters', 'Monsters' }, { 'npcs', 'NPCs' }, { 'players', 'Players' } }) do
-            local c = { s.opacity[o[1]] };
-            if (imgui.SliderFloat(o[2] .. '##mmn_o_' .. o[1], c, 0, 1, '%.2f')) then s.opacity[o[1]] = c[1]; env.save(); env.resend(); end
-        end
-
-        section('When the map shows');
-        imgui.TextDisabled('(While this window is open the map always shows; they apply once it is closed.)');
-        for _, r in ipairs(env.rules) do
-            local c = { s.show_when[r[1]] == true };
-            if (imgui.Checkbox(r[2] .. '##mmn_w_' .. r[1], c)) then s.show_when[r[1]] = c[1]; env.save(); end
-        end
-
-        section('Status');
-        for _, line in ipairs(env.status_lines()) do imgui.TextWrapped(line); end
     end
     imgui.End();
     ui.drag(env);

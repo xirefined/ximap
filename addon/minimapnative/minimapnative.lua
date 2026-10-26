@@ -30,7 +30,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.16.2';
+addon.version   = '0.17.0';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -469,7 +469,8 @@ present = function ()
     local gv = lib.mmn_sound_volume(1);
     if (gv <= 0 and gv ~= s.sound_vol) then s.sound_vol = gv; save(); end
     ui.draw({ s = s, save = save, status = st, k = k(), zone = zone, plugin = plugin, version = addon.version,
-              rules = control.RULES, resend = control.resend, status_lines = status_lines, hex_color = hex_color });
+              rules = control.RULES, resend = control.resend, status_lines = status_lines, hex_color = hex_color,
+              run = function (c) AshitaCore:GetChatManager():QueueCommand(1, c); end });
 end;
 
 -- the buttons' sounds, at the game's volume: the click the game's own (copied once it has played it), the hover our copy

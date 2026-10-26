@@ -59,7 +59,7 @@ package.loaded.struct = { pack = function () return { totable = function () retu
 local imgui_calls = 0
 package.loaded.imgui = setmetatable({}, { __index = function (_, k)
     return function (...) imgui_calls = imgui_calls + 1
-        if k == 'Begin' then return true end
+        if k == 'Begin' or k == 'BeginTabBar' or k == 'BeginTabItem' then return true end
         if k == 'GetWindowPos' then return 100, 100 end
         return false end end })
 -- the DLL: a stand-in with the same functions
