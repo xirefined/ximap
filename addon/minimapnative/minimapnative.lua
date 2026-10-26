@@ -17,14 +17,13 @@
 *   /mmn turn north | me | camera   the map north up, turned with the character, or with the camera
 *   /mmn on | off              minimapnative on or off (off: the plugin draws its map itself again)
 *
-* Files: minimapnative-<version>.dll, mmn_*.lua; window*.bin are the game's window pieces and the way it draws its
-* windows in the window type it is set to, kept once the game has drawn one, so the window is drawn at once after a
-* reload (the game's own pictures: they stay on this PC).
+* Files: minimapnative-<version>.dll, mmn_*.lua. The window's pieces are read from the game's own files (its ROM
+* folder, read-only) each time it loads; nothing is copied or written beside them.
 --]]
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.8.0';
+addon.version   = '0.9.0';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -47,10 +46,12 @@ ffi.cdef[[
     int mmn_button_rects(double* out, int n);
     int mmn_make_wav(const char* spw, const char* wav, int rate);
     int mmn_sound_game_click(void);
+    int mmn_sound_debug(const char* path);
     int mmn_sound_volume(int set);
     int mmn_play_sound(const char* path, float gain, int click);
     void mmn_layout(float x, float y, float size);
-    void mmn_cache(const char* dir);
+    unsigned mmn_dat_load(const char* ffxi, int* sheets);
+    void mmn_window_type(int type);
     void mmn_turn(int turn, int flip);
     void mmn_style(float radius, uint32_t border, float border_w, float vignette);
 ]]
@@ -101,6 +102,9 @@ local function remove_old_dlls()
             if (v ~= addon.version) then os.remove(('%s\\minimapnative-%s.dll'):fmt(dir, v)); end
         end
     end
+    -- (before 0.9 the window's pieces were copies kept here: now read from the game's files)
+    os.remove(dir .. '\\window.bin');
+    for i = 0, 6 do os.remove(('%s\\window%d.bin'):fmt(dir, i)); end
 end
 
 local function read_status()
@@ -154,7 +158,6 @@ local function place()
     end
 end
 
-local SHAPE_BITS = { 'background', 'lines', 'corners', 'sides', 'title letters' };
 -- the game's sound on (its configuration's 0007, as the game started)
 local function game_sound()
     local ok, v = pcall(function () return AshitaCore:GetConfigurationManager():GetInt32('boot', 'ffxi.registry', '0007', 1); end);
@@ -166,10 +169,8 @@ local function status_lines()
     if (lib == nil) then return { 'minimapnative is not running.' }; end
     if (not s.on) then out[#out + 1] = 'Off: the Minimap plugin draws its map itself.'; end
     if (not plugin.loaded()) then out[#out + 1] = 'The Minimap plugin is not loaded.'; end
-    local missing = {};
-    for i, n in ipairs(SHAPE_BITS) do if (bit.band(st.found, bit.lshift(1, i - 1)) == 0) then missing[#missing + 1] = n; end end
-    if (#missing > 0) then
-        out[#out + 1] = ('The game\'s window pieces not seen yet: %s. Open any window once (the menu, the chat log) and the map gets its window.'):fmt(table.concat(missing, ', '));
+    if (st.dat ~= 0xffffffff or st.sheets ~= 7) then
+        out[#out + 1] = ('Some of the game\'s window pieces could not be read from its files in %s\\ROM (window pieces %08x, sheets %x): the window is not drawn without them.'):fmt(st.ffxi or '?', st.dat or 0, st.sheets or 0);
     end
     out[#out + 1] = st.map and ('The map is in the game\'s interface (%dx%d interface units, %d x %d on screen).'):fmt(st.cw, st.ch, st.bw, st.bh)
         or 'No map drawn by the plugin yet (hidden, loading, or the plugin is off).';
@@ -220,7 +221,10 @@ ashita.events.register('load', 'mmn_load', function ()
     local r = l.mmn_install(ffi.cast('void*', AshitaCore:GetDirect3DDevice()));
     if (r ~= 0) then warn(('minimapnative could not start (error %d).'):fmt(r)); return; end
     lib = l;
-    lib.mmn_cache(dir);                         -- the game's window pieces, kept from before (drawn at once)
+    -- the window's pieces, from the game's own files (read-only)
+    st.ffxi = game_dir();
+    local sh = ffi.new('int[1]');
+    st.dat = lib.mmn_dat_load(st.ffxi, sh); st.sheets = sh[0];
     make_sounds();
     -- the game's sound-effect volume: read from its click as it plays it (and kept, for before it plays one)
     if (s.sound_vol <= 0) then lib.mmn_sound_volume(s.sound_vol); end
@@ -298,6 +302,10 @@ ashita.events.register('command', 'mmn_command', function (e)
         if (v == 'off') then s.border = false; elseif (hex_color(v)) then s.border = true; s.border_color = v:gsub('^#', ''):upper(); end
         save();
     elseif (c == 'turn' and (v == 'north' or v == 'me' or v == 'camera')) then s.turn = v; save();
+    elseif (c == 'sounddebug' and lib ~= nil and (v == 'on' or v == 'off')) then
+        -- temporary research: the game's sound calls, to sounddebug.log
+        lib.mmn_sound_debug(v == 'on' and (dir .. '\\sounddebug.log') or nil);
+        say(v == 'on' and ('Logging the game\'s sound calls to %s\\sounddebug.log.'):fmt(dir) or 'Sound debug off.');
     elseif (c == 'buttons' and (v == 'on' or v == 'off')) then s.buttons = v == 'on'; save();
     elseif (c == 'title' and v ~= nil) then s.title = v == 'none' and '' or table.concat(args, ' ', 3):gsub('[^%a ]', ''); save();
     else say('/mmn, /mmn status, /mmn on | off, /mmn shape square | circle, /mmn size <n>, /mmn pad <n>, /mmn title <word> | none, /mmn radius <n>, /mmn vignette <0..1>, /mmn border <RRGGBB> | off, /mmn turn north | me | camera, /mmn buttons on | off'); end

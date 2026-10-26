@@ -38,8 +38,8 @@ Every picture minimapnative puts on screen, how it is made, and who or what made
 | Rounded corners, border, vignette | no | yes: drawn by the DLL | no | no |
 | Code (DLL, addon, tools, tests) and these notes | design decisions and checks: the project's author; the visibility rules and the game's menu names and memory patterns: minimapcontrol (onimitch, MIT, see `addon\minimapnative\LICENSE-minimapcontrol.txt`) | yes: written by Claude | no | no |
 
-The addon keeps a copy of the game's window textures, and how its current window type draws them, in its own folder in
-your Ashita install (`window*.bin`, `window.bin`), made from the game's own textures once it has drawn them; they never leave your PC and are not in this repository.
+The addon reads the game's window textures from the game's own files each time it loads (read-only, kept in memory:
+nothing is copied or written anywhere); they never leave your PC and are not in this repository.
 
 Nothing derived from the game's pictures or from licensed fonts is in this repository: the DLL and replay builds,
 captures and previews are ignored (`.gitignore`). No picture is committed.

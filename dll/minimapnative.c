@@ -64,128 +64,6 @@ static int g_on = 1, g_shape = 0;            /* shape: 0 square, 1 circle */
 static float g_pad = 8, g_alpha = 1;         /* pad: canvas texels between the map and the window's edge */
 static char g_title[32] = "Map";
 
-/* --- the game's window textures, by size, format and a hash of level 0 (FNV-1a over its rows) -------------------
- * The game keeps the window pieces in two formats (compressed DXT1, or 16-bit A1R5G5B5, depending on how it is set
- * up): the same pictures, either is used. */
-enum { T_BG, T_LINE, T_CORNER, T_SIDE, T_TITLE, T_ROUND, T_FONT, NT };
-static const struct { int piece; UINT w, h; D3DFORMAT fmt; uint64_t hash; } WANT[] = {
-    { T_BG, 128, 128, D3DFMT_DXT1, 0x3d6023f3590f0383ULL },        /* the striped background */
-    { T_BG, 128, 128, D3DFMT_A1R5G5B5, 0xd5cc6d6417e10383ULL },
-    { T_LINE, 32, 32, D3DFMT_DXT1, 0xd29b906f305dbe53ULL },        /* the silver lines along a window's top and bottom */
-    { T_LINE, 32, 32, D3DFMT_A1R5G5B5, 0x0fb94660515fcf83ULL },
-    { T_CORNER, 32, 32, D3DFMT_DXT1, 0xea0286fcad53b5afULL },      /* its corners */
-    { T_CORNER, 32, 32, D3DFMT_A1R5G5B5, 0x836b52bae34b7883ULL },
-    { T_SIDE, 32, 32, D3DFMT_DXT1, 0x457956d323db6a23ULL },        /* the faint lines down its sides */
-    { T_SIDE, 32, 32, D3DFMT_A1R5G5B5, 0xd63cd9004b136383ULL },
-    { T_TITLE, 256, 256, D3DFMT_DXT3, 0xc01d4de925c57886ULL },     /* the title letters' sheet */
-    { T_ROUND, 64, 64, D3DFMT_DXT1, 0x70c3d41a703b40c4ULL },       /* the round buttons (the config pages') */
-    { T_FONT, 256, 256, D3DFMT_DXT3, 0x82458ab4778b3364ULL },      /* the menu font (the round buttons' numbers) */
-};
-#define NWANT (sizeof WANT / sizeof WANT[0])
-static IDirect3DBaseTexture8 *g_t[NT];       /* held (AddRef) once found */
-#define NSEEN 512
-static void *g_seen[NSEEN]; static int g_nseen;   /* textures of a wanted size already hashed and not wanted */
-
-/* level 0's rows as stored: bytes in a row (of pixels, or of 4x4 blocks) and how many rows; 0 for other formats */
-static int rows_of(D3DFORMAT f, UINT w, UINT h, UINT *rb, UINT *rows) {
-    if (f == D3DFMT_DXT1 || f == D3DFMT_DXT3) { *rb = (w + 3) / 4 * (f == D3DFMT_DXT1 ? 8 : 16); *rows = (h + 3) / 4; return 1; }
-    if (f == D3DFMT_A1R5G5B5 || f == D3DFMT_X1R5G5B5 || f == D3DFMT_R5G6B5 || f == D3DFMT_A4R4G4B4) { *rb = w * 2; *rows = h; return 1; }
-    if (f == D3DFMT_A8R8G8B8 || f == D3DFMT_X8R8G8B8) { *rb = w * 4; *rows = h; return 1; }
-    return 0;
-}
-static uint64_t tex_hash(IDirect3DTexture8 *t, const D3DSURFACE_DESC *d) {
-    UINT rb, rows;
-    if (!rows_of(d->Format, d->Width, d->Height, &rb, &rows)) return 0;
-    D3DLOCKED_RECT lr;
-    if (FAILED(IDirect3DTexture8_LockRect(t, 0, &lr, NULL, D3DLOCK_READONLY))) return 0;
-    uint64_t h = 1469598103934665603ULL;
-    for (UINT y = 0; y < rows; y++) {
-        const uint8_t *p = (const uint8_t *)lr.pBits + y * lr.Pitch;
-        for (UINT i = 0; i < rb; i++) { h ^= p[i]; h *= 1099511628211ULL; }
-    }
-    IDirect3DTexture8_UnlockRect(t, 0);
-    return h;
-}
-/* the piece this is (-1: none), by size, format and hash */
-static int piece_of(UINT w, UINT h, D3DFORMAT fmt, uint64_t hash) {
-    for (unsigned k = 0; k < NWANT; k++) if (WANT[k].w == w && WANT[k].h == h && WANT[k].fmt == fmt && WANT[k].hash == hash) return WANT[k].piece;
-    return -1;
-}
-/* for the replay tool: a texture standing in for one the test machine cannot create (DXT3 under Windows' own d3d8),
- * with the size, format and hash of the one it stands for */
-static struct { void *t; UINT w, h; D3DFORMAT fmt; uint64_t hash; } g_alias[8]; static int g_nalias;
-/* for the replay tool: learning the window from the game's windows off (to show a kept recipe) */
-static int g_learn = 1;
-EXPORT void mmn_test_learn(int on) { g_learn = on; }
-EXPORT void mmn_test_alias(void *t, UINT w, UINT h, DWORD fmt, uint64_t hash) {
-    if (g_nalias < 8) { g_alias[g_nalias].t = t; g_alias[g_nalias].w = w; g_alias[g_nalias].h = h; g_alias[g_nalias].fmt = fmt; g_alias[g_nalias++].hash = hash; }
-}
-/* A copy of each window piece, kept in the addon's folder once the game has drawn it (it is the game's: it stays on
- * this PC), so after a reload the window is drawn at once, before the game draws a window of its own. The copy is the
- * game's texture as it is, so anything that replaces the game's textures by their pixels (hdui) replaces it too. */
-static char g_cache[MAX_PATH];
-static void cache_path(int i, char *p, size_t n) { snprintf(p, n, "%s\\window%d.bin", g_cache, i); }
-static void cache_save(int i, IDirect3DTexture8 *t) {
-    if (!g_cache[0]) return;
-    char p[MAX_PATH]; cache_path(i, p, sizeof p);
-    FILE *f = fopen(p, "rb");
-    if (f) { fclose(f); return; }
-    D3DSURFACE_DESC d; D3DLOCKED_RECT lr; UINT rb, rows;
-    if (FAILED(IDirect3DTexture8_GetLevelDesc(t, 0, &d)) || !rows_of(d.Format, d.Width, d.Height, &rb, &rows)) return;
-    uint32_t hd[5] = { d.Width, d.Height, (uint32_t)d.Format, rb, rows };
-    if (FAILED(IDirect3DTexture8_LockRect(t, 0, &lr, NULL, D3DLOCK_READONLY))) return;
-    if ((f = fopen(p, "wb")) != NULL) {
-        fwrite("MMNW", 1, 4, f); fwrite(hd, 4, 5, f);
-        for (uint32_t y = 0; y < rows; y++) fwrite((const uint8_t *)lr.pBits + y * lr.Pitch, 1, rb, f);
-        fclose(f);
-    }
-    IDirect3DTexture8_UnlockRect(t, 0);
-}
-static void cache_load(void) {
-    for (int i = 0; i < NT; i++) {
-        if (g_t[i]) continue;
-        char p[MAX_PATH]; cache_path(i, p, sizeof p);
-        FILE *f = fopen(p, "rb");
-        if (!f) continue;
-        char m[4]; uint32_t hd[5]; uint8_t *data = NULL; IDirect3DTexture8 *t = NULL; UINT rb, rows;
-        if (fread(m, 1, 4, f) == 4 && !memcmp(m, "MMNW", 4) && fread(hd, 4, 5, f) == 5 &&
-            rows_of((D3DFORMAT)hd[2], hd[0], hd[1], &rb, &rows) && rb == hd[3] && rows == hd[4] && rb * rows <= (1u << 20) &&
-            (data = malloc(rb * rows)) != NULL && fread(data, 1, rb * rows, f) == rb * rows) {
-            uint64_t h = 1469598103934665603ULL;
-            for (uint32_t k = 0; k < rb * rows; k++) { h ^= data[k]; h *= 1099511628211ULL; }
-            if (piece_of(hd[0], hd[1], (D3DFORMAT)hd[2], h) == i &&
-                SUCCEEDED(IDirect3DDevice8_CreateTexture(g_dev, hd[0], hd[1], 1, 0, (D3DFORMAT)hd[2], D3DPOOL_MANAGED, &t))) {
-                D3DLOCKED_RECT lr;
-                if (SUCCEEDED(IDirect3DTexture8_LockRect(t, 0, &lr, NULL, 0))) {
-                    for (uint32_t y = 0; y < rows; y++) memcpy((uint8_t *)lr.pBits + y * lr.Pitch, data + y * rb, rb);
-                    IDirect3DTexture8_UnlockRect(t, 0);
-                    g_t[i] = (IDirect3DBaseTexture8 *)t;     /* (ours: released at uninstall like the game's) */
-                } else IDirect3DTexture8_Release(t);
-            }
-        }
-        free(data); fclose(f);
-    }
-}
-static void identify(IDirect3DBaseTexture8 *b) {
-    for (int i = 0; i < NT; i++) if (g_t[i] == b) return;
-    for (int a = 0; a < g_nalias; a++) if (g_alias[a].t == b) {
-        int i = piece_of(g_alias[a].w, g_alias[a].h, g_alias[a].fmt, g_alias[a].hash);
-        if (i >= 0 && !g_t[i]) { g_t[i] = b; IDirect3DBaseTexture8_AddRef(b); }
-        return;
-    }
-    for (int i = 0; i < g_nseen; i++) if (g_seen[i] == b) return;
-    if (IDirect3DBaseTexture8_GetType(b) != D3DRTYPE_TEXTURE) return;
-    IDirect3DTexture8 *t = (IDirect3DTexture8 *)b;
-    D3DSURFACE_DESC d;
-    if (FAILED(IDirect3DTexture8_GetLevelDesc(t, 0, &d))) return;
-    int cand = 0;
-    for (unsigned k = 0; k < NWANT; k++) if (!g_t[WANT[k].piece] && WANT[k].w == d.Width && WANT[k].h == d.Height && WANT[k].fmt == d.Format) cand = 1;
-    if (!cand) return;
-    int i = piece_of(d.Width, d.Height, d.Format, tex_hash(t, &d));
-    if (i >= 0 && !g_t[i]) { g_t[i] = b; IDirect3DBaseTexture8_AddRef(b); cache_save(i, t); return; }
-    g_seen[g_nseen++ % NSEEN] = b; if (g_nseen > NSEEN) g_nseen = NSEEN;
-}
-
 /* --- the plugin's draws, held from one frame and drawn in the next frame's canvas ---------------------------------- */
 static const D3DRENDERSTATETYPE RS[] = { D3DRS_ZENABLE, D3DRS_ZWRITEENABLE, D3DRS_ALPHATESTENABLE, D3DRS_SRCBLEND,
     D3DRS_DESTBLEND, D3DRS_CULLMODE, D3DRS_ALPHAREF, D3DRS_ALPHAFUNC, D3DRS_ALPHABLENDENABLE, D3DRS_FOGENABLE,
@@ -248,6 +126,91 @@ static void read_bb(void) {
     g_self--;
 }
 
+/* --- the window's textures: made from the game's own DAT files (dat.h) --------------------------------------------
+ * Each window type's background, line, corner and side, and the three sheets (title letters, round buttons, menu
+ * font), made from the DAT's DXT blocks as they are: the same bytes the game uploads, so whatever knows the game's
+ * textures by their bytes (hdui's HD pack) knows these too. Where the device cannot make a DXT texture (the replay
+ * tool under Windows' own d3d8 has no DXT3), the blocks are decoded to A8R8G8B8 instead. */
+#include "dat.h"
+enum { T_BG, T_LINE, T_CORNER, T_SIDE, T_TITLE, T_ROUND, T_FONT, NT };
+static IDirect3DBaseTexture8 *g_t[NT];       /* drawn with now: the window type's four, then the sheets (not held here) */
+static IDirect3DTexture8 *g_wt[DAT_TYPES][4], *g_st[3];   /* made from the DAT (ours) */
+static int g_type;                           /* the window type drawn (0..7: types 1..8) */
+static int g_made;                           /* the textures are made (or were tried) */
+
+static uint32_t rgb565(unsigned c) {
+    unsigned r = c >> 11 & 31, g = c >> 5 & 63, b = c & 31;
+    return (r << 3 | r >> 2) << 16 | (g << 2 | g >> 4) << 8 | (b << 3 | b >> 2);
+}
+static uint32_t mix(uint32_t a, uint32_t b, int wa, int wb, int n) {
+    uint32_t o = 0;
+    for (int s = 0; s < 24; s += 8) o |= (((a >> s & 255) * wa + (b >> s & 255) * wb) / n) << s;
+    return o;
+}
+/* DXT1 or DXT3 blocks to A8R8G8B8 rows */
+static void dxt_decode(const uint8_t *blocks, int w, int h, int dxt, uint32_t *out) {
+    int bs = dxt == 1 ? 8 : 16;
+    for (int by = 0; by < h / 4; by++) for (int bx = 0; bx < w / 4; bx++) {
+        const uint8_t *b = blocks + (by * (w / 4) + bx) * bs, *cb = dxt == 1 ? b : b + 8;
+        unsigned c0 = cb[0] | cb[1] << 8, c1 = cb[2] | cb[3] << 8;
+        uint32_t p[4] = { rgb565(c0) | 0xff000000u, rgb565(c1) | 0xff000000u, 0, 0 };
+        if (dxt == 3 || c0 > c1) { p[2] = mix(p[0], p[1], 2, 1, 3) | 0xff000000u; p[3] = mix(p[0], p[1], 1, 2, 3) | 0xff000000u; }
+        else { p[2] = mix(p[0], p[1], 1, 1, 2) | 0xff000000u; p[3] = 0; }
+        for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) {
+            uint32_t c = p[cb[4 + y] >> (2 * x) & 3];
+            if (dxt == 3) { unsigned a = b[y * 2 + x / 2] >> (4 * (x & 1)) & 15; c = (c & 0xffffff) | (a * 17) << 24; }
+            out[(by * 4 + y) * w + bx * 4 + x] = c;
+        }
+    }
+}
+static IDirect3DTexture8 *make_tex(const datpiece_t *p, int dp) {
+    if (!p->blocks) return NULL;
+    int w = DP_SIZE[dp].w, h = DP_SIZE[dp].h, dxt = DP_SIZE[dp].dxt;
+    UINT rb = w / 4 * (dxt == 1 ? 8 : 16);
+    IDirect3DTexture8 *t = NULL; D3DLOCKED_RECT lr;
+    g_self++;
+    if (SUCCEEDED(IDirect3DDevice8_CreateTexture(g_dev, w, h, 1, 0, dxt == 1 ? D3DFMT_DXT1 : D3DFMT_DXT3, D3DPOOL_MANAGED, &t))) {
+        if (SUCCEEDED(IDirect3DTexture8_LockRect(t, 0, &lr, NULL, 0))) {
+            for (int y = 0; y < h / 4; y++) memcpy((uint8_t *)lr.pBits + y * lr.Pitch, p->blocks + y * rb, rb);
+            IDirect3DTexture8_UnlockRect(t, 0);
+        } else { IDirect3DTexture8_Release(t); t = NULL; }
+    }
+    uint32_t *px = t ? NULL : malloc((size_t)w * h * 4);
+    if (px && SUCCEEDED(IDirect3DDevice8_CreateTexture(g_dev, w, h, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &t))) {
+        dxt_decode(p->blocks, w, h, dxt, px);
+        if (SUCCEEDED(IDirect3DTexture8_LockRect(t, 0, &lr, NULL, 0))) {
+            for (int y = 0; y < h; y++) memcpy((uint8_t *)lr.pBits + y * lr.Pitch, px + y * w, w * 4);
+            IDirect3DTexture8_UnlockRect(t, 0);
+        } else { IDirect3DTexture8_Release(t); t = NULL; }
+    }
+    free(px);
+    g_self--;
+    return t;
+}
+static void use_type(int type) {
+    if (type < 0 || type >= DAT_TYPES) type = 0;
+    g_type = type;
+    for (int i = 0; i < 4; i++) g_t[i] = (IDirect3DBaseTexture8 *)g_wt[type][i];
+    for (int i = 0; i < 3; i++) g_t[T_TITLE + i] = (IDirect3DBaseTexture8 *)g_st[i];
+}
+static void textures_release(void) {
+    for (int t = 0; t < DAT_TYPES; t++) for (int i = 0; i < 4; i++) if (g_wt[t][i]) { IDirect3DTexture8_Release(g_wt[t][i]); g_wt[t][i] = NULL; }
+    for (int i = 0; i < 3; i++) if (g_st[i]) { IDirect3DTexture8_Release(g_st[i]); g_st[i] = NULL; }
+    for (int i = 0; i < NT; i++) g_t[i] = NULL;
+    g_made = 0;
+}
+/* (from the first frame after the DAT is read: the device is ready then) */
+static void textures_make(void) {
+    if (g_made || !g_dat_read) return;
+    static const int WIN[4] = { DP_BG, DP_LINE, DP_CORNER, DP_SIDE }, SH[3] = { DP_TITLE, DP_ROUND, DP_FONT };
+    for (int t = 0; t < DAT_TYPES; t++) for (int i = 0; i < 4; i++) g_wt[t][i] = make_tex(&g_win_dat[t][i], WIN[i]);
+    for (int i = 0; i < 3; i++) g_st[i] = make_tex(&g_sheet_dat[i], SH[i]);
+    g_made = 1;
+    use_type(g_type);
+}
+/* the window type drawn (1..8): for now set by the addon or the replay tool (step 3 finds it from the game's draws) */
+EXPORT void mmn_window_type(int type) { use_type(type - 1); }
+
 /* --- drawing the window, as the game draws window type 1 --------------------------------------------------------- */
 typedef struct { float x, y, z, rhw; DWORD c; float u, v; } vtx_t;
 #define FVF_UI (D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX1)
@@ -296,13 +259,11 @@ static void ui_states(int add) {
     IDirect3DDevice8_SetVertexShader(d, FVF_UI);
 }
 
-/* --- the window's recipe: how the game draws its windows in the window type it is set to ------------------------
- * Each window type has its own textures, colours and fades. The pieces are learned from the game's own windows as it
- * draws them (a background tiled 1:1, then lines along its top and bottom, four corners, two sides, and under a
- * title three pieces taken from the line), so the window follows the game's window type as soon as the game draws a
- * window of the new type. Until one has been seen (and saved), the recipe is window type 1's, measured from captures. */
+/* --- the window's recipe: how the game draws its windows in each window type ------------------------------------
+ * Measured from captures of the game's own windows: a background tiled 1:1, lines along its top and bottom, four
+ * corners, two sides, and under a title three pieces taken from the top line. */
 typedef struct {
-    IDirect3DBaseTexture8 *t;                /* (held) */
+    IDirect3DBaseTexture8 *t;
     float u0, v0, u1, v1;                    /* corners: their texture rectangle; lines and sides: the rows or columns */
     float du, dv;                            /* tiled pieces: texture per canvas texel along them */
     float w, h;                              /* size: a line's height, a side's width, a corner's size */
@@ -310,218 +271,51 @@ typedef struct {
     DWORD src, dst, op;                      /* blending */
 } rp_t;
 enum { P_BG, P_TOP, P_BOT, P_TL, P_TR, P_BL, P_BR, P_SL, P_SR, P_GAP, NP };
-typedef struct { rp_t p[NP]; DWORD letter; int have; } recipe_t;   /* have: bits of the pieces found */
-static recipe_t g_rc;                        /* the window drawn with (from the game; or window type 1's) */
-static int g_rc_learned;                     /* g_rc came from the game's windows (else type 1's, from g_t) */
-#define NEED ((1 << P_BG) | (1 << P_TOP) | (1 << P_BOT) | (1 << P_TL) | (1 << P_TR) | (1 << P_BL) | (1 << P_BR))
+typedef struct { rp_t p[NP]; DWORD letter; int have; } recipe_t;   /* have: bits of the pieces */
 
-/* the game's colours in window type 1 (alpha: 0x80 is opaque under modulate x2) */
-#define C_BG_TOP   0x31414141u               /* the background fades in from its top */
-#define C_BG_BOT   0x91808080u
-#define C_LINE     0x61808080u
-#define C_SIDE     0x0d808080u
-#define C_NONE     0x00808080u
-#define C_LETTER   0xc0808080u
+/* each type's colours (alpha: 0x80 is opaque under modulate x2). Type 1's are measured from captures; the others are
+ * type 1's until captures of them are measured. */
+typedef struct { DWORD bg_top, bg_bot, line, side, letter; } typecol_t;
+static const typecol_t TYPECOL[DAT_TYPES] = {
+    { 0x31414141u, 0x91808080u, 0x61808080u, 0x0d808080u, 0xc0808080u },   /* 1 (measured) */
+    { 0x31414141u, 0x91808080u, 0x61808080u, 0x0d808080u, 0xc0808080u },   /* 2 */
+    { 0x31414141u, 0x91808080u, 0x61808080u, 0x0d808080u, 0xc0808080u },   /* 3 */
+    { 0x31414141u, 0x91808080u, 0x61808080u, 0x0d808080u, 0xc0808080u },   /* 4 */
+    { 0x31414141u, 0x91808080u, 0x61808080u, 0x0d808080u, 0xc0808080u },   /* 5 */
+    { 0x31414141u, 0x91808080u, 0x61808080u, 0x0d808080u, 0xc0808080u },   /* 6 */
+    { 0x31414141u, 0x91808080u, 0x61808080u, 0x0d808080u, 0xc0808080u },   /* 7 */
+    { 0x31414141u, 0x91808080u, 0x61808080u, 0x0d808080u, 0xc0808080u },   /* 8 */
+};
+#define C_NONE 0x00808080u
 static void rp_set(rp_t *p, IDirect3DBaseTexture8 *t, float u0, float v0, float u1, float v1, float du, float dv, float w, float h,
                    DWORD c0, DWORD c1, DWORD c2, DWORD c3, DWORD dst, DWORD op) {
     *p = (rp_t){ t, u0, v0, u1, v1, du, dv, w, h, { c0, c1, c2, c3 }, D3DBLEND_SRCALPHA, dst, op };
 }
-/* window type 1, from the textures found by their hashes (not held: g_t holds them) */
-static int recipe_type1(recipe_t *r) {
+/* the window type in use, from its textures (made from the DAT) */
+static int recipe_build(recipe_t *r, int type) {
     for (int i = 0; i < T_TITLE; i++) if (!g_t[i]) return 0;
+    const typecol_t *tc = &TYPECOL[type];
+    const DWORD L = tc->line, S = tc->side, N = C_NONE;
     const float k = 1 / 32.0f;
     memset(r, 0, sizeof *r);
-    rp_set(&r->p[P_BG], g_t[T_BG], 0, 0, 0, 0, 1 / 128.0f, 1 / 128.0f, 0, 0, C_BG_TOP, C_BG_TOP, C_BG_BOT, C_BG_BOT, D3DBLEND_INVSRCALPHA, D3DBLENDOP_ADD);
-    rp_set(&r->p[P_TOP], g_t[T_LINE], 0, k, 0, 6 * k, k, 0, 0, 5, C_LINE, C_LINE, C_LINE, C_LINE, D3DBLEND_ONE, D3DBLENDOP_ADD);
-    rp_set(&r->p[P_BOT], g_t[T_LINE], 0, 26 * k, 0, 31 * k, k, 0, 0, 5, C_LINE, C_LINE, C_LINE, C_LINE, D3DBLEND_ONE, D3DBLENDOP_ADD);
-    rp_set(&r->p[P_TL], g_t[T_CORNER], k, k, 25 * k, 25 * k, 0, 0, 24, 24, C_NONE, C_LINE, C_NONE, C_NONE, D3DBLEND_ONE, D3DBLENDOP_ADD);
-    rp_set(&r->p[P_TR], g_t[T_CORNER], 7 * k, k, 31 * k, 25 * k, 0, 0, 24, 24, C_LINE, C_NONE, C_NONE, C_NONE, D3DBLEND_ONE, D3DBLENDOP_ADD);
-    rp_set(&r->p[P_BL], g_t[T_CORNER], k, 7 * k, 25 * k, 31 * k, 0, 0, 24, 24, C_NONE, C_NONE, C_NONE, C_LINE, D3DBLEND_ONE, D3DBLENDOP_ADD);
-    rp_set(&r->p[P_BR], g_t[T_CORNER], 7 * k, 7 * k, 31 * k, 31 * k, 0, 0, 24, 24, C_NONE, C_NONE, C_LINE, C_NONE, D3DBLEND_ONE, D3DBLENDOP_ADD);
-    rp_set(&r->p[P_SL], g_t[T_SIDE], k, 0, 6 * k, 0, 0, k, 5, 0, C_NONE, C_SIDE, C_NONE, C_SIDE, D3DBLEND_ONE, D3DBLENDOP_ADD);
-    rp_set(&r->p[P_SR], g_t[T_SIDE], 26 * k, 0, 31 * k, 0, 0, k, 5, 0, C_SIDE, C_NONE, C_SIDE, C_NONE, D3DBLEND_ONE, D3DBLENDOP_ADD);
-    rp_set(&r->p[P_GAP], g_t[T_LINE], 0, k, 0, 5 * k, k, 0, 0, 4, C_LINE, C_LINE, C_LINE, C_LINE, D3DBLEND_ONE, D3DBLENDOP_REVSUBTRACT);
-    r->letter = C_LETTER;
-    r->have = NEED | (1 << P_SL) | (1 << P_SR) | (1 << P_GAP);
+    rp_set(&r->p[P_BG], g_t[T_BG], 0, 0, 0, 0, 1 / 128.0f, 1 / 128.0f, 0, 0, tc->bg_top, tc->bg_top, tc->bg_bot, tc->bg_bot, D3DBLEND_INVSRCALPHA, D3DBLENDOP_ADD);
+    rp_set(&r->p[P_TOP], g_t[T_LINE], 0, k, 0, 6 * k, k, 0, 0, 5, L, L, L, L, D3DBLEND_ONE, D3DBLENDOP_ADD);
+    rp_set(&r->p[P_BOT], g_t[T_LINE], 0, 26 * k, 0, 31 * k, k, 0, 0, 5, L, L, L, L, D3DBLEND_ONE, D3DBLENDOP_ADD);
+    rp_set(&r->p[P_TL], g_t[T_CORNER], k, k, 25 * k, 25 * k, 0, 0, 24, 24, N, L, N, N, D3DBLEND_ONE, D3DBLENDOP_ADD);
+    rp_set(&r->p[P_TR], g_t[T_CORNER], 7 * k, k, 31 * k, 25 * k, 0, 0, 24, 24, L, N, N, N, D3DBLEND_ONE, D3DBLENDOP_ADD);
+    rp_set(&r->p[P_BL], g_t[T_CORNER], k, 7 * k, 25 * k, 31 * k, 0, 0, 24, 24, N, N, N, L, D3DBLEND_ONE, D3DBLENDOP_ADD);
+    rp_set(&r->p[P_BR], g_t[T_CORNER], 7 * k, 7 * k, 31 * k, 31 * k, 0, 0, 24, 24, N, N, L, N, D3DBLEND_ONE, D3DBLENDOP_ADD);
+    rp_set(&r->p[P_SL], g_t[T_SIDE], k, 0, 6 * k, 0, 0, k, 5, 0, N, S, N, S, D3DBLEND_ONE, D3DBLENDOP_ADD);
+    rp_set(&r->p[P_SR], g_t[T_SIDE], 26 * k, 0, 31 * k, 0, 0, k, 5, 0, S, N, S, N, D3DBLEND_ONE, D3DBLENDOP_ADD);
+    rp_set(&r->p[P_GAP], g_t[T_LINE], 0, k, 0, 5 * k, k, 0, 0, 4, L, L, L, L, D3DBLEND_ONE, D3DBLENDOP_REVSUBTRACT);
+    r->letter = tc->letter;
+    r->have = (1 << NP) - 1;
     return 1;
 }
-static void recipe_release(recipe_t *r) {
-    for (int i = 0; i < NP; i++) if (r->p[i].t) { IDirect3DBaseTexture8_Release(r->p[i].t); r->p[i].t = NULL; }
-}
-static void recipe_hold(recipe_t *r) { for (int i = 0; i < NP; i++) if (r->p[i].t) IDirect3DBaseTexture8_AddRef(r->p[i].t); }
-/* the recipe to draw with now, or NULL */
+/* the recipe to draw with now, or NULL (the game's files not read) */
 static const recipe_t *recipe(void) {
-    static recipe_t t1;
-    if (g_rc_learned) return &g_rc;
-    return recipe_type1(&t1) ? &t1 : NULL;
-}
-
-/* learning, from the game's own draws in the canvas: a background tiled 1:1 starts a window; the pieces on its edges
- * that follow are its frame */
-static recipe_t g_lr;                        /* being learned (textures not held until kept) */
-static float g_lw[4];                        /* its window */
-static int g_lr_on, g_lr_done;               /* a window is being read; this frame has one complete */
-static recipe_t g_lr_keep;                   /* the complete one this frame */
-static void recipe_merge(recipe_t *n, const recipe_t *from);
-static void learn_quad(IDirect3DDevice8 *d, IDirect3DBaseTexture8 *t, const vtx_t *q) {
-    if (!t || IDirect3DBaseTexture8_GetType(t) != D3DRTYPE_TEXTURE) return;
-    D3DSURFACE_DESC td;
-    if (FAILED(IDirect3DTexture8_GetLevelDesc((IDirect3DTexture8 *)t, 0, &td))) return;
-    float x0 = fminf(q[0].x, q[3].x), x1 = fmaxf(q[0].x, q[3].x), y0 = fminf(q[0].y, q[3].y), y1 = fmaxf(q[0].y, q[3].y);
-    float w = x1 - x0, h = y1 - y0;
-    const float e = 0.6f;
-    DWORD src, dst, op;
-    g_self++;
-    IDirect3DDevice8_GetRenderState(d, D3DRS_SRCBLEND, &src); IDirect3DDevice8_GetRenderState(d, D3DRS_DESTBLEND, &dst);
-    IDirect3DDevice8_GetRenderState(d, D3DRS_BLENDOP, &op);
-    g_self--;
-    DWORD c[4] = { q[0].c, q[1].c, q[2].c, q[3].c };
-    /* a background: 128 texels square, tiled one texel to a canvas texel from its top left */
-    if (td.Width == 128 && td.Height == 128 && w >= 48 && h >= 24 && fabsf(q[0].u) < 1e-4f && fabsf(q[0].v) < 1e-4f &&
-        fabsf((q[3].u - q[0].u) - w / 128) < 0.05f && fabsf((q[3].v - q[0].v) - h / 128) < 0.05f && op == D3DBLENDOP_ADD) {
-        memset(&g_lr, 0, sizeof g_lr);
-        g_lw[0] = x0; g_lw[1] = y0; g_lw[2] = x1; g_lw[3] = y1; g_lr_on = 1;
-        g_lr.p[P_BG] = (rp_t){ t, 0, 0, 0, 0, (q[3].u - q[0].u) / w, (q[3].v - q[0].v) / h, 0, 0, { c[0], c[1], c[2], c[3] }, src, dst, op };
-        g_lr.have = 1 << P_BG;
-        return;
-    }
-    if (!g_lr_on) return;
-    float X0 = g_lw[0], Y0 = g_lw[1], X1 = g_lw[2], Y1 = g_lw[3];
-    if (x0 < X0 - e || x1 > X1 + e || y0 < Y0 - e || y1 > Y1 + e) return;   /* (not this window's frame) */
-    rp_t p = { t, q[0].u, q[0].v, q[3].u, q[3].v, 0, 0, w, h, { c[0], c[1], c[2], c[3] }, src, dst, op };
-    int k = -1;
-    if (op == D3DBLENDOP_REVSUBTRACT && fabsf(y0 - Y0) < e && h <= 8) {          /* under a title: the gap */
-        if (!(g_lr.have & (1 << P_GAP)) || (c[0] >> 24) > (g_lr.p[P_GAP].c[0] >> 24)) {
-            DWORD full = c[0]; for (int i = 1; i < 4; i++) if ((c[i] >> 24) > (full >> 24)) full = c[i];
-            p.c[0] = p.c[1] = p.c[2] = p.c[3] = full; p.du = 1 / 32.0f; k = P_GAP;
-        }
-    } else if (td.Width == 256 && (g_lr.have & (1 << P_GAP)) && fabsf(y0 - Y0) < 12) {   /* the title's letters */
-        g_lr.letter = c[0];
-    } else if (op == D3DBLENDOP_ADD && h <= 8 && w > 24 && fabsf(x0 - (X0 + 24)) < e && fabsf(x1 - (X1 - 24)) < e) {
-        p.du = (q[3].u - q[0].u) / w;
-        if (fabsf(y0 - Y0) < e) k = P_TOP; else if (fabsf(y1 - Y1) < e) k = P_BOT;
-    } else if (op == D3DBLENDOP_ADD && w >= 20 && w <= 28 && h >= 20 && h <= 28) {
-        if (fabsf(x0 - X0) < e && fabsf(y0 - Y0) < e) k = P_TL;
-        else if (fabsf(x1 - X1) < e && fabsf(y0 - Y0) < e) k = P_TR;
-        else if (fabsf(x0 - X0) < e && fabsf(y1 - Y1) < e) k = P_BL;
-        else if (fabsf(x1 - X1) < e && fabsf(y1 - Y1) < e) k = P_BR;
-    } else if (op == D3DBLENDOP_ADD && w <= 8 && h > 0) {
-        p.dv = (q[3].v - q[0].v) / h;
-        if (fabsf(x0 - X0) < e) k = P_SL; else if (fabsf(x1 - X1) < e) k = P_SR;
-    }
-    if (k < 0) return;
-    g_lr.p[k] = p; g_lr.have |= 1 << k;
-    if ((g_lr.have & NEED) == NEED) {
-        if (g_lr_done && g_lr_keep.p[P_BG].t == g_lr.p[P_BG].t) recipe_merge(&g_lr, &g_lr_keep);   /* (a short window: no sides) */
-        g_lr_keep = g_lr; g_lr_done = 1;
-    }   /* (the frame's last complete window, its title and
-                                                                       * sides as they come: the game draws its own after ours) */
-}
-static void cache_save_recipe(const recipe_t *r);
-/* pieces a window did not show (sides on a short window, a title's gap on an untitled one), from another of its kind */
-static void recipe_merge(recipe_t *n, const recipe_t *from) {
-    for (int i = 0; i < NP; i++) if (!(n->have & (1 << i)) && (from->have & (1 << i))) { n->p[i] = from->p[i]; n->have |= 1 << i; }
-    if (!n->letter) n->letter = from->letter;
-}
-/* at the end of a frame: a window of another kind than the one drawn with becomes the recipe */
-static void learn_frame(void) {
-    if (g_lr_done) {
-        recipe_t *n = &g_lr_keep;
-        if (g_rc_learned && g_rc.p[P_BG].t == n->p[P_BG].t) recipe_merge(n, &g_rc);
-        if (!n->letter) n->letter = C_LETTER;
-        if (!(n->have & (1 << P_GAP))) { n->p[P_GAP] = n->p[P_TOP]; n->p[P_GAP].h = n->p[P_TOP].h - 1; n->p[P_GAP].op = D3DBLENDOP_REVSUBTRACT; }
-        int same = g_rc_learned;
-        same = same && g_rc.have == n->have;
-        for (int i = 0; i < NP && same; i++) same = g_rc.p[i].t == n->p[i].t && !memcmp(g_rc.p[i].c, n->p[i].c, sizeof n->p[i].c);
-        if (!same) {
-            recipe_hold(n);
-            if (g_rc_learned) recipe_release(&g_rc);
-            g_rc = *n; g_rc_learned = 1;
-            cache_save_recipe(&g_rc);
-        }
-    }
-    g_lr_on = g_lr_done = 0;
-}
-
-/* the recipe kept in the addon's folder (window.bin: its textures, the game's, and its numbers), so after a reload the
- * window is drawn in the window type last seen, at once */
-static void cache_save_recipe(const recipe_t *r) {
-    if (!g_cache[0]) return;
-    char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\window.bin", g_cache);
-    FILE *f = fopen(p, "wb");
-    if (!f) return;
-    fwrite("MMNR", 1, 4, f);
-    for (int i = 0; i < NP; i++) {
-        const rp_t *q = &r->p[i];
-        uint32_t hd[5] = { 0 }; D3DSURFACE_DESC d; D3DLOCKED_RECT lr; UINT rb = 0, rows = 0;
-        IDirect3DTexture8 *t = (IDirect3DTexture8 *)q->t;
-        int ok = t && SUCCEEDED(IDirect3DTexture8_GetLevelDesc(t, 0, &d)) && rows_of(d.Format, d.Width, d.Height, &rb, &rows) &&
-                 SUCCEEDED(IDirect3DTexture8_LockRect(t, 0, &lr, NULL, D3DLOCK_READONLY));
-        if (ok) { hd[0] = d.Width; hd[1] = d.Height; hd[2] = d.Format; hd[3] = rb; hd[4] = rows; }
-        fwrite(hd, 4, 5, f);
-        if (ok) { for (UINT y = 0; y < rows; y++) fwrite((const uint8_t *)lr.pBits + y * lr.Pitch, 1, rb, f); IDirect3DTexture8_UnlockRect(t, 0); }
-        float fl[8] = { q->u0, q->v0, q->u1, q->v1, q->du, q->dv, q->w, q->h };
-        uint32_t dw[7] = { q->c[0], q->c[1], q->c[2], q->c[3], q->src, q->dst, q->op };
-        fwrite(fl, 4, 8, f); fwrite(dw, 4, 7, f);
-    }
-    uint32_t tail[2] = { r->letter, (uint32_t)r->have };
-    fwrite(tail, 4, 2, f);
-    fclose(f);
-}
-static void cache_load_recipe(void) {
-    if (!g_cache[0] || g_rc_learned) return;
-    char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\window.bin", g_cache);
-    FILE *f = fopen(p, "rb");
-    if (!f) return;
-    recipe_t r; memset(&r, 0, sizeof r);
-    char m[4]; int ok = fread(m, 1, 4, f) == 4 && !memcmp(m, "MMNR", 4);
-    IDirect3DTexture8 *made[NP] = { 0 }; uint32_t key[NP][5] = { { 0 } };   /* (pieces sharing a texture share one) */
-    for (int i = 0; i < NP && ok; i++) {
-        uint32_t hd[5]; UINT rb, rows;
-        ok = fread(hd, 4, 5, f) == 5;
-        if (ok && hd[0]) {
-            ok = rows_of((D3DFORMAT)hd[2], hd[0], hd[1], &rb, &rows) && rb == hd[3] && rows == hd[4] && rb * rows <= (1u << 20);
-            uint8_t *data = ok ? malloc(rb * rows) : NULL;
-            ok = ok && data && fread(data, 1, rb * rows, f) == rb * rows;
-            int same = -1;
-            for (int j = 0; j < i && ok; j++) if (made[j] && !memcmp(key[j], hd, sizeof hd) && r.p[j].t) {
-                /* (the same texture as an earlier piece, if its pixels are the same) */
-                D3DLOCKED_RECT lr;
-                if (SUCCEEDED(IDirect3DTexture8_LockRect(made[j], 0, &lr, NULL, D3DLOCK_READONLY))) {
-                    int eq = 1;
-                    for (UINT y = 0; y < rows && eq; y++) eq = !memcmp((const uint8_t *)lr.pBits + y * lr.Pitch, data + y * rb, rb);
-                    IDirect3DTexture8_UnlockRect(made[j], 0);
-                    if (eq) same = j;
-                }
-            }
-            IDirect3DTexture8 *t = NULL;
-            if (ok && same >= 0) { t = made[same]; IDirect3DTexture8_AddRef(t); }
-            else if (ok && SUCCEEDED(IDirect3DDevice8_CreateTexture(g_dev, hd[0], hd[1], 1, 0, (D3DFORMAT)hd[2], D3DPOOL_MANAGED, &t))) {
-                D3DLOCKED_RECT lr;
-                if (SUCCEEDED(IDirect3DTexture8_LockRect(t, 0, &lr, NULL, 0))) {
-                    for (UINT y = 0; y < rows; y++) memcpy((uint8_t *)lr.pBits + y * lr.Pitch, data + y * rb, rb);
-                    IDirect3DTexture8_UnlockRect(t, 0);
-                } else { IDirect3DTexture8_Release(t); t = NULL; ok = 0; }
-            }
-            free(data);
-            made[i] = t; memcpy(key[i], hd, sizeof hd);
-            r.p[i].t = (IDirect3DBaseTexture8 *)t;
-        }
-        float fl[8]; uint32_t dw[7];
-        ok = ok && fread(fl, 4, 8, f) == 8 && fread(dw, 4, 7, f) == 7;
-        if (ok) {
-            rp_t *q = &r.p[i];
-            q->u0 = fl[0]; q->v0 = fl[1]; q->u1 = fl[2]; q->v1 = fl[3]; q->du = fl[4]; q->dv = fl[5]; q->w = fl[6]; q->h = fl[7];
-            for (int c = 0; c < 4; c++) q->c[c] = dw[c];
-            q->src = dw[4]; q->dst = dw[5]; q->op = dw[6];
-        }
-    }
-    uint32_t tail[2];
-    ok = ok && fread(tail, 4, 2, f) == 2 && (tail[1] & NEED) == NEED;
-    fclose(f);
-    if (!ok) { recipe_release(&r); return; }
-    r.letter = tail[0]; r.have = tail[1];
-    g_rc = r; g_rc_learned = 1;                  /* (its textures: held by the recipe) */
+    static recipe_t r;
+    return recipe_build(&r, g_type) ? &r : NULL;
 }
 
 static DWORD lerp_col(DWORD a, DWORD b, float t) {
@@ -798,13 +592,13 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
 }
 
 #include "soundwatch.h"
-#include "dat.h"
 #include "buttons.h"
 
 /* our draws in the canvas: the window, the map in it, the window's lines and title over its edge */
 static void draw_ours(void) {
     const frame_t *f = &g_fr[g_cur ^ 1];
     if (!g_on || !f->have_map || f->map_rec < 0 || !g_cw || !g_bbw) return;
+    textures_make();                             /* (once, after the game's files are read) */
     float sx = g_bbw / (float)g_cw, sy = g_bbh / (float)g_ch;
     const rec_t *mr = &f->r[f->map_rec];
     const uint8_t *mv = f->v + mr->off;
@@ -853,7 +647,7 @@ static void draw_ours(void) {
 /* --- hooks ------------------------------------------------------------------------------------------------------ */
 static HRESULT hk_SetTexture_(int inst, IDirect3DDevice8 *self, DWORD stage, IDirect3DBaseTexture8 *t) {
     PASS(SetTex_t, H_SETTEX, self, stage, t);
-    if (!g_self && stage == 0) { g_tex0 = t; if (t) identify(t); }
+    if (!g_self && stage == 0) g_tex0 = t;
     return NEXT(SetTex_t, H_SETTEX, self, stage, t);
 }
 static HRESULT hk_SetRenderTarget_(int inst, IDirect3DDevice8 *self, IDirect3DSurface8 *rt, IDirect3DSurface8 *z) {
@@ -888,8 +682,6 @@ static HRESULT hk_DrawPrimitiveUP_(int inst, IDirect3DDevice8 *self, D3DPRIMITIV
         draw_ours();
         return NEXT(DPUP_t, H_DPUP, self, pt, count, v, stride);
     }
-    /* the game's own windows: how they are drawn in the window type it is set to */
-    if (g_learn && !g_rt_bb && pt == D3DPT_TRIANGLESTRIP && count == 2 && stride == sizeof(vtx_t)) learn_quad(self, g_tex0, (const vtx_t *)v);
     /* the plugin's map: a screen-space strip of two textures (the map, its mask) on the back buffer */
     if (g_rt_bb && !g_plugin && pt == D3DPT_TRIANGLESTRIP && count == 2 && stride == 36) {
         IDirect3DBaseTexture8 *t1 = NULL;
@@ -944,7 +736,6 @@ static void stay_on_top(void) {
 static HRESULT hk_Present_(int inst, IDirect3DDevice8 *self, const RECT *a, const RECT *b, HWND w, const RGNDATA *r) {
     PASS(Present_t, H_PRESENT, self, a, b, w, r);
     g_cur ^= 1; frame_clear(&g_fr[g_cur]);       /* this frame's held draws are drawn in the next */
-    learn_frame();
     g_drawn = 0; g_plugin = 0; g_view_seen = 0;
     HRESULT hr = NEXT(Present_t, H_PRESENT, self, a, b, w, r);
     stay_on_top();
@@ -955,7 +746,7 @@ static void release_all(void) {
 }
 static HRESULT hk_Reset_(int inst, IDirect3DDevice8 *self, D3DPRESENT_PARAMETERS *pp) {
     PASS(Reset_t, H_RESET, self, pp);
-    release_all(); g_cw = g_ch = 0; g_drawn = 0; g_plugin = 0; g_nseen = 0;
+    release_all(); g_cw = g_ch = 0; g_drawn = 0; g_plugin = 0;
     HRESULT r = NEXT(Reset_t, H_RESET, self, pp);
     read_bb();
     return r;
@@ -995,7 +786,7 @@ EXPORT int mmn_install(void *dev) {
 /* 1: removed; 0: something hooked over us, so we stay in its chain passing through */
 EXPORT int mmn_uninstall(void) {
     if (!g_active) return 1;
-    sound_hook(0); sound_forget(); dat_free();
+    sound_hook(0); sound_forget();
     g_active = 0;
     int clean = 1;
     for (int h = 0; h < NH; h++) {
@@ -1003,9 +794,7 @@ EXPORT int mmn_uninstall(void) {
         else clean = 0;
     }
     release_all();
-    for (int i = 0; i < NT; i++) if (g_t[i]) { IDirect3DBaseTexture8_Release(g_t[i]); g_t[i] = NULL; }
-    if (g_rc_learned) { recipe_release(&g_rc); g_rc_learned = 0; }
-    g_nseen = 0;
+    textures_release(); dat_free();
     return clean;
 }
 /* on: hold the plugin's draws and draw them (and the window) in the canvas; shape 0 square, 1 circle; pad in canvas
@@ -1013,12 +802,6 @@ EXPORT int mmn_uninstall(void) {
 EXPORT void mmn_config(int on, int shape, float pad, float alpha, const char *title) {
     g_on = on; g_shape = shape; g_pad = pad < 0 ? 0 : pad; g_alpha = alpha < 0 ? 0 : alpha > 1 ? 1 : alpha;
     snprintf(g_title, sizeof g_title, "%s", title ? title : "");
-}
-/* the folder the window pieces are kept in (the addon's): copies found there are used at once, and pieces the game
- * draws later are saved there */
-EXPORT void mmn_cache(const char *dir) {
-    snprintf(g_cache, sizeof g_cache, "%s", dir ? dir : "");
-    if (g_active) { cache_load(); cache_load_recipe(); }
 }
 /* where the map goes, in canvas texels (the game's interface units): its left, top and size (size 0: where and as
  * large as the plugin draws it) */
@@ -1031,10 +814,10 @@ EXPORT void mmn_turn(int turn, int flip) { g_turn = turn; g_turn_flip = flip; }
 EXPORT void mmn_style(float radius, DWORD border, float border_w, float vignette) {
     g_radius = radius; g_border = border; g_border_w = border_w; g_vignette = vignette < 0 ? 0 : vignette > 1 ? 1 : vignette;
 }
-/* [0] the game's textures found (bits: background, line, corner, side, title sheet), [1..4] the map on screen
- * (x0, y0, x1, y1), [5..6] the canvas, [7] frames drawn, [8] draws replayed, [9] draws held, [10] windows drawn,
- * [11..12] the back buffer, [13] the window learned from the game's (1) or type 1's (0), [14] its background's
- * top-left colour, [15] the pieces it has (bits) */
+/* [0] the textures drawn with (bits: background, line, corner, side, title letters, round buttons, menu font), [1..4]
+ * the map on screen (x0, y0, x1, y1), [5..6] the canvas, [7] frames drawn, [8] draws replayed, [9] draws held, [10]
+ * windows drawn, [11..12] the back buffer, [13] the window type drawn (1..8), [14] the window pieces read from the
+ * game's files (bits: type t's piece i at t * 4 + i), [15] the sheets read (bits) */
 /* out: n doubles, the caller's room (no more than n are written, whatever is added here); returns how many there are */
 #define NSTATUS 16
 EXPORT int mmn_status(double *out, int n) {
@@ -1047,7 +830,7 @@ EXPORT int mmn_status(double *out, int n) {
     o[5] = g_cw; o[6] = g_ch;
     for (int i = 0; i < 4; i++) o[7 + i] = g_stats[i];
     o[11] = g_bbw; o[12] = g_bbh;
-    o[13] = g_rc_learned; o[14] = g_rc_learned ? g_rc.p[P_BG].c[0] : 0; o[15] = g_rc_learned ? g_rc.have : 0;
+    o[13] = g_type + 1; o[14] = g_dat_mask; o[15] = g_dat_sheets;
     for (int i = 0; i < n && i < NSTATUS; i++) out[i] = o[i];
     return NSTATUS;
 }

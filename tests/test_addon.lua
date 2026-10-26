@@ -67,7 +67,8 @@ local cfg = {}
 ffi.load = function () return {
     mmn_install = function () return 0 end, mmn_uninstall = function () return 1 end,
     mmn_config = function (on, shape, pad, alpha, title) cfg = { on = on, shape = shape, pad = pad, alpha = alpha, title = ffi.string(title) } end,
-    mmn_cache = function () end,
+    mmn_dat_load = function (dir, sh) sh[0] = 7; return 0xffffffff end,
+    mmn_window_type = function () end,
     mmn_buttons = function (on, hover, press) cfg.buttons = { on, hover, press } end,
     mmn_button_rects = function (o, n)              -- (minus at 100..115, plus at 120..135, y 200..215)
         local v = { [0] = 100, 200, 115, 215, 120, 200, 135, 215, 1 }
@@ -76,6 +77,7 @@ ffi.load = function () return {
     end,
     mmn_make_wav = function () return 0 end,
     mmn_sound_game_click = function () return 1 end,
+    mmn_sound_debug = function () return 1 end,
     mmn_sound_volume = function (set) return -900 end,
     mmn_play_sound = function (p, g, click) played = { ffi.string(p), click } return 0 end,
     mmn_turn = function (turn, flip) cfg.turn = turn end,

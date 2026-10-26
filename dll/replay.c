@@ -193,12 +193,15 @@ int main(int argc, char **argv) {
             if (!strcmp(k, "bw")) bw = (float)atof(v);
             if (!strcmp(k, "vignette")) vig = (float)atof(v);
         }
-        void (*cache)(const char *) = (void *)GetProcAddress(m, "mmn_cache");
-        for (int a = 4; a < argc; a++) if (!strncmp(argv[a], "cache=", 6) && cache) cache(argv[a] + 6);   /* the window pieces' folder */
+        /* the window pieces from the game's files: dat=<the game's folder> (where ROM is); type=1..8 the window type */
+        unsigned (*datload)(const char *, int *) = (void *)GetProcAddress(m, "mmn_dat_load");
+        void (*wtype)(int) = (void *)GetProcAddress(m, "mmn_window_type");
+        const char *ffxi = "C:\\Games\\FFXI\\SquareEnix\\FINAL FANTASY XI";
+        for (int a = 4; a < argc; a++) if (!strncmp(argv[a], "dat=", 4)) ffxi = argv[a] + 4;
+        if (datload) { int sh = 0; unsigned mask = datload(ffxi, &sh); printf("game files: window pieces %08x, sheets %x\n", mask, sh); }
+        for (int a = 4; a < argc; a++) if (!strncmp(argv[a], "type=", 5) && wtype) wtype(atoi(argv[a] + 5));
         void (*turnf)(int, int) = (void *)GetProcAddress(m, "mmn_turn");
         for (int a = 4; a < argc; a++) if (!strcmp(argv[a], "camera") && turnf) turnf(1, 0);   /* the map turned to the camera */
-        void (*learn)(int) = (void *)GetProcAddress(m, "mmn_test_learn");
-        for (int a = 4; a < argc; a++) if (!strcmp(argv[a], "nolearn") && learn) learn(0);   /* only the kept recipe */
         void (*buttons)(int, int, int) = (void *)GetProcAddress(m, "mmn_buttons");
         for (int a = 4; a < argc; a++) {                  /* the zoom buttons: off, or one hovered or pressed */
             if (!strcmp(argv[a], "nobuttons") && buttons) buttons(0, -1, -1);

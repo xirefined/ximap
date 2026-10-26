@@ -31,15 +31,12 @@ afterwards, straight onto the screen. minimapnative's DLL (`dll\minimapnative.c`
    turns behind the crop and fills it. Then the vignette and border, the plugin's dots and arrow (moved with the
    map, keeping their size), and the window's lines and title over its edge.
 3. It draws the window the way the game draws its windows in the window type it is set to. Each type has its own
-   textures, colours and fades; minimapnative learns them from the game's own windows as they are drawn (a
-   background tiled 1:1 starts a window; the lines along its top and bottom, its four corners, its sides and the gap
-   under its title follow), so the map's window changes as soon as the game draws a window of a new type. The
-   recipe is kept in the addon's folder (`window.bin`) for the next load. Until a window has been seen, it is
-   window type 1's, measured from captures.
-4. It finds the game's window textures by a hash of their pixels when the game binds them, and keeps a copy of each
-   in its addon folder (`window*.bin`, the game's own pictures, staying on your PC), so after a reload the window is
-   drawn at once. The very first time, a game window has to be drawn once (open any menu) before the map gets its
-   window. hdui recognises the copies by their pixels as it does the game's, so they are in HD too.
+   textures, colours and fades: the textures are read from the game's own files when the addon loads (read-only:
+   each type's background, lines, corners and sides from `ROM\0\14` to `ROM\0\21`, the title letters, round
+   buttons and menu font from `ROM\119\51`), found by name, as the DXT bytes the game itself uploads; nothing is
+   copied or written beside them. hdui knows textures by those bytes, so with hdui they are in HD too. The way each
+   type draws them (its fades and colours) is measured from captures of the game's windows (types 2 to 8 still use
+   type 1's until their captures are measured).
 
 The window is drawn the way the game draws its own (measured from frame captures of the game's windows): the
 background tiled 1:1 with the game's top-to-bottom fade, the corner pieces faded along the line, the top and bottom
@@ -91,7 +88,8 @@ dll\replay.exe <capture.txt> out.bmp dll\minimapnative-0.1.0.dll shape=circle fo
 ```
 
 `forcemap` makes the plugin's draws opaque (captures are often taken with a menu open, when the map is faded out);
-`turn=<degrees>` turns the plugin's map draw as "turn the map with me" does; `x= y= size= radius= border= bw=
+`dat=<the game's folder>` is where the window's pieces are read from (the game's folder on this PC by default) and
+`type=1..8` the window type drawn; `turn=<degrees>` turns the plugin's map draw as "turn the map with me" does; `x= y= size= radius= border= bw=
 vignette=` set the map's place and look. `tests\test_addon.lua` runs the addon under LuaJIT with a
 stand-in Ashita.
 

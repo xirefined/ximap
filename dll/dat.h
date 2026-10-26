@@ -16,6 +16,9 @@ static const struct { int w, h, dxt; } DP_SIZE[DP_N] = { { 128, 128, 1 }, { 32, 
 typedef struct { uint8_t *blocks; DWORD bytes; uint64_t hash; } datpiece_t;
 static datpiece_t g_win_dat[DAT_TYPES][4];      /* each window type's background, line, corner, side */
 static datpiece_t g_sheet_dat[3];               /* title letters, round buttons, menu font */
+static unsigned g_dat_mask; static int g_dat_sheets, g_dat_read;   /* what was read; read at all */
+
+static uint64_t dat_fnv(const uint8_t *p, DWORD n) { uint64_t h = 1469598103934665603ULL; for (DWORD i = 0; i < n; i++) { h ^= p[i]; h *= 1099511628211ULL; } return h; }
 
 static uint8_t *read_file(const char *path, DWORD *n) {
     FILE *f = fopen(path, "rb");
@@ -52,7 +55,7 @@ static int dat_find(const char *path, const int *want, int nwant, datpiece_t *ou
                 out[i].blocks = malloc(need);
                 if (!out[i].blocks) continue;
                 memcpy(out[i].blocks, q + 12, need); out[i].bytes = need;
-                out[i].hash = fnv(out[i].blocks, need, 1469598103934665603ULL);
+                out[i].hash = dat_fnv(out[i].blocks, need);
                 found++;
             }
         }
@@ -64,11 +67,13 @@ static int dat_find(const char *path, const int *want, int nwant, datpiece_t *ou
 static void dat_free(void) {
     for (int t = 0; t < DAT_TYPES; t++) for (int i = 0; i < 4; i++) { free(g_win_dat[t][i].blocks); g_win_dat[t][i].blocks = NULL; }
     for (int i = 0; i < 3; i++) { free(g_sheet_dat[i].blocks); g_sheet_dat[i].blocks = NULL; }
+    g_dat_mask = 0; g_dat_sheets = 0; g_dat_read = 0;
 }
+static void textures_release(void);
 /* the game's folder (where ROM is): reads every piece; a mask of what was found (bits 0-31: type t's piece i at
  * t * 4 + i), and the three sheets in *sheets (bits 0-2) */
 EXPORT unsigned mmn_dat_load(const char *ffxi, int *sheets) {
-    dat_free();
+    textures_release(); dat_free();
     unsigned mask = 0;
     char path[MAX_PATH];
     static const int WIN[4] = { DP_BG, DP_LINE, DP_CORNER, DP_SIDE };
@@ -89,6 +94,7 @@ EXPORT unsigned mmn_dat_load(const char *ffxi, int *sheets) {
     int sm = 0;
     for (int i = 0; i < 3; i++) if (g_sheet_dat[i].blocks) sm |= 1 << i;
     if (sheets) *sheets = sm;
+    g_dat_mask = mask; g_dat_sheets = sm; g_dat_read = 1;   /* (the textures are made at the next frame) */
     return mask;
 }
 /* (for the tests) a piece's hash: type 0-7 and piece 0-3, or type -1 and sheet 0-2; 0 when not read */
