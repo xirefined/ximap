@@ -153,12 +153,13 @@ end
 -- twenty times a second: the fade (0..1) toward shown or hidden, and the plugin's opacities with it (sent only when
 -- they change). force: shown whatever the rules say (the settings window is open)
 local fade, sent, last = 1, nil, 0;
--- instant: the game's Window Effect is off (its windows come and go at once): so does the map
-function control.update(s, force, instant)
+-- instant: the game's Window Effect is off (its windows come and go at once): so does the map. shown: when not nil,
+-- whether it shows, whatever the rules (the game's compass replaced: as the compass shows)
+function control.update(s, force, instant, shown_by)
     local t = os.clock();
     if (t - last < 0.05 and not instant) then return fade; end
     last = t;
-    local shown = force or control.visible(s);
+    local shown = force or (shown_by ~= nil and shown_by) or (shown_by == nil and control.visible(s));
     local step = instant and 1 or 0.4;
     fade = math.max(0, math.min(1, fade + (shown and step or -step)));
     local o = s.opacity;
@@ -210,5 +211,8 @@ function control.import(path)
     f:close();
     return out;
 end
+
+-- in a cutscene or event
+function control.in_event() return in_event(); end
 
 return control;

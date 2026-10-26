@@ -913,8 +913,51 @@ static void label_note(const vtx_t *q) {
     float ou0 = u0 / 4, ov0 = v0 / 4, ou1 = u1 / 4, ov1 = v1 / 4;
     if (ou1 - ou0 > 12 && ou1 - ou0 < 16 && ov1 - ov0 > 12 && ov1 - ov0 < 16 && ov1 <= 32) g_lorb = (int)(ov0 / 16) * 4 + (int)(ou0 / 16);
 }
+/* --- the game's compass replaced (an option): its widget not drawn, the map's window in its place -------------------
+ * The game draws its compass as one run of draws: the dial (four quads of a tilted disc), its letters, the dots, the
+ * line below it (its text and day's orb, then the target's name after it), the tracking arrow. With the option on,
+ * that run is not drawn: from the dial, every draw in the compass's area (around the dial's middle, and the line's
+ * band to the right) until the first one outside it. What the line says is still read first (above). The map's window
+ * goes where the compass was, as the game places its windows: at its left margin, two texels above the window below
+ * it (the chat log), found from the game's windows' backgrounds the frame before. */
+static int g_replace;                        /* the option */
+static int g_cmp_run;                        /* inside the compass's run of draws this frame */
+static float g_cmp_c[2]; static DWORD g_cmp_seen;   /* the dial's middle, last frame; when the game last drew its compass */
+static float g_wins[2][24][4]; static int g_nwins[2];   /* the game's windows (their backgrounds' boxes): this frame, last */
+static float g_placed[3];                    /* where the map is (its left, top and size, canvas texels), for the addon */
+/* the game's own window's background (a 128x128 tiled 1:1 from its top left): its box, this frame */
+static void note_window(const vtx_t *q) {
+    float x0 = fminf(q[0].x, q[3].x), y0 = fminf(q[0].y, q[3].y), x1 = fmaxf(q[0].x, q[3].x), y1 = fmaxf(q[0].y, q[3].y);
+    if (fabsf(q[0].u) > 1e-4f || x1 - x0 < 40 || g_nwins[g_cur] >= 24) return;
+    float *w = g_wins[g_cur][g_nwins[g_cur]++]; w[0] = x0; w[1] = y0; w[2] = x1; w[3] = y1;
+}
+/* where the window goes (its left and its bottom), from last frame's compass and windows; 0 when the compass was not
+ * seen */
+static int compass_anchor(float *x0, float *y1) {
+    if ((LONG)(GetTickCount() - g_cmp_seen) > 500) return 0;
+    const int o = g_cur ^ 1;
+    float below = 1e9f;
+    for (int i = 0; i < g_nwins[o]; i++) {           /* (the window under the compass: at the left margin, below its middle) */
+        const float *w = g_wins[o][i];
+        if (w[0] < 20 && w[1] > g_cmp_c[1] && w[1] < below) below = w[1];
+    }
+    *x0 = 15.5f;                                     /* (the game's left margin) */
+    *y1 = below < 1e9f ? below - 2 : g_cmp_c[1] + 40;
+    return 1;
+}
+/* the game's compass replaced (on) */
+EXPORT void mmn_replace(int on) { g_replace = on; }
+/* (for the replay tool) the game's compass as if seen, its dial's middle at cx, cy */
+EXPORT void mmn_test_compass(float cx, float cy) { g_cmp_c[0] = cx; g_cmp_c[1] = cy; g_cmp_seen = GetTickCount() + 600000; }
+/* 1 when the game drew its compass lately (it shows it): the replacing window shows then */
+EXPORT int mmn_compass_seen(void) { return (LONG)(GetTickCount() - g_cmp_seen) < 250; }
+/* where the map is (its left, top and size, canvas texels): out[0..2]; no more than n are written */
+EXPORT int mmn_placed(double *out, int n) { for (int i = 0; i < n && i < 3; i++) out[i] = g_placed[i]; return 3; }
+
 /* at the end of a frame: its line, in order */
 static void label_frame(void) {
+    if (g_dial_seen && g_dial[2] > 0) { g_cmp_c[0] = g_dial[0] / g_dial[2]; g_cmp_c[1] = g_dial[1] / g_dial[2]; g_cmp_seen = GetTickCount(); }
+    g_cmp_run = 0; g_nwins[g_cur] = 0;
     if (g_ltest) { g_nlch = 0; g_lorb = -1; g_dial_seen = 0; return; }
     for (int i = 1; i < g_nlch; i++) for (int j = i; j > 0 && g_lch[j - 1].x > g_lch[j].x; j--) { float x = g_lch[j].x; char c = g_lch[j].c; g_lch[j] = g_lch[j - 1]; g_lch[j - 1].x = x; g_lch[j - 1].c = c; }
     int n = 0;
@@ -1040,6 +1083,12 @@ static void draw_ours(void) {
         float rows = (beside ? BTN : 0) + labrow + namerow;
         if (rows > 0) Y1 += rows + bm;              /* (the rows, then the window's padding below them) */
     }
+    float ax, ay;
+    if (g_replace && !g_shape && compass_anchor(&ax, &ay)) {   /* (in the compass's place: the whole window moved there) */
+        float dx = ax - X0, dy = floorf(ay - Y1);
+        X0 += dx; X1 += dx; lx0 += dx; lx1 += dx; Y0 += dy; Y1 += dy; p.cx += dx; p.cy += dy;
+    }
+    g_placed[0] = p.cx - p.h; g_placed[1] = p.cy - p.h; g_placed[2] = 2 * p.h;
     /* (the buttons' row's bottom: above the map, seven below the window's top line; else seven above its foot) */
     float rowb = top ? Y0 + 7 + BTN : g_shape ? p.cy + R - 7 : Y1 - namerow - labrow - bm;
     if (btns) {
@@ -1147,6 +1196,8 @@ static HRESULT hk_DrawPrimitiveUP_(int inst, IDirect3DDevice8 *self, D3DPRIMITIV
         IDirect3DBaseTexture8 *t = game_tex0(self);
         int k = t ? tex_kind(t) : -1;
         if (k >= 100 && k < 102 && stride == sizeof(vtx_t)) anim_note(k - 100, (const vtx_t *)v);   /* (its cursor or arrow: the frame it shows) */
+        if (k >= 0 && k < DAT_TYPES && stride == sizeof(vtx_t)) note_window((const vtx_t *)v);   /* (a window of the game's) */
+        if (k == 102) g_cmp_run = g_replace;                             /* (the compass's run starts) */
         if (k == 102 && stride == sizeof(vtx_t)) {                       /* (the compass's dial: where it is) */
             const vtx_t *q = v;                                          /* (a tilted disc that turns: its middle stays) */
             if (!g_dial_seen) { g_dial[0] = g_dial[1] = g_dial[2] = 0; g_dial_seen = 1; }
@@ -1161,6 +1212,16 @@ static HRESULT hk_DrawPrimitiveUP_(int inst, IDirect3DDevice8 *self, D3DPRIMITIV
         /* (the line: from 62 left of the dial's middle and 25.6 below it, as the game places it) */
         float cx = g_dial[0] / g_dial[2], cy = g_dial[1] / g_dial[2];
         if (x0 >= cx - 75 && x1 <= cx + 70 && y0 >= cy + 22 && y1 <= cy + 40) label_note((const vtx_t *)v);
+    }
+    /* the compass replaced: its run of draws not drawn */
+    if (!g_rt_bb && g_cmp_run && g_dial_seen && nv && stride >= 16) {
+        float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
+        for (UINT i = 0; i < nv; i++) { const float *q = (const float *)((const uint8_t *)v + i * stride);
+            x0 = fminf(x0, q[0]); y0 = fminf(y0, q[1]); x1 = fmaxf(x1, q[0]); y1 = fmaxf(y1, q[1]); }
+        float cx = g_dial[0] / g_dial[2], cy = g_dial[1] / g_dial[2];
+        int in = x0 >= cx - 90 && y0 >= cy - 50 && y1 <= cy + 44 && (x1 <= cx + 90 || (y0 >= cy + 20 && x1 <= cx + 260));
+        if (in) return D3D_OK;
+        g_cmp_run = 0;                                                   /* (the run is over) */
     }
     /* the game's copy of the canvas onto the screen: the sharp map goes on the screen first */
     if (g_rt_bb && g_hr.on && covers(v, nv, stride)) {

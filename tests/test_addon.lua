@@ -77,6 +77,9 @@ ffi.load = function () return {
     mmn_compass = function (on, l, t) cfg.compass = { on, l, t } end,
     mmn_label = function (on) cfg.label = on end,
     mmn_buttons_top = function (t) cfg.btop = t end,
+    mmn_replace = function (on) cfg.replace = on end,
+    mmn_compass_seen = function () return compass_seen end,
+    mmn_placed = function (o, n) o[0] = 15; o[1] = 300; o[2] = 107; return 3 end,
     mmn_track_name = function (n) cfg.name = ffi.string(n) end,
     mmn_button_cursor = function (w) cfg.cursor = w end,
     mmn_map_point = function (o, n)              -- (a stand-in map: u = 0.5 + x / 1000, v = 0.5 - y / 1000)
@@ -234,6 +237,17 @@ do
     check('... on, shown (whatever "any other menu" is)', ctl.visible(rules) == true)
     ctl.menu_stand_in = nil
 end
+-- the compass replaced: square, the line in the window, placed and shown as the compass, whatever the rules
+compass_seen = 1
+events.command({ command = '/mmn shape circle', blocked = false })
+events.command({ command = '/mmn compass replace', blocked = false })
+events.command({ command = '/mmn place off', blocked = false }); events.d3d_present()
+check('replacing the compass: on, square, the whole line in the window', cfg.replace == 1 and cfg.shape == 0 and cfg.label == 3)
+local pos = nil
+for _, c in ipairs(commands) do local x, y = c:match('^/minimap pos (%d+) (%d+)'); if x then pos = { tonumber(x), tonumber(y) } end end
+check('the plugin told the map is where the compass was', pos and pos[2] == math.floor(300 * 3840 / 1010 + 0.5))
+events.command({ command = '/mmn compass keep', blocked = false }); events.d3d_present()
+check('/mmn compass keep', cfg.replace == 0)
 events.unload()
 check('the status read with its room given', status_room == 16)
 check('unloaded', true)

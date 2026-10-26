@@ -96,6 +96,12 @@ right; below them, while you track a target, its name. The text grows and shrink
 would be too small beside the buttons it takes a row of its own. The window is a row taller only while there is a
 name. (Not on the circle, which has no room.)
 
+Replacing the game's compass (`/mmn compass replace | keep`, or "Replace the game's compass" in `/mmn`): the
+compass and the line under it are not drawn, and the map's window takes their place, square, docked as the game docks
+its windows (at its left margin, two texels above the window below, the chat log), with the day, time and place in
+it; it shows whenever the game shows its compass, and never in cutscenes. It overrides the shape, the placement, the
+time and place options and "When the map shows".
+
 With the game's Window Effect off (Config > Windows > Shared), the map shows and hides at once, as the game's windows do.
 
 Commands: `/mmn`, `/mmn status`, `/mmn on | off`, `/mmn shape square | circle`, `/mmn size <n>`, `/mmn pad <n>`,

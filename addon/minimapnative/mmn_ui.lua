@@ -33,6 +33,10 @@ function ui.draw(env)
     imgui.SetNextWindowSize({ 460, 560 }, ImGuiCond_FirstUseEver or 4);
     if (imgui.Begin(('minimapnative %s###mmn_settings'):fmt(env.version), ui.open, ImGuiWindowFlags_NoCollapse or 0)) then
         section('The window');
+        local rc = { s.replace_compass == true };
+        if (imgui.Checkbox('Replace the game\'s compass##mmn_replace', rc)) then s.replace_compass = rc[1]; env.save(); end
+        tip('The game\'s compass and the line under it are hidden, and this window takes their place: square, docked where the compass was as the game docks its windows, with the day, time and place in it; shown whenever the game shows its compass, never in cutscenes. It overrides the shape, the placement and "When the map shows".');
+        if (s.replace_compass) then imgui.TextDisabled('(Replacing the compass: shape, place and "When the map shows" are set by it.)'); end
         for i, shape in ipairs(SHAPES) do
             if (i > 1) then imgui.SameLine(); end
             if (imgui.RadioButton(shape:gsub('^%l', string.upper) .. '##mmn_shape', s.shape == shape)) then s.shape = shape; env.save(); end

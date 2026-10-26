@@ -23,7 +23,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.11.6';
+addon.version   = '0.12.0';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -58,6 +58,9 @@ ffi.cdef[[
     void mmn_compass(int on, float letters, float tracker);
     void mmn_label(int on);
     void mmn_buttons_top(int top);
+    void mmn_replace(int on);
+    int mmn_compass_seen(void);
+    int mmn_placed(double* out, int n);
     void mmn_track_name(const char* name);
     void mmn_track(int on, float u, float v, uint32_t colour);
     int mmn_map_point(double* out, int n);
@@ -77,6 +80,7 @@ local defaults = T{
     turn = '',                                -- 'north', 'me' (the plugin turns it), 'camera'; '': as the plugin is set
     buttons = true,                           -- the zoom buttons under the map
     buttons_above = false,                    -- ... above it instead (the square window)
+    replace_compass = false,                  -- the map's window in the game's compass's place, instead of it (overrides)
     label_time = true,                        -- the game's day and time (under its compass) in the square window
     label_place = true,                       -- ... and where you are ("(K-7)")
     compass = true,                           -- the compass's N E S W on the map's edge
@@ -143,7 +147,8 @@ end
 
 local function apply_config(alpha)
     if (lib == nil) then return; end
-    lib.mmn_config(s.on and 1 or 0, s.shape == 'circle' and 1 or 0, s.pad, alpha, s.title);
+    lib.mmn_config(s.on and 1 or 0, (s.shape == 'circle' and not s.replace_compass) and 1 or 0, s.pad, alpha, s.title);
+    lib.mmn_replace(s.replace_compass and 1 or 0);
     lib.mmn_layout(s.x >= 0 and s.x or 0, s.y >= 0 and s.y or 0, (s.x >= 0 and s.y >= 0) and s.size or 0);
     local bc = s.border and hex_color(s.border_color) or 0;
     lib.mmn_style(s.radius, bc or 0, s.border_width, s.vignette);
@@ -168,6 +173,10 @@ local function place()
     end
     local scale = s.size * kk / plugin.MASK;
     local px, py = math.floor(s.x * kk + 0.5), math.floor(s.y * kk + 0.5);
+    if (s.replace_compass) then                 -- (where the DLL put it, in the compass's place)
+        local o = ffi.new('double[3]'); lib.mmn_placed(o, 3);
+        if (o[2] > 0) then px, py = math.floor(o[0] * kk + 0.5), math.floor(o[1] * kk + 0.5); end
+    end
     if (sent.scale == nil or math.abs(sent.scale - scale) > 1e-4) then
         plugin.command(('/minimap scale %.4f %.4f'):fmt(scale, scale)); sent.scale = scale;
     end
@@ -301,13 +310,16 @@ ashita.events.register('d3d_present', 'mmn_present', function ()
     read_status();
     place();
     -- (shown whatever the rules only while it is being dragged into place: else they apply, the settings window open or not)
-    local fade = control.update(s, ui.open[1] and ui.move[1], window_effect_off());
+    -- (the compass replaced: shown as the game shows its compass, never in a cutscene, whatever the rules)
+    local by = nil;
+    if (s.replace_compass) then by = lib.mmn_compass_seen() == 1 and not control.in_event(); end
+    local fade = control.update(s, ui.open[1] and ui.move[1] and not s.replace_compass, window_effect_off(), by);
     apply_config(fade);
     map_shown = s.on and st.map and fade > 0.01;
     buttons.update(lib, s, map_shown, control.menu_name());
     track.update(lib, s, zone);
     lib.mmn_compass(s.compass and (s.compass_north and 2 or 1) or 0, s.compass_size or 1, s.track_size or 1);
-    lib.mmn_label((s.label_time and 1 or 0) + (s.label_place and 2 or 0));
+    lib.mmn_label(s.replace_compass and 3 or ((s.label_time and 1 or 0) + (s.label_place and 2 or 0)));   -- (the compass's line: in the window, its only place)
     lib.mmn_buttons_top(s.buttons_above and 1 or 0);
     if (track.dirty and os.clock() - (track.saved or 0) > 10) then track.dirty = false; track.saved = os.clock(); save(); end
     local gv = lib.mmn_sound_volume(1);
@@ -401,8 +413,9 @@ ashita.events.register('command', 'mmn_command', function (e)
         say(v == 'on' and ('Logging the game\'s sound calls to %s\\sounddebug.log.'):fmt(dir) or 'Sound debug off.');
     elseif (c == 'buttons' and (v == 'on' or v == 'off')) then s.buttons = v == 'on'; save();
     elseif (c == 'buttons' and (v == 'above' or v == 'below')) then s.buttons_above = v == 'above'; save();
+    elseif (c == 'compass' and (v == 'replace' or v == 'keep')) then s.replace_compass = v == 'replace'; save();
     elseif ((c == 'time' or c == 'place') and (v == 'on' or v == 'off')) then s['label_' .. c] = v == 'on'; save();
     elseif (c == 'compass' and (v == 'on' or v == 'off' or v == 'north')) then s.compass = v ~= 'off'; s.compass_north = v == 'north'; save();
     elseif (c == 'title' and v ~= nil) then s.title = v == 'none' and '' or table.concat(args, ' ', 3):gsub('[^%a ]', ''); save();
-    else say('/mmn, /mmn status, /mmn on | off, /mmn shape square | circle, /mmn size <n>, /mmn pad <n>, /mmn title <word> | none, /mmn radius <n>, /mmn vignette <0..1>, /mmn border <RRGGBB> | off, /mmn turn north | me | camera, /mmn buttons on | off | above | below, /mmn compass on | north | off, /mmn time on | off, /mmn place on | off'); end
+    else say('/mmn, /mmn status, /mmn on | off, /mmn shape square | circle, /mmn size <n>, /mmn pad <n>, /mmn title <word> | none, /mmn radius <n>, /mmn vignette <0..1>, /mmn border <RRGGBB> | off, /mmn turn north | me | camera, /mmn buttons on | off | above | below, /mmn compass on | north | off | replace | keep, /mmn time on | off, /mmn place on | off'); end
 end);
