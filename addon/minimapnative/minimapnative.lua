@@ -1,7 +1,8 @@
 --[[
 * minimapnative - Ashita's Minimap plugin (atom0s) drawn as part of FINAL FANTASY XI's own interface: the map sits
 * in a window of the game's own kind (window type 1: its stripes, silver lines and title letters), drawn into the
-* game's interface layer with the game's own textures, under every game window. A larger map makes a larger window;
+* game's interface layer with the game's own textures, under every game window, in whichever window type the game is
+* set to (learned from the game's own windows as it draws them, so it changes when the game's does). A larger map makes a larger window;
 * its lines and title stay the size of the game's interface. With hdui loaded, the window and the map are drawn in
 * HD by hdui like the rest of the interface; without it, as the game draws its windows.
 * Also does what the minimapcontrol addon (onimitch, MIT) does: hides the map in menus, fights, cutscenes... and
@@ -16,13 +17,14 @@
 *   /mmn turn north | me | camera   the map north up, turned with the character, or with the camera
 *   /mmn on | off              minimapnative on or off (off: the plugin draws its map itself again)
 *
-* Files: minimapnative-<version>.dll, mmn_*.lua; window*.bin are the game's window pieces, kept once the game has
-* drawn them so the window is drawn at once after a reload (the game's own pictures: they stay on this PC).
+* Files: minimapnative-<version>.dll, mmn_*.lua; window*.bin are the game's window pieces and the way it draws its
+* windows in the window type it is set to, kept once the game has drawn one, so the window is drawn at once after a
+* reload (the game's own pictures: they stay on this PC).
 --]]
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.3.2';
+addon.version   = '0.4.0';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 

@@ -188,6 +188,8 @@ int main(int argc, char **argv) {
         for (int a = 4; a < argc; a++) if (!strncmp(argv[a], "cache=", 6) && cache) cache(argv[a] + 6);   /* the window pieces' folder */
         void (*turnf)(int, int) = (void *)GetProcAddress(m, "mmn_turn");
         for (int a = 4; a < argc; a++) if (!strcmp(argv[a], "camera") && turnf) turnf(1, 0);   /* the map turned to the camera */
+        void (*learn)(int) = (void *)GetProcAddress(m, "mmn_test_learn");
+        for (int a = 4; a < argc; a++) if (!strcmp(argv[a], "nolearn") && learn) learn(0);   /* only the kept recipe */
         if (layout) layout(lx, ly, ls);
         if (style) style(rad, bc, bw, vig);
     }
@@ -292,9 +294,10 @@ int main(int argc, char **argv) {
         }
     }
     if (status) {
-        double s[13]; status(s);
+        double s[16]; status(s);
         printf("textures found %#x (all: 0x1f), map %g,%g..%g,%g, canvas %gx%g, frames %g, replayed %g, held %g, windows %g\n",
                (int)s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7], s[8], s[9], s[10]);
+        printf("window: %s, background %08lx, pieces %#x\n", s[13] ? "learned" : "type 1", (unsigned long)s[14], (int)s[15]);
     }
     return save_bmp(bb, argv[2]);
 }

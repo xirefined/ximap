@@ -3,8 +3,9 @@
 An Ashita v4 addon that makes the **Minimap** plugin (by atom0s) part of FINAL FANTASY XI's own interface instead of
 something drawn on top of it.
 
-- The map sits in a window of the game's own kind (window type 1: the striped background, the silver lines, the
-  corners and a title in the game's window-title letters), drawn with the game's own textures, states and colours.
+- The map sits in a window of the game's own kind, in whichever window type the game is set to (the background,
+  the lines, the corners and a title in the game's window-title letters), drawn with the game's own textures, states
+  and colours, and following the game when its window type changes.
 - The window and the map are drawn **into the game's interface layer**, under every game window: open a menu and it
   goes over the map, as game windows go over each other.
 - A larger map makes a larger window; the lines, stripes and title stay the size of the game's interface.
@@ -29,7 +30,13 @@ afterwards, straight onto the screen. minimapnative's DLL (`dll\minimapnative.c`
    square with optional rounded corners, or a circle) that never turns: with "turn the map with me" on, the map
    turns behind the crop and fills it. Then the vignette and border, the plugin's dots and arrow (moved with the
    map, keeping their size), and the window's lines and title over its edge.
-3. It finds the game's window textures by a hash of their pixels when the game binds them, and keeps a copy of each
+3. It draws the window the way the game draws its windows in the window type it is set to. Each type has its own
+   textures, colours and fades; minimapnative learns them from the game's own windows as they are drawn (a
+   background tiled 1:1 starts a window; the lines along its top and bottom, its four corners, its sides and the gap
+   under its title follow), so the map's window changes as soon as the game draws a window of a new type. The
+   recipe is kept in the addon's folder (`window.bin`) for the next load. Until a window has been seen, it is
+   window type 1's, measured from captures.
+4. It finds the game's window textures by a hash of their pixels when the game binds them, and keeps a copy of each
    in its addon folder (`window*.bin`, the game's own pictures, staying on your PC), so after a reload the window is
    drawn at once. The very first time, a game window has to be drawn once (open any menu) before the map gets its
    window. hdui recognises the copies by their pixels as it does the game's, so they are in HD too.

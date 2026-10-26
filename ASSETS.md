@@ -18,7 +18,7 @@ Every picture minimapnative puts on screen, how it is made, and who or what made
 
 | Piece | Made | How |
 |---|---|---|
-| Window background (stripes) | game's | the game's window background texture, tiled 1:1 in the game's interface units, with the game's vertex colours (a fade from its top) |
+| Window background | game's | the game's window background texture for its current window type, tiled 1:1 in the game's interface units, with that type's vertex colours (learned from the game's own windows) |
 | Silver lines, corners, side lines | game's | the game's line, corner and side textures, placed as the game places them on its windows (24-unit corners, 5-unit lines, the same UVs and vertex colours); for the circle, the line texture bent round the ring |
 | Title letters | game's | the game's own title letters, drawn from its title sheet. Where each letter is on the sheet (`dll\letters.h`) was measured from how the game draws its own window titles in frame captures: coordinates only, no pixels |
 | The line under the title | game's | the game's three short pieces of the line, faded in and out as the game draws them under its titles |
@@ -36,8 +36,8 @@ Every picture minimapnative puts on screen, how it is made, and who or what made
 | Rounded corners, border, vignette | no | yes: drawn by the DLL | no | no |
 | Code (DLL, addon, tools, tests) and these notes | design decisions and checks: the project's author; the visibility rules and the game's menu names and memory patterns: minimapcontrol (onimitch, MIT, see `addon\minimapnative\LICENSE-minimapcontrol.txt`) | yes: written by Claude | no | no |
 
-The addon keeps a copy of the game's five window textures in its own folder in your Ashita install (`window*.bin`),
-made from the game's own textures once it has drawn them; they never leave your PC and are not in this repository.
+The addon keeps a copy of the game's window textures, and how its current window type draws them, in its own folder in
+your Ashita install (`window*.bin`, `window.bin`), made from the game's own textures once it has drawn them; they never leave your PC and are not in this repository.
 
 Nothing derived from the game's pictures or from licensed fonts is in this repository: the DLL and replay builds,
 captures and previews are ignored (`.gitignore`). No picture is committed.
