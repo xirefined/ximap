@@ -80,7 +80,7 @@ ffi.load = function () return {
     mmn_zone_pad = function (p) cfg.zpad = p end,
     mmn_prof = function (on) prof_on = on end,
     mmn_effect_length = function () return 25 end,
-    mmn_effect_info = function (o, n) o[0] = 50; o[1] = 1; o[2] = 1; o[3] = 1; o[4] = 1; if n > 5 then o[5] = 2; o[6] = 240 end return 7 end,
+    mmn_effect_info = function (o, n) o[0] = 50; o[1] = 1; o[2] = 1; o[3] = 1; o[4] = 1; if n > 5 then o[5] = 2; o[6] = 240; o[7] = 50; o[8] = 50; o[9] = 1234 end return 10 end,
     mmn_hdui_version = function (o, n) ffi.copy(o, '0.12.3'); return 6 end,
     mmn_prof_read = function (o, n) o[0] = 600; o[1] = 800; o[2] = 1500; o[3] = 300; o[4] = 2700; return 5 end,
     mmn_effect = function (on, want) effect_sent = { on, want } end,

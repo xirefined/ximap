@@ -1561,13 +1561,9 @@ static void hdui_state(void) {
         if (s0 == s1 && !(s0 & 1) && c.abi == 1 && c.size >= sizeof c) { g_hsc = c; g_hs_ok = 1; }
     }
 }
+static int g_eff_game_n = -1;                 /* (the game's length as read: -1 not found) */
 static void effect_source(void) {
     hdui_state();
-    if (g_hs_ok && g_hsc.live && g_hsc.wfx_hdui && g_hsc.wfx_n >= 0 && g_hsc.wfx_steps_per_tick > 0) {   /* (hdui says: use it) */
-        g_eff_N = g_hsc.wfx_n > 1000 ? 1000 : g_hsc.wfx_n; g_eff_timed = 1; g_eff_rate = 60.0f * g_hsc.wfx_steps_per_tick;
-        return;
-    }
-    g_eff_rate = 240;
     static DWORD tried; static int tries;       /* (looked for once, and again every few seconds until found: six times) */
     if ((!g_eff_np || !g_eff_site) && tries < 6 && (!tried || GetTickCount() - tried > 5000)) {
         tried = GetTickCount() | 1; tries++;
@@ -1575,8 +1571,16 @@ static void effect_source(void) {
         if (g) g_eff_np = *(const int *const *)(g + 10);
         if (!g_eff_site) g_eff_site = game_find("E8 ?? ?? ?? ?? E8 ?? ?? ?? ?? 66 29 46 26 66 39 6E 26 7D 04");
     }
-    g_eff_N = 25; g_eff_timed = 0;
-    if (g_eff_np && !IsBadReadPtr((const void *)g_eff_np, 4)) { int n = *g_eff_np; g_eff_N = n < 0 ? 0 : n > 1000 ? 1000 : n; }
+    g_eff_game_n = -1;
+    if (g_eff_np && !IsBadReadPtr((const void *)g_eff_np, 4)) { int n = *g_eff_np; g_eff_game_n = n < 0 ? 0 : n > 1000 ? 1000 : n; }
+    /* (hdui says it times the Window Effect: its pace; the length the game's, which hdui writes every frame, else its) */
+    if (g_hs_ok && g_hsc.live && g_hsc.wfx_hdui && g_hsc.wfx_steps_per_tick > 0 && (g_eff_game_n >= 0 || g_hsc.wfx_n >= 0)) {
+        g_eff_N = g_eff_game_n >= 0 ? g_eff_game_n : g_hsc.wfx_n > 1000 ? 1000 : g_hsc.wfx_n;
+        g_eff_timed = 1; g_eff_rate = 60.0f * g_hsc.wfx_steps_per_tick;
+        return;
+    }
+    g_eff_rate = 240;
+    g_eff_N = g_eff_game_n >= 0 ? g_eff_game_n : 25; g_eff_timed = 0;
     if (g_eff_site && !IsBadReadPtr(g_eff_site, 5) && g_eff_site[0] == 0xE8) {   /* (the call's target outside the game's code: hdui's) */
         static uintptr_t lo, hi;
         if (!hi) {
@@ -1592,18 +1596,20 @@ static void effect_source(void) {
 }
 /* (for /mmn status) [0] N, [1] timed (hdui's), [2] N's address found, [3] the opening's call found, [4] its target
  * outside the game's code, [5] hdui's shared state: -1 none, 0 not live, 1 live, 2 live and driving the Window
- * Effect (what is used then), [6] steps a second (timed) */
+ * Effect (what is used then), [6] steps a second (timed), [7] the game's length as read (-1: not found), [8] hdui's
+ * as it shares it, [9] hdui's frame count (moves while it is live) */
 EXPORT int mmn_effect_info(double *out, int n) {
-    double o[7] = { g_eff_N, g_eff_timed, g_eff_np != NULL, g_eff_site != NULL, 0,
-                    !g_hs_ok ? -1 : !g_hsc.live ? 0 : g_hsc.wfx_hdui ? 2 : 1, g_eff_rate };
+    double o[10] = { g_eff_N, g_eff_timed, g_eff_np != NULL, g_eff_site != NULL, 0,
+                     !g_hs_ok ? -1 : !g_hsc.live ? 0 : g_hsc.wfx_hdui ? 2 : 1, g_eff_rate, g_eff_game_n,
+                     g_hs_ok ? g_hsc.wfx_n : -1, g_hs_ok ? g_hsc.frame : -1 };
     if (g_eff_site && !IsBadReadPtr(g_eff_site, 5) && g_eff_site[0] == 0xE8) {
         int32_t rel; memcpy(&rel, g_eff_site + 1, 4);
         HMODULE g = GetModuleHandleA("FFXiMain.dll"); uintptr_t to = (uintptr_t)g_eff_site + 5 + rel, lo = (uintptr_t)g;
         uintptr_t hi = g ? lo + ((const IMAGE_NT_HEADERS *)((const uint8_t *)g + ((const IMAGE_DOS_HEADER *)g)->e_lfanew))->OptionalHeader.SizeOfImage : 0;
         o[4] = g ? (to < lo || to >= hi) : -1;
     } else if (g_eff_site) o[4] = -2;           /* (not a call there) */
-    for (int i = 0; i < n && i < 7; i++) out[i] = o[i];
-    return 7;
+    for (int i = 0; i < n && i < 10; i++) out[i] = o[i];
+    return 10;
 }
 /* hdui's version, from its shared state ('' when there is none) */
 EXPORT int mmn_hdui_version(char *out, int n) {
