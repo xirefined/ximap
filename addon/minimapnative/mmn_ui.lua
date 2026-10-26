@@ -147,7 +147,7 @@ function ui.draw(env)
         end
 
         section('When the map shows');
-        imgui.TextDisabled('(While this window is open it always shows.)');
+        imgui.TextDisabled('(They apply at once. While "Drag the map to move it" is ticked it always shows.)');
         for _, r in ipairs(env.rules) do
             local c = { s.show_when[r[1]] == true };
             if (imgui.Checkbox(r[2] .. '##mmn_w_' .. r[1], c)) then s.show_when[r[1]] = c[1]; env.save(); end

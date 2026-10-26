@@ -23,7 +23,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.11.3';
+addon.version   = '0.11.4';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -300,7 +300,8 @@ ashita.events.register('d3d_present', 'mmn_present', function ()
     if (lib == nil or s == nil) then return; end
     read_status();
     place();
-    local fade = control.update(s, ui.open[1], window_effect_off());
+    -- (shown whatever the rules only while it is being dragged into place: else they apply, the settings window open or not)
+    local fade = control.update(s, ui.open[1] and ui.move[1], window_effect_off());
     apply_config(fade);
     map_shown = s.on and st.map and fade > 0.01;
     buttons.update(lib, s, map_shown, control.menu_name());
