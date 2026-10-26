@@ -57,6 +57,9 @@ function ui.draw(env)
             imgui.SameLine();
             local lp = { s.label_place };
             if (imgui.Checkbox('Where you are##mmn_lplace', lp)) then s.label_place = lp[1]; env.save(); end
+            local tz = { s.text_size or 1 };
+            if (imgui.SliderFloat('Text size##mmn_textsize', tz, 0.4, 2, '%.2f')) then s.text_size = tz[1]; env.save(); end
+            tip('The window\'s text (day and time, where you are, the tracked target\'s name): 1 is the size it takes from the window\'s.');
             tip('Your place on the map ("(K-7)") from under the game\'s compass, in the window\'s bottom row. Square window only.');
             local ba = { s.buttons_above == true };
             if (imgui.Checkbox('Zoom buttons above the map##mmn_babove', ba)) then s.buttons_above = ba[1]; env.save(); end

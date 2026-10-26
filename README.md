@@ -118,7 +118,8 @@ Commands: `/mmn`, `/mmn status`, `/mmn on | off`, `/mmn shape square | circle`, 
 `/mmn turn north | me | camera`, `/mmn buttons on | off`, `/mmn compass on | north | off`, `/mmn time on | off`,
 `/mmn place on | off`, `/mmn buttons above | below` (the square window: the zoom buttons in a row of their own at its
 top, the bottom row the line's alone), `/mmn compass replace | keep`, `/mmn motion auto | instant | animate`,
-`/mmn frame <0..1>`.
+`/mmn frame <0..1>`, `/mmn text <0.4..2>` (the window's text, time, place and tracked name, smaller or larger than
+the size it takes from the window's).
 Sizes are in the game's interface units (a 95-unit map is about 360 pixels at 4K).
 
 The map's size is minimapnative's: a larger map shows the same part of the map larger (the zoom shows more or less of

@@ -20,34 +20,33 @@ static HMODULE g_dsound;
 #define CLICK_HASH 0xaee54b33b3a08b1aULL
 static uint8_t *g_click_pcm; static DWORD g_click_n;   /* the game's click's sound (copied), once seen */
 static WAVEFORMATEX g_click_wf;
-static IDirectSoundBuffer *g_click_last;     /* (the game's buffer it was last seen in: not held, only compared) */
 static LONG g_ui_vol; static int g_ui_vol_known;   /* the volume the game gives it (hundredths of a dB, 0 loudest) */
 static DWORD g_ui_focus = 0;                  /* DSBCAPS_GLOBALFOCUS when the game's click has it */
 
 static uint64_t fnv(const uint8_t *p, DWORD n, uint64_t h) { for (DWORD i = 0; i < n; i++) { h ^= p[i]; h *= 1099511628211ULL; } return h; }
 static void sound_release(void);
 /* the game's click: its sound copied, its volume (v, or the buffer's own when v is 1) and focus behaviour noted, when
- * the game plays it or sets its volume. Checked by its bytes when in a buffer not last seen with it (the game's buffers
- * come and go) */
+ * the game plays it or sets its volume. Checked by its bytes every time: the game reuses its buffers for other sounds
+ * of the same length, whose volumes (a distant sound's, a fade) are not the sound-effect volume. Hashed until it has
+ * been seen, compared with the copy after. */
 static void note_click(IDirectSoundBuffer *b, LONG v) {
     DSBCAPS caps = { sizeof caps };
     if (FAILED(IDirectSoundBuffer_GetCaps(b, &caps)) || caps.dwBufferBytes != CLICK_BYTES) return;
-    if (b != g_click_last) {
-        int is = 0;
-        WAVEFORMATEX wf; DWORD got = 0; void *p1, *p2; DWORD n1, n2;
-        if (SUCCEEDED(IDirectSoundBuffer_GetFormat(b, &wf, sizeof wf, &got)) && wf.wFormatTag == WAVE_FORMAT_PCM &&
-            SUCCEEDED(IDirectSoundBuffer_Lock(b, 0, 0, &p1, &n1, &p2, &n2, DSBLOCK_ENTIREBUFFER))) {
+    int is = 0;
+    WAVEFORMATEX wf; DWORD got = 0; void *p1, *p2; DWORD n1, n2;
+    if (SUCCEEDED(IDirectSoundBuffer_GetFormat(b, &wf, sizeof wf, &got)) && wf.wFormatTag == WAVE_FORMAT_PCM &&
+        SUCCEEDED(IDirectSoundBuffer_Lock(b, 0, 0, &p1, &n1, &p2, &n2, DSBLOCK_ENTIREBUFFER))) {
+        if (g_click_pcm) is = n1 + n2 == g_click_n && !memcmp(p1, g_click_pcm, n1) && (!p2 || !memcmp(p2, g_click_pcm + n1, n2));
+        else {
             uint64_t h = fnv(p1, n1, 1469598103934665603ULL); if (p2) h = fnv(p2, n2, h);
-            is = h == CLICK_HASH;
-            if (is && !g_click_pcm && (g_click_pcm = malloc(n1 + n2)) != NULL) {
+            if ((is = h == CLICK_HASH) && (g_click_pcm = malloc(n1 + n2)) != NULL) {
                 memcpy(g_click_pcm, p1, n1); if (p2) memcpy(g_click_pcm + n1, p2, n2);
                 g_click_n = n1 + n2; g_click_wf = wf; g_click_wf.cbSize = 0;
             }
-            IDirectSoundBuffer_Unlock(b, p1, n1, p2, n2);
         }
-        if (!is) { if (b == g_click_last) g_click_last = NULL; return; }
-        g_click_last = b;
+        IDirectSoundBuffer_Unlock(b, p1, n1, p2, n2);
     }
+    if (!is) return;
     if (v != 1 || SUCCEEDED(IDirectSoundBuffer_GetVolume(b, &v))) { g_ui_vol = v; g_ui_vol_known = 1; }
     DWORD focus = caps.dwFlags & DSBCAPS_GLOBALFOCUS;
     if (focus != g_ui_focus) { g_ui_focus = focus; sound_release(); }   /* (our copies made again with the game's focus) */
@@ -161,5 +160,5 @@ static void sound_release(void) {
 }
 static void sound_forget(void) {
     sound_release();
-    free(g_click_pcm); g_click_pcm = NULL; g_click_n = 0; g_click_last = NULL;
+    free(g_click_pcm); g_click_pcm = NULL; g_click_n = 0;
 }

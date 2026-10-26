@@ -331,7 +331,8 @@ static int tex_kind(IDirect3DBaseTexture8 *b) {
  * Six frames each, on their sheets. When the game draws one, the frame it draws (its rectangle on the sheet) is the
  * one ours shows; the frames' order and how long each is shown are learned from it, so ours go on the same way while
  * the game draws none (until then: the frame seen in a capture). */
-typedef struct { float r[6][4]; int n, cur; DWORD changed, seen; float dur; } anim_t;
+typedef struct { float r[6][4]; int n, cur; DWORD changed, seen; float dur; unsigned drawn, two; } anim_t;
+static unsigned g_presents;                  /* frames shown */
 static anim_t g_anim[2];
 static const float ANIM_FIRST[2][4] = { { 0, 22, 32, 42 }, { 22, 9, 42, 32 } };   /* (texels) */
 static void anim_note(int a, const vtx_t *q) {
@@ -340,11 +341,17 @@ static void anim_note(int a, const vtx_t *q) {
     if (r[0] < 0 || r[1] < 0 || r[2] > 64 || r[3] > 64 || r[2] - r[0] < 8 || r[2] - r[0] > 40 || r[3] - r[1] < 8 || r[3] - r[1] > 40) return;   /* (a frame of the sheet) */
     DWORD now = GetTickCount();
     m->seen = now;
-    if (m->n > 0 && !memcmp(r, m->r[m->cur], sizeof r)) return;
+    if (m->n > 0 && !memcmp(r, m->r[m->cur], sizeof r)) { m->drawn = g_presents; return; }
+    if (m->drawn == g_presents && m->n > 0) m->two = g_presents;   /* (another frame in the same frame: two shown) */
+    m->drawn = g_presents;
     int k = -1;
     for (int i = 0; i < m->n && k < 0; i++) if (!memcmp(r, m->r[i], sizeof r)) k = i;
     if (k < 0) { if (m->n >= 6) return; k = m->n++; memcpy(m->r[k], r, sizeof r); }   /* (in the order the game shows them) */
-    if (m->changed && now - m->changed < 1000) m->dur = m->dur > 0 ? m->dur * 0.8f + (now - m->changed) * 0.2f : (float)(now - m->changed);
+    /* (the frame's time learned only from a step to the next frame, the six known, while one is shown: two of the
+     * game's cursors shown at once, each at its own frame, change it far more often than either steps) */
+    float dt = (float)(now - m->changed);
+    if (m->changed && dt >= 30 && dt < 1000 && m->n == 6 && k == (m->cur + 1) % 6 && g_presents - m->two > 2)
+        m->dur = m->dur > 0 ? m->dur * 0.8f + dt * 0.2f : dt;
     m->cur = k; m->changed = now;
 }
 /* the frame to show now (texels on the sheet) */
@@ -765,7 +772,7 @@ static struct { int on; float u, v; DWORD c; } g_track;
 static int g_news_on = 1;                    /* the compass's letters on the map's edge: 0 none, 1 all four, 2 north only */
 static float g_news_k = 1, g_track_k = 1;     /* their size, and the tracking arrow's (1: the compass's) */
 static double g_mp[4];                       /* the map point under the player: have, u, v, and the map's texture (an id) */
-static unsigned g_presents, g_mp_at;         /* (frames shown; the one it was last set in) */
+static unsigned g_mp_at;                     /* (the frame it was last set in) */
 /* when: 0 with the map (in the canvas, and on the screen before the canvas's copy), 1 over it all (after the copy);
  * it is drawn at the one its place calls for */
 static void draw_track(const maff_t *m, const place_t *p, int when) {
@@ -1028,6 +1035,9 @@ static void draw_text(float x, float y, const char *s, float xmax, DWORD c, floa
 }
 /* the game's line under its compass shown in the window too: on, bits: 1 its day and time, 2 its place */
 EXPORT void mmn_label(int on) { g_label_on = on; }
+/* the window's text (the line, the tracked name) at k times the size it takes from the window */
+static float g_text_k = 1;
+EXPORT void mmn_text_size(float k) { g_text_k = k < 0.4f ? 0.4f : k > 2 ? 2 : k; }
 /* the line read last frame (its text into out, n bytes at most), and its orb's cell (-1: none) */
 EXPORT int mmn_label_read(char *out, int n) { if (out && n > 0) snprintf(out, n, "%s", g_ltext); return g_ldays; }
 /* (for the replay tool) a line as if read from the game's */
@@ -1087,7 +1097,7 @@ static void draw_ours(void) {
      * smaller if it must be (tl); if it would be under three quarters of tk there, it gets a row of its own */
     int top = btns && g_btn_top && !g_shape, beside = btns && !top && !g_shape;
     float bm = fmaxf(g_pad, 2);                  /* (below the bottom rows: the window's padding, as around the map) */
-    float tk = fminf(fmaxf((X1 - X0) / 123.0f, 0.6f), 1.6f), tl = tk;
+    float tk = fminf(fmaxf((X1 - X0) / 123.0f, 0.6f), 1.6f) * g_text_k, tl = tk;
     float lx0 = X0 + 8, lx1 = beside ? X1 - 8 - BTN + 2 - BTN_STEP - 5 : X1 - 8;
     int lown = !beside;
     if (lab) {
