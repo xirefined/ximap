@@ -23,7 +23,9 @@ function string.args(s) local t = {} for w in s:gmatch('%S+') do t[#t + 1] = w e
 function string.trimex(s) return (s:gsub('^%s+', ''):gsub('%s+$', '')) end
 local events, commands, raised = {}, {}, 0
 addon = { path = '../addon/minimapnative' }
+played = nil
 ashita = {
+    misc = { play_sound = function (p) played = p end },
     events = { register = function (ev, name, fn) events[ev] = fn end },
     memory = { find = function () return 0 end, read_uint32 = function () return 0 end, read_uint8 = function () return 0 end, read_string = function () return '' end },
     fs = { exists = function (p) local f = io.open(p .. '/.', 'r') or io.open(p, 'r'); if f then f:close() return true end return os.execute('test -e "' .. p:gsub('\\', '/') .. '"') == 0 end,
@@ -63,6 +65,14 @@ ffi.load = function () return {
     mmn_install = function () return 0 end, mmn_uninstall = function () return 1 end,
     mmn_config = function (on, shape, pad, alpha, title) cfg = { on = on, shape = shape, pad = pad, alpha = alpha, title = ffi.string(title) } end,
     mmn_cache = function () end,
+    mmn_buttons = function (on, hover, press) cfg.buttons = { on, hover, press } end,
+    mmn_button_rects = function (o, n)              -- (minus at 100..115, plus at 120..135, y 200..215)
+        local v = { [0] = 100, 200, 115, 215, 120, 200, 135, 215, 1 }
+        for i = 0, math.min(n, 9) - 1 do o[i] = v[i] end
+        return 9
+    end,
+    mmn_make_wav = function () return 0 end,
+    mmn_debug_watch_sounds = function () return 0 end,
     mmn_debug_watch_files = function (p) watched = p and ffi.string(p) or nil; return 3 end,
     mmn_turn = function (turn, flip) cfg.turn = turn end,
     mmn_layout = function (x, y, size) cfg.layout = { x, y, size } end,
@@ -109,6 +119,19 @@ events.command({ command = '/mmn turn me', blocked = false }); events.d3d_presen
 check('turn with me: the plugin turns it', cfg.turn == 0 and commands[#commands] == '/minimap rotatemap 1')
 events.command({ command = '/mmn status', blocked = false })
 events.packet_in({ id = 0x00B }); events.packet_in({ id = 0x00A, data = '' })
+for _ = 1, 2 do events.d3d_present() end
+local before = #commands
+events.mouse({ message = 0x200, x = 125, y = 205, blocked = false }); events.d3d_present()
+check('hovering plus lights it', cfg.buttons and cfg.buttons[2] == 1)
+local down = { message = 0x201, x = 125, y = 205, blocked = false }; events.mouse(down)
+check('pressing plus is the button\'s (the game does not see it)', down.blocked == true)
+events.d3d_present()
+check('plus shown pressed', cfg.buttons[3] == 1)
+local up = { message = 0x202, x = 125, y = 205, blocked = false }; events.mouse(up)
+local zc = commands[#commands]
+check('plus zooms in a step, for the zone', up.blocked and #commands == before + 1 and zc:match('^/minimap zoom') ~= nil)
+local away = { message = 0x201, x = 500, y = 500, blocked = false }; events.mouse(away)
+check('a click elsewhere is the game\'s', away.blocked == false)
 events.command({ command = '/mmn soundlog on', blocked = false })
 check('sound log on', watched ~= nil and watched:match('sounds.log$') ~= nil)
 events.command({ command = '/mmn soundlog off', blocked = false })

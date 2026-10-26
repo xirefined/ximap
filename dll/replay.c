@@ -199,6 +199,12 @@ int main(int argc, char **argv) {
         for (int a = 4; a < argc; a++) if (!strcmp(argv[a], "camera") && turnf) turnf(1, 0);   /* the map turned to the camera */
         void (*learn)(int) = (void *)GetProcAddress(m, "mmn_test_learn");
         for (int a = 4; a < argc; a++) if (!strcmp(argv[a], "nolearn") && learn) learn(0);   /* only the kept recipe */
+        void (*buttons)(int, int, int) = (void *)GetProcAddress(m, "mmn_buttons");
+        for (int a = 4; a < argc; a++) {                  /* the zoom buttons: off, or one hovered or pressed */
+            if (!strcmp(argv[a], "nobuttons") && buttons) buttons(0, -1, -1);
+            if (!strncmp(argv[a], "hover=", 6) && buttons) buttons(1, atoi(argv[a] + 6), -1);
+            if (!strncmp(argv[a], "press=", 6) && buttons) buttons(1, -1, atoi(argv[a] + 6));
+        }
         if (layout) layout(lx, ly, ls);
         if (style) style(rad, bc, bw, vig);
     }

@@ -67,7 +67,7 @@ static char g_title[32] = "Map";
 /* --- the game's window textures, by size, format and a hash of level 0 (FNV-1a over its rows) -------------------
  * The game keeps the window pieces in two formats (compressed DXT1, or 16-bit A1R5G5B5, depending on how it is set
  * up): the same pictures, either is used. */
-enum { T_BG, T_LINE, T_CORNER, T_SIDE, T_TITLE, NT };
+enum { T_BG, T_LINE, T_CORNER, T_SIDE, T_TITLE, T_ROUND, T_FONT, NT };
 static const struct { int piece; UINT w, h; D3DFORMAT fmt; uint64_t hash; } WANT[] = {
     { T_BG, 128, 128, D3DFMT_DXT1, 0x3d6023f3590f0383ULL },        /* the striped background */
     { T_BG, 128, 128, D3DFMT_A1R5G5B5, 0xd5cc6d6417e10383ULL },
@@ -78,6 +78,8 @@ static const struct { int piece; UINT w, h; D3DFORMAT fmt; uint64_t hash; } WANT
     { T_SIDE, 32, 32, D3DFMT_DXT1, 0x457956d323db6a23ULL },        /* the faint lines down its sides */
     { T_SIDE, 32, 32, D3DFMT_A1R5G5B5, 0xd63cd9004b136383ULL },
     { T_TITLE, 256, 256, D3DFMT_DXT3, 0xc01d4de925c57886ULL },     /* the title letters' sheet */
+    { T_ROUND, 64, 64, D3DFMT_DXT1, 0x70c3d41a703b40c4ULL },       /* the round buttons (the config pages') */
+    { T_FONT, 256, 256, D3DFMT_DXT3, 0x82458ab4778b3364ULL },      /* the menu font (the round buttons' numbers) */
 };
 #define NWANT (sizeof WANT / sizeof WANT[0])
 static IDirect3DBaseTexture8 *g_t[NT];       /* held (AddRef) once found */
@@ -116,6 +118,7 @@ static struct { void *t; UINT w, h; D3DFORMAT fmt; uint64_t hash; } g_alias[8]; 
 static int g_learn = 1;
 EXPORT void mmn_test_learn(int on) { g_learn = on; }
 #include "filewatch.h"
+#include "soundwatch.h"
 EXPORT void mmn_test_alias(void *t, UINT w, UINT h, DWORD fmt, uint64_t hash) {
     if (g_nalias < 8) { g_alias[g_nalias].t = t; g_alias[g_nalias].w = w; g_alias[g_nalias].h = h; g_alias[g_nalias].fmt = fmt; g_alias[g_nalias++].hash = hash; }
 }
@@ -796,6 +799,8 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
     }
 }
 
+#include "buttons.h"
+
 /* our draws in the canvas: the window, the map in it, the window's lines and title over its edge */
 static void draw_ours(void) {
     const frame_t *f = &g_fr[g_cur ^ 1];
@@ -823,12 +828,22 @@ static void draw_ours(void) {
     float mx0 = p.cx - p.h, my0 = p.cy - p.h, mx1 = p.cx + p.h, my1 = p.cy + p.h;
     float X0 = floorf(mx0 - g_pad) + 0.5f, Y0 = floorf(my0 - g_pad) + 0.5f, X1 = ceilf(mx1 + g_pad) - 0.5f, Y1 = ceilf(my1 + g_pad) - 0.5f;
     float R = p.h + g_pad;
+    /* the zoom buttons at the bottom right: below the map in the square (the window grows to hold them), in the
+     * circle's bounding corner */
+    int btns = g_btn_on && g_t[T_ROUND] && g_t[T_FONT];
+    if (btns) {
+        if (!g_shape) Y1 += BTN_ROOM;
+        float bx = (g_shape ? p.cx + R : X1) - 8 - BTN, by = (g_shape ? p.cy + R : Y1) - 7 - BTN;
+        g_btn[1].x = bx + 2; g_btn[1].y = by + 2; g_btn[0].x = bx + 2 - BTN_STEP; g_btn[0].y = by + 2;
+        g_btn_k[0] = sx; g_btn_k[1] = sy;
+    }
     if (win) { if (g_shape) window_circle(rc, p.cx, p.cy, p.h - 0.5f, R); else window_square(rc, X0, Y0, X1, Y1); }
     draw_map(mr, mv, &m, &p);
     if (g_vignette > 0.004f) { flat_states(); vignette(&p); }
     if ((g_border >> 24) && g_border_w > 0) { flat_states(); border(&p); }
     draw_marks(f, sx, sy, &p);
     if (win) { if (g_shape) trim_circle(rc, p.cx, p.cy, R); else trim_square(rc, X0, Y0, X1, Y1); g_stats[3]++; }
+    if (btns && win) draw_buttons(); else g_btn_shown = 0;
     states_set(&keep); states_release(&keep);
     g_alpha = keep_alpha;
     g_stats[0]++;
@@ -980,6 +995,7 @@ EXPORT int mmn_install(void *dev) {
 EXPORT int mmn_uninstall(void) {
     if (!g_active) return 1;
     mmn_debug_watch_files(NULL);
+    mmn_debug_watch_sounds(NULL);
     g_active = 0;
     int clean = 1;
     for (int h = 0; h < NH; h++) {
