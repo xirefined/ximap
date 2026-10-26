@@ -50,12 +50,13 @@ function ui.draw(env)
         local lp = { s.label_place };
         if (imgui.Checkbox('Where you are##mmn_lplace', lp)) then s.label_place = lp[1]; env.save(); end
         tip('Your place on the map ("(K-7)") from under the game\'s compass, in the window\'s bottom row.');
+        imgui.SameLine();
+        local zc = { s.zone_name == true };
+        if (imgui.Checkbox('Zone name##mmn_zname', zc)) then s.zone_name = zc[1]; env.save(); end
+        tip('The zone\'s name just above the map, in the window.');
         local tz = { s.text_size or 1 };
         if (imgui.SliderFloat('Text size##mmn_textsize', tz, 0.4, 2, '%.2f')) then s.text_size = tz[1]; env.save(); end
         tip('The window\'s text (day and time, where you are, the tracked target\'s name): 1 is the size it takes from the window\'s.');
-        local ba = { s.buttons_above == true };
-        if (imgui.Checkbox('Zoom buttons above the map##mmn_babove', ba)) then s.buttons_above = ba[1]; env.save(); end
-        tip('In a row of their own at the top of the window, leaving the bottom row to the day, time and place.');
         local ch, v = int_slider('Map size##mmn_size', s.size, 40, 260, '%d');
         if (ch) then s.size = v; env.save(); end
         tip('In the game\'s interface units (the window grows around the map; its lines and title stay the game\'s size).');
@@ -63,6 +64,11 @@ function ui.draw(env)
         ch, v = int_slider('Padding##mmn_pad', s.pad, 0, 40, '%d');
         if (ch) then s.pad = v; env.save(); end
         tip('Room between the map and the window\'s edge, the same on every side.');
+        if (s.zone_name) then
+            ch, v = int_slider('Zone name padding##mmn_zpad', (s.zone_pad or -1) >= 0 and s.zone_pad or s.pad, 0, 40, '%d');
+            if (ch) then s.zone_pad = v; env.save(); end
+            tip('Room above the zone\'s name and below it (at least 7 with a title). Until moved, the window\'s padding.');
+        end
         local t = { s.title };
         if (imgui.InputText('Title##mmn_title', t, 24)) then s.title = t[1]:gsub('[^%a ]', ''); env.save(); end
         tip('In the game\'s window-title letters (A to Z, a to z). Empty for none.');
@@ -118,7 +124,7 @@ function ui.draw(env)
             set_ini('main', 'zoom', z[1]); plugin.command(('/minimap zoom %.2f'):fmt(z[1]));
             if (env.zone ~= nil) then s.zoom[tostring(env.zone)] = z[1]; env.save(); end
         end
-        tip('Remembered for each zone. The mouse wheel over the map zooms too.');
+        tip('Remembered for each zone. The mouse wheel over the map zooms too (by the wheel step below).');
         local zs = { main_val('zoom_step', 0.1) };
         if (imgui.SliderFloat('Wheel step##mmn_zstep', zs, 0.01, 1.0, '%.2f')) then set_ini('main', 'zoom_step', zs[1]); plugin.command(('/minimap zoomstep %.2f'):fmt(zs[1])); end
         imgui.Text('Turn the map:');

@@ -38,17 +38,37 @@ function buttons.update(lib, s, visible, focus)
     lib.mmn_button_cursor(buttons.pad);           -- (the game's menu cursor at the controller's button)
 end
 
--- the zoom one step out (0) or in (1), for this zone; env: s, zone, ini (the plugin's settings), command, save, sound
-local function zoom(env, i)
+-- the zoom one step out (0) or in (1), for this zone; env: s, zone, ini (the plugin's settings), command, save, sound.
+-- step: how far (the buttons': zoom_step); quiet: no click (the mouse wheel)
+local function zoom(env, i, step, quiet)
     local s = env.s;
     local t = env.ini();
     local z = (env.zone and s.zoom[tostring(env.zone)]) or (t and t.main and tonumber(t.main.zoom)) or s.default_zoom or 1;
     z = tonumber(z) or 1;
-    z = math.max(0.1, math.min(6, z + (i == 1 and s.zoom_step or -s.zoom_step)));
+    step = step or s.zoom_step;
+    z = math.max(0.1, math.min(6, z + (i == 1 and step or -step)));
     z = math.floor(z * 100 + 0.5) / 100;
     env.command(('/minimap zoom %.2f'):fmt(z));
     if (env.zone ~= nil) then s.zoom[tostring(env.zone)] = z; env.save(); end
-    env.sound('click');
+    if (not quiet) then env.sound('click'); end
+end
+
+-- the mouse wheel over the map itself (its rounded shape, not the rest of the window): a zoom step in or out, by the
+-- plugin's own wheel step, the game not seeing it; map: x, y, size, corner radius (screen pixels), or nil when it is
+-- not shown. Returns true when it was the map's
+function buttons.wheel(e, env, map)
+    if (map == nil or (e.delta or 0) == 0) then return false; end
+    local h = map.size / 2;
+    local cx, cy = map.x + h, map.y + h;
+    local ax, ay = math.abs(e.x - cx), math.abs(e.y - cy);
+    if (ax > h or ay > h) then return false; end
+    local r = math.min(math.max(map.r, 0), h);
+    local dx, dy = math.max(ax - (h - r), 0), math.max(ay - (h - r), 0);
+    if (dx * dx + dy * dy > r * r) then return false; end   -- (outside a rounded corner)
+    local t = env.ini();
+    local step = (t and t.main and tonumber(t.main.zoom_step)) or env.s.zoom_step;
+    zoom(env, e.delta > 0 and 1 or 0, step, true);
+    return true;
 end
 
 -- the mouse: over a button it is the button's (the game does not see it); returns true when it was

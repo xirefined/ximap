@@ -1,16 +1,15 @@
 /* The zoom buttons: two of the game's round buttons (as on its config pages, the window type's 1 to 8) with a minus
- * and a plus from its menu font, at the right of the window's bottom row (or of a row above the map). Drawn as the game draws its own (measured from a
+ * and a plus from its menu font, at the right of the window's bottom row. Drawn as the game draws its own (measured from a
  * capture of the config page): a dark shadow, the button two texels up and left of it (three when it is the one the
  * cursor is on: lifted, and orange), its glyph a texel inside it with a soft shadow taken away two texels lower.
  * Hovered: lifted and orange, as the game's cursor shows a button; pressed: orange, down at its rest. */
 typedef struct { float x, y; } btn_t;                 /* a button's shadow's top left, canvas texels */
 static btn_t g_btn[2];                                /* 0: minus, 1: plus */
 static unsigned g_btn_at;                     /* the frame they were last drawn in */
-static int g_btn_on = 1, g_btn_hover = -1, g_btn_press = -1, g_btn_shown, g_btn_cursor = -1, g_btn_top = 0;
+static int g_btn_on = 1, g_btn_hover = -1, g_btn_press = -1, g_btn_shown, g_btn_cursor = -1;
 static float g_btn_k[2];                              /* (canvas to screen, for the addon) */
 #define BTN 15                                        /* the game's: fifteen texels across */
 #define BTN_STEP 20                                   /* from one to the next */
-#define BTN_ROOM 22                                   /* the room their row takes */
 
 /* the glyphs on the game's menu font sheet: texels x, y, w, h, and their top below the button's inside */
 static const struct { int x, y, w, h, top; } BTN_GLYPH[2] = { { 11, 17, 8, 4, 4 }, { 111, 1, 8, 10, 1 } };
@@ -60,8 +59,6 @@ static void draw_btn_cursor(void) {
         quad(x0, y0, x1, y0 + h, r[0] / 64, r[1] / 64, r[2] / 64, r[3] / 64, 0xc0808080, 0xc0808080, 0xc0808080, 0xc0808080);
     }
 }
-/* the square window's buttons in a row above the map (1) or below it (0) */
-EXPORT void mmn_buttons_top(int top) { g_btn_top = top; }
 /* which button the game's menu cursor is drawn at (the controller's: 0 minus, 1 plus, -1 none) */
 EXPORT void mmn_button_cursor(int which) { g_btn_cursor = which; }
 /* on: the buttons drawn; hover, press: which (0 minus, 1 plus, -1 none) */

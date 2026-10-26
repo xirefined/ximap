@@ -45,6 +45,7 @@ AshitaCore = {
     GetChatManager = function () return { QueueCommand = function (_, _, c) commands[#commands + 1] = c
         if c == '/unload minimap' then plugin_loaded = false elseif c == '/load minimap' then plugin_loaded = true end end } end,
     GetPluginManager = function () return { IsLoaded = function () return plugin_loaded end, RaiseEvent = function () raised = raised + 1 end } end,
+    GetResourceManager = function () return { GetString = function (_, t, id) return t == 'zones.names' and id == 249 and 'Mhaura' or nil end } end,
     GetMemoryManager = function () return { GetParty = function () return party end, GetEntity = function () return entity end,
         GetPlayer = function () return { GetBuffs = function () return {} end } end } end,
     GetDirect3DDevice = function () return nil end,
@@ -71,11 +72,12 @@ ffi.load = function () return {
     mmn_dat_load = function (dir, sh) sh[0] = 255; return 0xffffffff end,
     mmn_compass = function (on, l, t) cfg.compass = { on, l, t } end,
     mmn_label = function (on) cfg.label = on end,
-    mmn_buttons_top = function (t) cfg.btop = t end,
     mmn_window_alpha = function (a) cfg.walpha = a end,
     mmn_text_size = function (k) cfg.textk = k end,
     mmn_sound_last = function (o, n) return 7 end,
     mmn_restacks = function () return 1 end,
+    mmn_zone_name = function (z) zone_sent = ffi.string(z) end,
+    mmn_zone_pad = function (p) cfg.zpad = p end,
     mmn_effect = function (on, want) effect_sent = { on, want } end,
     mmn_effect_step = function () return effect_step end,
     mmn_replace = function (on, snap) cfg.replace = on; cfg.snap = snap end,
@@ -167,6 +169,20 @@ check('the click is the game\'s own', played and played[2] == 1)
 check('plus zooms in a step, for the zone', up.blocked and #commands == before + 1 and zc:match('^/minimap zoom') ~= nil)
 local away = { message = 0x201, x = 500, y = 500, blocked = false }; events.mouse(away)
 check('a click elsewhere is the game\'s', away.blocked == false)
+-- the mouse wheel over the map (placed at 15, 300, 107 canvas texels: on screen 57..464, 1140..1547)
+do
+    local n0, played0 = #commands, played
+    local w = { message = 0x20A, x = 260, y = 1344, delta = 120, blocked = false }; events.mouse(w)
+    check('the wheel over the map: a zoom step in, quietly, the game not seeing it', w.blocked and #commands == n0 + 1 and commands[#commands]:match('^/minimap zoom') and played == played0)
+    local off = { message = 0x20A, x = 600, y = 1344, delta = 120, blocked = false }; events.mouse(off)
+    check('the wheel off the map: the game\'s', off.blocked == false)
+    events.command({ command = '/mmn radius 53', blocked = false }); events.d3d_present()
+    local corner = { message = 0x20A, x = 62, y = 1145, delta = -120, blocked = false }; events.mouse(corner)
+    check('the wheel in a rounded-off corner: the game\'s', corner.blocked == false)
+    local edge = { message = 0x20A, x = 62, y = 1344, delta = -120, blocked = false }; events.mouse(edge)
+    check('... at the round map\'s edge, inside it: the map\'s', edge.blocked == true)
+    events.command({ command = '/mmn radius 9', blocked = false }); events.d3d_present()
+end
 
 -- the controller: the zoom buttons a stop in the game's own Y cycle (the game's focus stood in for)
 events.mouse({ message = 0x200, x = 500, y = 500, blocked = false })           -- (the mouse off the buttons)
@@ -218,9 +234,6 @@ events.command({ command = '/mmn time off', blocked = false }); events.d3d_prese
 check('/mmn time off: the place only', cfg.label == 2)
 events.command({ command = '/mmn place off', blocked = false }); events.d3d_present()
 check('/mmn place off: none', cfg.label == 0)
-check('the zoom buttons below the map by default', cfg.btop == 0)
-events.command({ command = '/mmn buttons above', blocked = false }); events.d3d_present()
-check('/mmn buttons above', cfg.btop == 1)
 events.command({ command = '/mmn frame 0', blocked = false }); events.d3d_present()
 check('/mmn frame 0: no window, the rest as it was', cfg.walpha == 0)
 events.command({ command = '/mmn text 0.8', blocked = false }); events.d3d_present()
@@ -259,6 +272,10 @@ do
 end
 events.command({ command = '/mmn text 5', blocked = false }); events.d3d_present()
 check('/mmn text 5: no larger than 2', cfg.textk == 2)
+events.command({ command = '/mmn zone on', blocked = false }); events.d3d_present()
+check('/mmn zone on: the zone\'s name sent', zone_sent == 'Mhaura')
+events.command({ command = '/mmn zone off', blocked = false }); events.d3d_present()
+check('/mmn zone off: none', zone_sent == '')
 -- the game's Window Effect on (its config unread here: on): the window opens and closes as the game's do, in the DLL
 do
     local ctl, ui = package.loaded['mmn_control'], package.loaded['mmn_ui']

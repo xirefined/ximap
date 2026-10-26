@@ -74,8 +74,6 @@ def main():
     L = run(dll, cap, PLACE + [LABEL, 'nobuttons'])
     check('no buttons: none shown, the window no taller', L and L['shown'] == 0 and L['win'][3] <= Y1, L and str(L['win']))
 
-    L = run(dll, cap, PLACE + [LABEL, 'buttonsabove'])
-    check('buttons above: their row above the map, the window taller at the top', L and L['btn'][3] < my and L['win'][1] < Y0 - 10, L and str(L['btn']))
 
     L0 = run(dll, cap, PLACE)
     check('no line, no name: the window shorter than with the line beside the buttons or the same', L0 and L0['win'][3] <= Y1 + 0.01, L0 and str(L0['win']))
@@ -89,6 +87,15 @@ def main():
     check('text size: the map and the window\'s width as they were', small and big and small['map'] == mid['map'] == big['map'] and small['win'][2] == big['win'][2])
     long_big = run(dll, cap, PLACE + [LABEL, 'text=2'])
     check('text size: a long line still inside the window', long_big and long_big['win'][2] == X1, long_big and str(long_big['win']))
+
+    z = run(dll, cap, PLACE + [LABEL, 'zone=Port_Bastok'])
+    check('the zone\'s name: a row above the map, the map and the bottom as they were', z and z['win'][1] < Y0 - 10 and z['map'] == base['map'] and z['win'][3] == Y1,
+          z and str(z['win']))
+    for pad, zpad in ((8, None), (16, None), (8, 20)):   # (the zone's padding, or the window's, above its name and below it)
+        zz = run(dll, cap, [o if not o.startswith('pad=') else 'pad=%d' % pad for o in PLACE] + ['label=12:34,2', 'zone=Port_Bastok'] + (['zonepad=%d' % zpad] if zpad else []))
+        zp = zpad or pad
+        th = zz and (zz['map'][1] - zz['win'][1]) - 2 * zp    # (what is left for the text: its 11 texels at the text's size)
+        check('pad %d, zone pad %s: the zone\'s name as far from the window\'s top as from the map' % (pad, zpad), zz and 8 <= th <= 16, zz and '%s %.1f' % (zz['win'], th))
 
     sq = run(dll, cap, PLACE + ['radius=0'], 'square')
     rd = run(dll, cap, PLACE + ['radius=53.5'], 'round')

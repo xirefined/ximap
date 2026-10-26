@@ -14,10 +14,11 @@
 *   /mmn title <word>          the window's title ("none" for none)
 *   /mmn radius <n> | vignette <0..1> | border <RRGGBB | off>   the map's corners, darkening and border
 *   /mmn turn north | me | camera   the map north up, turned with the character, or with the camera
-*   /mmn buttons on | off | above | below   the zoom buttons, and their row above the map or below it
+*   /mmn buttons on | off      the zoom buttons
 *   /mmn compass on | north | off   the compass's letters on the map's edge (or N alone)
 *   /mmn compass replace | keep     the window in the game's compass's place, instead of it, or not
 *   /mmn time on | off | place on | off | text <0.4..2>   the day and time, where you are, and the text's size
+*   /mmn zone on | off | zonepad <n>   the zone's name above the map, and the room around it (-1: the padding's)
 *   /mmn effect game | fade | instant   how it opens and closes (with the game's Window Effect on)
 *   /mmn frame <0..1>          the window's own opacity (0: no window, only what is in it)
 *   /mmn on | off              minimapnative on or off (off: the plugin draws its map itself again)
@@ -28,7 +29,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.14.3';
+addon.version   = '0.15.0';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -56,6 +57,8 @@ ffi.cdef[[
     int mmn_play_sound(const char* path, float gain, int click);
     int mmn_sound_last(double* out, int n);
     int mmn_restacks(void);
+    void mmn_zone_name(const char* s);
+    void mmn_zone_pad(float p);
     void mmn_effect(int on, int want);
     float mmn_effect_step(void);
     void mmn_layout(float x, float y, float size);
@@ -64,7 +67,6 @@ ffi.cdef[[
     void mmn_compass(int on, float letters, float tracker);
     void mmn_label(int on);
     void mmn_text_size(float k);
-    void mmn_buttons_top(int top);
     void mmn_window_alpha(float a);
     void mmn_replace(int on, int snap);
     float mmn_compass_seen(void);
@@ -86,7 +88,6 @@ local defaults = T{
     vignette = 0,                             -- darker toward the map's edge (0..1)
     turn = '',                                -- 'north', 'me' (the plugin turns it), 'camera'; '': as the plugin is set
     buttons = true,                           -- the zoom buttons under the map
-    buttons_above = false,                    -- ... above it instead
     window_opacity = 1,                       -- the window's own (background, frame, title): 0 none, apart from the rest
     show_motion = 'game',                     -- with the game's Window Effect on, how it opens and closes: 'game' (as the game's
                                               -- windows), 'fade' (in and out; replacing the compass, as much as it shows),
@@ -94,6 +95,8 @@ local defaults = T{
     replace_compass = false,                  -- the map's window in the game's compass's place, instead of it (overrides)
     label_time = true,                        -- the game's day and time (under its compass) in the window
     label_place = true,                       -- ... and where you are ("(K-7)")
+    zone_name = false,                        -- the zone's name above the map, in the window
+    zone_pad = -1,                            -- ... the room above it and below it (-1: the window's padding)
     text_size = 1,                            -- the window's text (time, place, tracked name): 1 its size for the window
     compass = true,                           -- the compass's N E S W on the map's edge
     compass_north = false,                    -- ... only its N
@@ -120,6 +123,13 @@ local lib = nil;
 local dir = addon.path:gsub('[\\/]$', '');
 local dllname = ('minimapnative-%s.dll'):fmt(addon.version);
 local zone = nil;
+local zone_sent = nil;                           -- (the zone's name as last sent to the DLL)
+-- the zone's name (Ashita's resources), or ''
+local function zone_text(id)
+    if (id == nil or id == 0) then return ''; end
+    local ok, n = pcall(function () return AshitaCore:GetResourceManager():GetString('zones.names', id); end);
+    return (ok and type(n) == 'string') and n or '';
+end
 local st = { cw = 0, ch = 0, bw = 0, bh = 0, found = 0, map = false, frames = 0 };
 local sent = { scale = nil, x = nil, y = nil };   -- what the plugin was last told
 
@@ -281,6 +291,7 @@ local function migrate()
         if (s.replace_motion == 'instant') then s.show_motion = 'instant'; elseif (s.replace_motion == 'animate') then s.show_motion = 'fade'; end
         s.replace_motion = nil; save();
     end
+    if (s.buttons_above ~= nil) then s.buttons_above = nil; save(); end   -- (0.15: the buttons are always below the map)
 end
 
 ashita.events.register('load', 'mmn_load', function ()
@@ -374,8 +385,10 @@ ashita.events.register('d3d_present', 'mmn_present', function ()
     track.update(lib, s, zone);
     lib.mmn_compass(s.compass and (s.compass_north and 2 or 1) or 0, s.compass_size or 1, s.track_size or 1);
     lib.mmn_text_size(s.text_size or 1);
+    local zn = s.zone_name and zone_text(zone) or '';
+    if (zn ~= zone_sent) then lib.mmn_zone_name(zn); zone_sent = zn; end
+    lib.mmn_zone_pad(s.zone_pad or -1);
     lib.mmn_label(s.replace_compass and 3 or ((s.label_time and 1 or 0) + (s.label_place and 2 or 0)));   -- (the compass's line: in the window, its only place)
-    lib.mmn_buttons_top(s.buttons_above and 1 or 0);
     if (track.dirty and os.clock() - (track.saved or 0) > 10) then track.dirty = false; track.saved = os.clock(); save(); end
     local gv = lib.mmn_sound_volume(1);
     if (gv <= 0 and gv ~= s.sound_vol) then s.sound_vol = gv; save(); end
@@ -412,6 +425,16 @@ end);
 ashita.events.register('mouse', 'mmn_mouse', function (e)
     if (lib == nil or s == nil) then return; end
     local env = { s = s, zone = zone, ini = plugin.read_ini, command = plugin.command, save = save, sound = sound };
+    if (e.message == 0x020A) then                -- (WM_MOUSEWHEEL: over the map, its zoom)
+        local map = nil;
+        if (map_shown) then
+            local o = ffi.new('double[3]'); lib.mmn_placed(o, 3);
+            local kk = k();
+            if (o[2] > 0) then map = { x = o[0] * kk, y = o[1] * kk, size = o[2] * kk, r = (s.radius or 0) * kk }; end
+        end
+        if (buttons.wheel(e, env, map)) then e.blocked = true; end
+        return;
+    end
     if (buttons.mouse(e, env)) then e.blocked = true; end
 end);
 
@@ -431,13 +454,14 @@ ashita.events.register('command', 'mmn_command', function (e)
         save();
     elseif (c == 'turn' and (v == 'north' or v == 'me' or v == 'camera')) then s.turn = v; save();
     elseif (c == 'buttons' and (v == 'on' or v == 'off')) then s.buttons = v == 'on'; save();
-    elseif (c == 'buttons' and (v == 'above' or v == 'below')) then s.buttons_above = v == 'above'; save();
     elseif (c == 'compass' and (v == 'replace' or v == 'keep')) then s.replace_compass = v == 'replace'; save();
     elseif (c == 'frame' and tonumber(v)) then s.window_opacity = math.max(0, math.min(1, tonumber(v))); save();
     elseif ((c == 'time' or c == 'place') and (v == 'on' or v == 'off')) then s['label_' .. c] = v == 'on'; save();
+    elseif (c == 'zone' and (v == 'on' or v == 'off')) then s.zone_name = v == 'on'; save();
+    elseif (c == 'zonepad' and tonumber(v)) then s.zone_pad = math.max(-1, math.min(40, tonumber(v))); save();
     elseif (c == 'effect' and (v == 'game' or v == 'fade' or v == 'instant')) then s.show_motion = v; save();
     elseif (c == 'text' and tonumber(v)) then s.text_size = math.max(0.4, math.min(2, tonumber(v))); save();
     elseif (c == 'compass' and (v == 'on' or v == 'off' or v == 'north')) then s.compass = v ~= 'off'; s.compass_north = v == 'north'; save();
     elseif (c == 'title' and v ~= nil) then s.title = v == 'none' and '' or table.concat(args, ' ', 3):gsub('[^%a ]', ''); save();
-    else say('/mmn, /mmn status, /mmn on | off, /mmn size <n>, /mmn pad <n>, /mmn title <word> | none, /mmn radius <n>, /mmn vignette <0..1>, /mmn border <RRGGBB> | off, /mmn turn north | me | camera, /mmn buttons on | off | above | below, /mmn compass on | north | off | replace | keep, /mmn frame <0..1>, /mmn text <0.4..2>, /mmn effect game | fade | instant, /mmn time on | off, /mmn place on | off'); end
+    else say('/mmn, /mmn status, /mmn on | off, /mmn size <n>, /mmn pad <n>, /mmn title <word> | none, /mmn radius <n>, /mmn vignette <0..1>, /mmn border <RRGGBB> | off, /mmn turn north | me | camera, /mmn buttons on | off, /mmn compass on | north | off | replace | keep, /mmn frame <0..1>, /mmn text <0.4..2>, /mmn effect game | fade | instant, /mmn time on | off, /mmn place on | off, /mmn zone on | off, /mmn zonepad <n> | -1'); end
 end);

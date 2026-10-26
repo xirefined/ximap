@@ -999,6 +999,10 @@ static void label_frame(void) {
 
 /* --- text in the game's menu font (the line from under the compass, the tracked target's name) --------------------- */
 static char g_name[64];                      /* the tracked target's name ('': none) */
+static char g_zname[64];                     /* the zone's name, above the map ('': not shown) */
+EXPORT void mmn_zone_name(const char *s) { snprintf(g_zname, sizeof g_zname, "%s", s ? s : ""); }
+static float g_zpad = -1;                    /* the room above the zone's name and below it (-1: the window's padding) */
+EXPORT void mmn_zone_pad(float p) { g_zpad = p; }
 static float text_width(const char *s, int n) {
     float w = 0;
     for (int i = 0; i < n && s[i]; i++) { unsigned c = (unsigned char)s[i]; if (c < 0x20 || c > 0x7e) c = '?'; w += FONT0[c - 0x20].adv - 1; }
@@ -1073,9 +1077,8 @@ static void draw_ours(void) {
     float mx0 = p.cx - p.h, my0 = p.cy - p.h, mx1 = p.cx + p.h, my1 = p.cy + p.h;
     float X0 = floorf(mx0 - g_pad) + 0.5f, Y0 = floorf(my0 - g_pad) + 0.5f, X1 = ceilf(mx1 + g_pad) - 0.5f, Y1 = ceilf(my1 + g_pad) - 0.5f;
     int btns = g_btn_on && g_t[T_ROUND] && g_t[T_FONT];
-    /* the window's rows (it grows to hold them): the zoom buttons at the right of a row above the map (or of the row
-     * below it, beside the game's line from under its compass); below the map the line, and below it, while a target
-     * is tracked, its name */
+    /* the window's rows (it grows to hold them): below the map the zoom buttons at the right, beside the game's line
+     * from under its compass, and below them, while a target is tracked, its name; above the map the zone's name */
     /* the line, as chosen: the day's orb and the time (what comes before the place's bracket), the place ("(K-7)") */
     char ltime[48] = "", lplace[24] = ""; int lorb = (g_label_on & 1) ? g_ldays : -1;
     {
@@ -1089,7 +1092,7 @@ static void draw_ours(void) {
     int name = g_track.on && g_name[0] && g_t[T_FONT] && win;
     /* the text's size: with the window's (tk: the game's own at a 123-texel window). Beside the buttons the line is
      * smaller if it must be (tl); if it would be under three quarters of tk there, it gets a row of its own */
-    int top = btns && g_btn_top, beside = btns && !top;
+    int beside = btns;
     float bm = fmaxf(g_pad, 2);                  /* (below the bottom rows: the window's padding, as around the map) */
     float tk = fminf(fmaxf((X1 - X0) / 123.0f, 0.6f), 1.6f) * g_text_k, tl = tk;
     float lx0 = X0 + 8, lx1 = beside ? X1 - 8 - BTN + 2 - BTN_STEP - 5 : X1 - 8;
@@ -1103,7 +1106,11 @@ static void draw_ours(void) {
     }
     float tn = lab ? tl : tk;                    /* (the name the line's size: all the window's text alike) */
     float labrow = lab && lown ? ceilf(NAME_ROOM * tl) : 0, namerow = name ? ceilf(NAME_ROOM * tn) : 0;
-    if (top) Y0 -= BTN_ROOM;
+    /* the zone's name above the map, in a row of its own: its padding (or the window's) above its text and below it
+     * (at least 7 with a title, whose letters reach that far below the window's top) */
+    int zon = g_zname[0] && g_t[T_FONT] && win;
+    float zp = fmaxf(g_zpad >= 0 ? g_zpad : g_pad, g_title[0] && g_t[T_TITLE] ? 7 : 2), zrow = zon ? 2 * zp + ceilf(11 * tn) - g_pad : 0;
+    Y0 -= zrow;
     float rows = (beside ? BTN : 0) + labrow + namerow;
     if (rows > 0) Y1 += rows + bm;                  /* (the rows, then the window's padding below them) */
     float ax, ay;
@@ -1113,8 +1120,7 @@ static void draw_ours(void) {
     }
     g_placed[0] = p.cx - p.h; g_placed[1] = p.cy - p.h; g_placed[2] = 2 * p.h;
     g_winrect[0] = X0; g_winrect[1] = Y0; g_winrect[2] = X1; g_winrect[3] = Y1;
-    /* (the buttons' row's bottom: above the map, seven below the window's top line; else seven above its foot) */
-    float rowb = top ? Y0 + 7 + BTN : Y1 - namerow - labrow - bm;
+    float rowb = Y1 - namerow - labrow - bm;        /* (the buttons' row's bottom) */
     if (btns) {
         float bx = X1 - 8 - BTN, by = rowb - BTN;
         g_btn[1].x = bx + 2; g_btn[1].y = by + 2; g_btn[0].x = bx + 2 - BTN_STEP; g_btn[0].y = by + 2;
@@ -1173,6 +1179,7 @@ static void draw_ours(void) {
         }
     }
     if (name) draw_text(X0 + 8, floorf(Y1 - bm - 11 * tn) + 0.5f, g_name, X1 - 8, 0xc0808080, tn);
+    if (zon) draw_text(X0 + 8, floorf(Y0 + zp) + 0.5f, g_zname, X1 - 8, 0xc0808080, tn);
     draw_btn_cursor();
     states_set(&keep); states_release(&keep);
     g_alpha = keep_alpha;

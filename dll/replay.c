@@ -6,11 +6,11 @@
  *            reloaded), restack (minimapnative back above it), reload (minimapnative unloaded and loaded again)
  * the files: dat=<the game's folder>, type=<1..8> with nofind (that window type, not the capture's)
  * the look:  pad=, title=<word|->, alpha=<0..1>, x= y= size= (canvas texels), radius=, border=<AARRGGBB>, bw=,
- *            vignette=<0..1>, frame=<0..1> (the window's opacity), text=<0.4..2>, nobuttons, buttonsabove,
+ *            vignette=<0..1>, frame=<0..1> (the window's opacity), text=<0.4..2>, nobuttons,
  *            nolabel, camera (the map turned to the camera), turn=<degrees> (the plugin's map turned)
  * the state: forcemap (the plugin's draws opaque), squaremask, hover=<0|1>, press=<0|1>, cursor=<0|1>,
  *            label=<text>,<orb> (_ for spaces), name=<text>, track=<du>,<dv>, replace, compass=<x>,<y>,
- *            effect=<step>,<opening> (the Window Effect held at a step)
+ *            effect=<step>,<opening> (the Window Effect held at a step), zone=<text> (the zone's name above the map), zonepad=
  * The frame is played three times (the map is held from one frame and drawn in the next); the third is saved. A line
  * "LAYOUT window ... map ... buttons ..." reports where things went (tests\test_layout.py reads it). */
 #define COBJMACROS
@@ -209,14 +209,20 @@ int main(int argc, char **argv) {
         void (*buttons)(int, int, int) = (void *)GetProcAddress(m, "mmn_buttons");
         for (int a = 4; a < argc; a++) {                  /* the zoom buttons: off, or one hovered or pressed */
             if (!strcmp(argv[a], "nobuttons") && buttons) buttons(0, -1, -1);
-            void (*btop)(int) = (void *)GetProcAddress(m, "mmn_buttons_top");
-            if (!strcmp(argv[a], "buttonsabove") && btop) btop(1);
             void (*repl)(int, int) = (void *)GetProcAddress(m, "mmn_replace");
             if (!strcmp(argv[a], "replace") && repl) repl(1, 1);              /* the game's compass replaced */
             void (*effect)(int, int) = (void *)GetProcAddress(m, "mmn_effect");
             void (*teffect)(float) = (void *)GetProcAddress(m, "mmn_test_effect");
             float en; int ew;                                                 /* the Window Effect at step n, opening (1) or closing (0) */
             if (sscanf(argv[a], "effect=%f,%d", &en, &ew) == 2 && effect && teffect) { effect(1, ew); teffect(en); }
+            void (*zname)(const char *) = (void *)GetProcAddress(m, "mmn_zone_name");
+            if (!strncmp(argv[a], "zone=", 5) && zname) {                     /* the zone's name above the map (_ for spaces) */
+                static char zn[64]; snprintf(zn, sizeof zn, "%s", argv[a] + 5);
+                for (char *c = zn; *c; c++) if (*c == '_') *c = ' ';
+                zname(zn);
+            }
+            void (*zpad)(float) = (void *)GetProcAddress(m, "mmn_zone_pad");
+            if (!strncmp(argv[a], "zonepad=", 8) && zpad) zpad((float)atof(argv[a] + 8));   /* the zone's name's padding */
             void (*labelon)(int) = (void *)GetProcAddress(m, "mmn_label");
             if (!strcmp(argv[a], "nolabel") && labelon) labelon(0);           /* no time or place in the window */
             void (*tsize)(float) = (void *)GetProcAddress(m, "mmn_text_size");

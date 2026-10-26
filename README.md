@@ -72,7 +72,7 @@ its own). Then, in game (your steps):
    dots, their colours). The plugin's theme does not matter: minimapnative crops the map itself and draws its own
    window.
 
-Zoom buttons: a minus and a plus at the right of the window's bottom row (or of a row above the map), two of the game's
+Zoom buttons: a minus and a plus at the right of the window's bottom row, two of the game's
 round buttons (as on its config pages) drawn as the game draws them, lit orange when the mouse is over one and pressed
 down when clicked. Each press zooms the map a step (`zoom_step`, 0.25) for the zone you are in. The click they make is
 the game's own: once the game has played its button click (click any of its buttons), minimapnative plays a copy of that
@@ -102,7 +102,9 @@ you are, each on or off: `/mmn time on | off`, `/mmn place on | off`, or in `/mm
 of it (the compass's line is left as it is) and drawn again in the game's font, at the left; the zoom buttons at the
 right; below them, while you track a target, its name. The text grows and shrinks with the window; where the line
 would be too small beside the buttons it takes a row of its own. The window is a row taller only while there is a
-name.
+name. Above the map, the zone's name, if you want it (`/mmn zone on | off`, or "Zone name" in `/mmn`): in a row of
+its own, with its own padding above it and below it ("Zone name padding", or `/mmn zonepad <n>`; until set, the
+window's padding; at least 7 with a title).
 
 Replacing the game's compass (`/mmn compass replace | keep`, or "Replace the game's compass" in `/mmn`): the
 compass and the line under it are not drawn, and the map's window takes their place, docked as the game docks
@@ -125,16 +127,15 @@ slider in `/mmn`, or `/mmn frame <0..1>` (0: no window, only what is in it).
 Commands: `/mmn`, `/mmn status`, `/mmn on | off`, `/mmn size <n>`, `/mmn pad <n>`,
 `/mmn title <word> | none`, `/mmn radius <n>`, `/mmn vignette <0..1>`, `/mmn border <RRGGBB | AARRGGBB | off>`,
 `/mmn turn north | me | camera`, `/mmn buttons on | off`, `/mmn compass on | north | off`, `/mmn time on | off`,
-`/mmn place on | off`, `/mmn buttons above | below` (the zoom buttons in a row of their own at its
-top, the bottom row the line's alone), `/mmn compass replace | keep`, `/mmn effect game | fade | instant`,
+`/mmn place on | off`, `/mmn zone on | off`, `/mmn compass replace | keep`, `/mmn effect game | fade | instant`,
 `/mmn frame <0..1>`, `/mmn text <0.4..2>` (the window's text, time, place and tracked name, smaller or larger than
 the size it takes from the window's).
 Sizes are in the game's interface units (a 95-unit map is about 360 pixels at 4K).
 
 The map's size is minimapnative's: a larger map shows the same part of the map larger (the zoom shows more or less of
-it). The plugin is still told the size and place (`/minimap scale`, `/minimap pos`) so its mouse-wheel zoom covers the
-map, but it only takes a new scale when it loads, so after a large change the wheel works over the old area until
-the plugin is next loaded.
+it). The plugin is still told the size and place (`/minimap scale`, `/minimap pos`). The mouse wheel over the map
+itself (its shape, rounded corners and all; not the rest of the window) zooms a step by the plugin's wheel step,
+remembered for the zone like the buttons' zoom, and the game does not see it.
 
 ## Testing without the game
 
@@ -153,7 +154,7 @@ step, ...) is listed at the top of `dll\replay.c`. `tests\test_addon.lua` runs t
 stand-in Ashita; `tests\test_dat.exe <dll> <the game's folder>` checks the pieces read from the game's files;
 `python tests\test_layout.py [dll] [capture.txt]` plays hdui's in-game captures (the newest with the map and the
 compass in it) through `replay.exe` with different options and checks the window's layout and drawing: the padding,
-the rows, the text size, buttons above, round corners, the window's opacity, docking in the compass's place.
+the rows, the text size, the zone's name, round corners, the window's opacity, docking in the compass's place.
 `tools\install.ps1` runs all of them before it installs.
 
 ### Measuring a window type (how `typecol.h` was made)
