@@ -5,7 +5,7 @@
  * hdui:      hdui=<dll>,<sheet>,<glyphs>,<textures> (installed first, as loaded in order), hduiafter (after: hdui
  *            reloaded), restack (minimapnative back above it), reload (minimapnative unloaded and loaded again)
  * the files: dat=<the game's folder>, type=<1..8> with nofind (that window type, not the capture's)
- * the look:  pad=, title=<word|->, alpha=<0..1>, x= y= size= height= (canvas texels), radius=, border=<AARRGGBB>, bw=,
+ * the look:  pad=, title=<word|->, alpha=<0..1>, x= y= size= height= (canvas texels), pads=<l>,<t>,<r>,<b>,<under> (-1: pad's), radius=, border=<AARRGGBB>, bw=,
  *            vignette=<0..1>, frame=<0..1> (the window's opacity), text=<0.4..2>, nobuttons,
  *            nolabel, camera (the map turned to the camera), turn=<degrees> (the plugin's map turned)
  * the state: forcemap (the plugin's draws opaque), squaremask, hover=<0|1>, press=<0|1>, cursor=<0|1>,
@@ -179,6 +179,8 @@ int main(int argc, char **argv) {
             char k[32], v[64];
             if (sscanf(argv[a], "%31[^=]=%63s", k, v) != 2) continue;
             if (!strcmp(k, "pad")) pad = (float)atof(v);
+            float pp[5]; void (*pads)(float, float, float, float, float) = (void *)GetProcAddress(m, "mmn_pads");   /* pads=l,t,r,b,under */
+            if (!strcmp(k, "pads") && pads && sscanf(v, "%f,%f,%f,%f,%f", &pp[0], &pp[1], &pp[2], &pp[3], &pp[4]) == 5) pads(pp[0], pp[1], pp[2], pp[3], pp[4]);
             if (!strcmp(k, "alpha")) alpha = (float)atof(v);
             if (!strcmp(k, "title")) snprintf(title, sizeof title, "%s", strcmp(v, "-") ? v : "");
         }

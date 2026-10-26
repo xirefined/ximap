@@ -30,7 +30,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.16.1';
+addon.version   = '0.16.2';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -72,6 +72,7 @@ ffi.cdef[[
     float mmn_effect_step(void);
     void mmn_layout(float x, float y, float size);
     void mmn_layout_height(float h);
+    void mmn_pads(float l, float t, float r, float b, float under);
     unsigned mmn_dat_load(const char* ffxi, int* sheets);
     void mmn_button_cursor(int which);
     void mmn_compass(int on, float letters, float tracker);
@@ -94,6 +95,8 @@ local defaults = T{
     square = true,                            -- ... as tall as wide; else:
     height = 95,                              -- ... its height
     pad = 8,
+    pads_own = false,                         -- the padding each side's own (else pad all round):
+    pads = T{ left = 8, top = 8, right = 8, bottom = 8, under = 8 },   -- ... under: between the map and the rows under it
     title = 'Map',
     radius = 0,                               -- the map's corners (interface units; half its size: a circle, or a pill)
     border = false, border_color = 'E8DCC0', border_width = 1,
@@ -117,7 +120,7 @@ local defaults = T{
     track_size = 1,                           -- the tracked target's marker's size (1: the compass's own)
     track_color = 0xc02080f0,                 -- the tracked target's marker (ARGB; 0x80 a channel's own): the compass's
     track_fit = T{},                          -- per zone: how the world maps onto its map (learned as you move)
-    zoom_step = 0.25,                         -- how much one press zooms
+    zoom_step = 0.25,                         -- how much one press zooms when the plugin's wheel step is unknown
     click = '',                               -- a press's sound until the game has played its own click (a WAV here)
     hover = '',                               -- the sound when the mouse comes onto one
     sound_gain = 1,                           -- the buttons' sounds, of the game's sound-effect volume (0..1)
@@ -188,6 +191,9 @@ local function apply_config(alpha)
     lib.mmn_window_alpha(s.window_opacity or 1);
     lib.mmn_layout(s.x >= 0 and s.x or 0, s.y >= 0 and s.y or 0, (s.x >= 0 and s.y >= 0) and s.size or 0);
     lib.mmn_layout_height(s.square == false and (s.height or s.size) or 0);
+    local pd = s.pads or {};                     -- (each side's own, while "each side" is on; else the padding's)
+    local function pv(k) return (s.pads_own and tonumber(pd[k])) or -1; end
+    lib.mmn_pads(pv('left'), pv('top'), pv('right'), pv('bottom'), pv('under'));
     local bc = s.border and hex_color(s.border_color) or 0;
     lib.mmn_style(s.radius, bc or 0, s.border_width, s.vignette);
     lib.mmn_turn(s.turn == 'camera' and 1 or 0);
@@ -326,6 +332,12 @@ local function migrate()
         s.replace_motion = nil; save();
     end
     if (s.buttons_above ~= nil) then s.buttons_above = nil; save(); end   -- (0.15: the buttons are always below the map)
+    -- (before 0.16.2 the zooms brought from minimapcontrol were kept by number, and read by text: never found)
+    local moved = false;
+    for kk, v in pairs(s.zoom or {}) do
+        if (type(kk) == 'number') then if (s.zoom[tostring(kk)] == nil) then s.zoom[tostring(kk)] = v; end s.zoom[kk] = nil; moved = true; end
+    end
+    if (moved) then save(); end
 end
 
 ashita.events.register('load', 'mmn_load', function ()
@@ -338,7 +350,7 @@ ashita.events.register('load', 'mmn_load', function ()
         local m = control.import(('%s\\config\\addons\\minimapcontrol\\%s_%d\\settings.lua'):fmt(AshitaCore:GetInstallPath():gsub('[\\/]$', ''), tostring(name), id or 0));
         if (m ~= nil) then
             for kk, v in pairs(m.show_when) do if (s.show_when[kk] ~= nil) then s.show_when[kk] = v; end end
-            for kk, v in pairs(m.zoom) do s.zoom[kk] = v; end
+            for kk, v in pairs(m.zoom) do s.zoom[tostring(kk)] = v; end   -- (its zones' numbers: kept as text, as read)
             if (m.default_zoom) then s.default_zoom = m.default_zoom; end
             for _, kk in ipairs({ 'map', 'arrow', 'monsters', 'npcs', 'players' }) do if (m.opacity[kk] ~= nil) then s.opacity[kk] = m.opacity[kk]; end end
             say('Read minimapcontrol\'s settings (when the map shows, its zoom in each zone).');
@@ -417,7 +429,6 @@ present = function ()
     if (lib == nil or s == nil) then return; end
     read_status();
     place();
-    -- (shown whatever the rules only while it is being dragged into place: else they apply, the settings window open or not)
     -- (the compass replaced: shown as the game shows its compass, never in a cutscene, whatever the rules)
     local m = motion();
     local by = nil;

@@ -6,7 +6,7 @@
 require 'common';
 local imgui = require 'imgui';
 
-local ui = T{ open = { false }, move = { false } };
+local ui = T{ open = { false } };
 
 
 local function section(name) imgui.Spacing(); imgui.TextDisabled(name); imgui.Separator(); end
@@ -27,7 +27,7 @@ local function set_ini(sec, k, v) if (ini ~= nil) then ini[sec] = ini[sec] or T{
 -- env: s (settings), save(), status (from the DLL), k (screen pixels a UI texel), zone, plugin, version, rules,
 -- resend, status_lines, hex_color
 function ui.draw(env)
-    if (not ui.open[1]) then ini = nil; ui.move[1] = false; return; end
+    if (not ui.open[1]) then ini = nil; return; end
     local s, plugin = env.s, env.plugin;
     if (ini == nil) then ini = plugin.read_ini() or T{}; end
     imgui.SetNextWindowSize({ 460, 560 }, ImGuiCond_FirstUseEver or 4);
@@ -77,6 +77,19 @@ function ui.draw(env)
         ch, v = int_slider('Padding##mmn_pad', s.pad, 0, 40, '%d');
         if (ch) then s.pad = v; env.save(); end
         tip('Room between the map and the window\'s edge, the same on every side.');
+        local po = { s.pads_own == true };
+        if (imgui.Checkbox('Pad each side separately##mmn_padsown', po)) then
+            s.pads_own = po[1];
+            if (po[1]) then s.pads = s.pads or T{}; for _, k in ipairs({ 'left', 'top', 'right', 'bottom', 'under' }) do s.pads[k] = s.pads[k] or s.pad; end end
+            env.save();
+        end
+        tip('Left, top, right and bottom apart, and the room between the map and the rows under it (the time, the place, the buttons).');
+        if (s.pads_own) then
+            for _, p in ipairs({ { 'left', 'Left' }, { 'right', 'Right' }, { 'top', 'Top' }, { 'bottom', 'Bottom' }, { 'under', 'Under the map' } }) do
+                local pc, pv = int_slider(p[2] .. ' padding##mmn_pad_' .. p[1], s.pads[p[1]] or s.pad, 0, 40, '%d');
+                if (pc) then s.pads[p[1]] = pv; env.save(); end
+            end
+        end
         if (s.zone_name) then
             ch, v = int_slider('Zone name padding##mmn_zpad', (s.zone_pad or -1) >= 0 and s.zone_pad or s.pad, 0, 40, '%d');
             if (ch) then s.zone_pad = v; env.save(); end
@@ -91,9 +104,10 @@ function ui.draw(env)
         local cw, ch2 = env.status.cw, env.status.ch;
         if (cw > 0) then
             local cx = { s.x }; local cy = { s.y };
+            local mh = s.square == false and (s.height or s.size) or s.size;
             if (imgui.SliderInt('Left##mmn_x', cx, 0, math.max(0, cw - s.size), '%d')) then s.x = cx[1]; env.save(); end
-            if (imgui.SliderInt('Top##mmn_y', cy, 0, math.max(0, ch2 - s.size), '%d')) then s.y = cy[1]; env.save(); end
-            imgui.Checkbox('Drag the map to move it##mmn_move', ui.move);
+            if (imgui.SliderInt('Top##mmn_y', cy, 0, math.max(0, ch2 - mh), '%d')) then s.y = cy[1]; env.save(); end
+            if (not s.replace_compass) then imgui.TextDisabled('(While this window is open, drag the map to move it.)'); end
         end
 
         section('The map\'s edge');
@@ -135,12 +149,12 @@ function ui.draw(env)
 
         section('The map (the Minimap plugin\'s settings)');
         if (not plugin.loaded()) then imgui.TextWrapped('The Minimap plugin is not loaded (/load minimap).'); end
-        local z = { main_val('zoom', 1) };
+        local z = { tonumber(env.zone and s.zoom[tostring(env.zone)]) or main_val('zoom', 1) };   -- (as the buttons and the wheel leave it)
         if (imgui.SliderFloat('Zoom in this zone##mmn_zoom', z, 0.1, 6.0, '%.2f')) then
             set_ini('main', 'zoom', z[1]); plugin.command(('/minimap zoom %.2f'):fmt(z[1]));
             if (env.zone ~= nil) then s.zoom[tostring(env.zone)] = z[1]; env.save(); end
         end
-        tip('Remembered for each zone. The mouse wheel over the map zooms too (by the wheel step below).');
+        tip('Remembered for each zone. The zoom buttons and the mouse wheel over the map zoom too, by the wheel step below.');
         local zs = { main_val('zoom_step', 0.1) };
         if (imgui.SliderFloat('Wheel step##mmn_zstep', zs, 0.01, 1.0, '%.2f')) then set_ini('main', 'zoom_step', zs[1]); plugin.command(('/minimap zoomstep %.2f'):fmt(zs[1])); end
         imgui.Text('Turn the map:');
@@ -191,19 +205,32 @@ function ui.draw(env)
     ui.drag(env);
 end
 
--- the map, dragged where it should be: a see-through ImGui window over it while "Drag the map" is on
+-- the map, dragged where it should be: a see-through ImGui window over it while the settings window is open (not
+-- while it replaces the compass: its place is the compass's), its hint in the middle, wrapped to fit
 local dragging = false;
+local function num(v, d) if (type(v) == 'number') then return v; elseif (type(v) == 'table') then return v[1] or v.x or d; end return d; end
 function ui.drag(env)
-    if (not ui.move[1] or env.status.cw == 0) then return; end
+    if (env.status.cw == 0 or env.s.replace_compass) then return; end
     local s, k = env.s, env.k;
-    local px, py, size = s.x * k, s.y * k, s.size * k;
+    local px, py, w, h = s.x * k, s.y * k, s.size * k, (s.square == false and (s.height or s.size) or s.size) * k;
     if (not dragging) then imgui.SetNextWindowPos({ px, py }, ImGuiCond_Always or 1); end
-    imgui.SetNextWindowSize({ size, size }, ImGuiCond_Always or 1);
+    imgui.SetNextWindowSize({ w, h }, ImGuiCond_Always or 1);
     imgui.SetNextWindowBgAlpha(0.25);
     local flags = bit.bor(ImGuiWindowFlags_NoTitleBar or 1, ImGuiWindowFlags_NoResize or 2, ImGuiWindowFlags_NoScrollbar or 8,
         ImGuiWindowFlags_NoSavedSettings or 256, ImGuiWindowFlags_NoCollapse or 32);
     if (imgui.Begin('##mmn_drag', nil, flags)) then
-        imgui.Text('Drag to move the map');
+        local lines, line = {}, '';
+        for word in ('Drag to move the map'):gmatch('%S+') do   -- (wrapped at its spaces to the map's width)
+            local try = line == '' and word or (line .. ' ' .. word);
+            if (line ~= '' and num(imgui.CalcTextSize(try), 0) > w - 8) then lines[#lines + 1] = line; line = word; else line = try; end
+        end
+        lines[#lines + 1] = line;
+        local lh = num(imgui.GetTextLineHeightWithSpacing(), 16);
+        local y0 = math.max(0, (h - #lines * lh) / 2);
+        for i, l in ipairs(lines) do
+            imgui.SetCursorPos({ math.max(0, (w - num(imgui.CalcTextSize(l), 0)) / 2), y0 + (i - 1) * lh });
+            imgui.Text(l);
+        end
         dragging = imgui.IsWindowFocused() and imgui.IsMouseDown(0);
         local wx, wy = imgui.GetWindowPos();
         local nx, ny = math.floor(wx / k + 0.5), math.floor(wy / k + 0.5);

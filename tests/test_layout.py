@@ -114,6 +114,11 @@ def main():
     below = (400 + 80, 150 + 90 + 4)             # (just below the map's bottom edge, where a square's map would be)
     check('a rectangle: no map below its height', wide and pixel(wide, *below) != pixel(run(dll, cap, [o if not o.startswith('size=') else 'size=160' for o in PLACE], 'wsq'), *below))
 
+    pd = run(dll, cap, PLACE + ['nolabel', 'pads=2,4,20,12,0'])
+    check('each side\'s padding: left 2, top 4, right 20, under the map 0, below the buttons 12',
+          pd and near(pd['map'][0] - pd['win'][0], 2, 1) and near(pd['map'][1] - pd['win'][1], 4, 1) and near(pd['win'][2] - (pd['map'][0] + pd['map'][2]), 20, 1)
+          and near(pd['btn'][1] - (pd['map'][1] + pd['map'][2]), 0, 1) and near(pd['win'][3] - pd['btn'][3], 12, 1), pd and '%s %s' % (pd['win'], pd['btn']))
+
     sq = run(dll, cap, PLACE + ['radius=0'], 'square')
     rd = run(dll, cap, PLACE + ['radius=53.5'], 'round')
     corner, middle = (mx + 2, my + 2), (mx + ms / 2, my + ms / 2)

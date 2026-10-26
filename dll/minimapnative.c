@@ -74,6 +74,12 @@ static LONGLONG pf_now(void) { LARGE_INTEGER t; QueryPerformanceCounter(&t); ret
 /* --- settings (from the addon) ---------------------------------------------------------------------------------- */
 static int g_on = 1;
 static float g_pad = 8, g_alpha = 1;         /* pad: canvas texels between the map and the window's edge */
+/* each side's own (-1: pad's): left, top, right, bottom (below the rows under the map, or the map), and between the
+ * map and the rows under it */
+enum { PAD_L, PAD_T, PAD_R, PAD_B, PAD_U };
+static float g_pads[5] = { -1, -1, -1, -1, -1 };
+static float pad_of(int i) { return g_pads[i] >= 0 ? g_pads[i] : g_pad; }
+EXPORT void mmn_pads(float l, float t, float r, float b, float under) { g_pads[0] = l; g_pads[1] = t; g_pads[2] = r; g_pads[3] = b; g_pads[4] = under; }
 static char g_title[32] = "Map";
 static float g_win_k = 1;                    /* the window's own opacity (its background, frame and title), apart from the rest */
 /* the game's Window Effect, as it opens and closes its windows (measured from its draws): step n of 25, 60 a second.
@@ -1136,7 +1142,7 @@ static void draw_ours_(void) {
     const recipe_t *rc = recipe();
     int win = g_alpha > 0.004f && rc != NULL;
     float mx0 = p.cx - p.hx, my0 = p.cy - p.hy, mx1 = p.cx + p.hx, my1 = p.cy + p.hy;
-    float X0 = floorf(mx0 - g_pad) + 0.5f, Y0 = floorf(my0 - g_pad) + 0.5f, X1 = ceilf(mx1 + g_pad) - 0.5f, Y1 = ceilf(my1 + g_pad) - 0.5f;
+    float X0 = floorf(mx0 - pad_of(PAD_L)) + 0.5f, Y0 = floorf(my0 - pad_of(PAD_T)) + 0.5f, X1 = ceilf(mx1 + pad_of(PAD_R)) - 0.5f, Y1 = ceilf(my1 + pad_of(PAD_U)) - 0.5f;
     int btns = g_btn_on && g_t[T_ROUND] && g_t[T_FONT];
     /* the window's rows (it grows to hold them): below the map the zoom buttons at the right, beside the game's line
      * from under its compass, and below them, while a target is tracked, its name; above the map the zone's name */
@@ -1155,7 +1161,7 @@ static void draw_ours_(void) {
      * wider window. Beside the buttons the line is smaller if it must be (tl); if it would be under three quarters of
      * tk there, it gets a row of its own, where it is smaller still only if it must be */
     int beside = btns;
-    float bm = fmaxf(g_pad, 2);                  /* (below the bottom rows: the window's padding, as around the map) */
+    float bm = fmaxf(pad_of(PAD_B), 2);          /* (below the bottom rows: the bottom's padding) */
     float tk = g_text_k, tl = tk;
     float lx0 = X0 + 8, lx1 = beside ? X1 - 8 - BTN + 2 - BTN_STEP - 5 : X1 - 8;
     int lown = !beside;
@@ -1174,10 +1180,11 @@ static void draw_ours_(void) {
     char zl[ZLINES][64]; int zn = 0;
     if (zon) { if (g_zwrap) zn = wrap_lines(g_zname, (X1 - 8) - (X0 + 8), tn, zl); else { snprintf(zl[0], 64, "%s", g_zname); zn = 1; } }
     float zstep = ceilf(12 * tn);                /* (from one of its lines to the next) */
-    float zp = fmaxf(g_zpad >= 0 ? g_zpad : g_pad, g_title[0] && g_t[T_TITLE] ? 7 : 2), zrow = zon ? 2 * zp + ceilf(11 * tn) + (zn - 1) * zstep - g_pad : 0;
+    float zp = fmaxf(g_zpad >= 0 ? g_zpad : pad_of(PAD_T), g_title[0] && g_t[T_TITLE] ? 7 : 2), zrow = zon ? 2 * zp + ceilf(11 * tn) + (zn - 1) * zstep - pad_of(PAD_T) : 0;
     Y0 -= zrow;
     float rows = (beside ? BTN : 0) + labrow + namerow;
-    if (rows > 0) Y1 += rows + bm;                  /* (the rows, then the window's padding below them) */
+    if (rows > 0) Y1 += rows + bm;                  /* (the map, the padding under it, the rows, the bottom's padding) */
+    else Y1 = ceilf(my1 + pad_of(PAD_B)) - 0.5f;    /* (no rows: the bottom's padding under the map) */
     float ax, ay;
     if (g_replace && compass_anchor(&ax, &ay)) {   /* (in the compass's place: the whole window moved there) */
         float dx = ax - X0, dy = floorf(ay - Y1);

@@ -5,7 +5,7 @@ local tmp = os.getenv('TMPDIR') or '/tmp'
 local install = tmp .. '/mmn_test_ashita'
 os.execute(('rm -rf %s && mkdir -p %s/config/minimap %s/config/addons/minimapcontrol/Tester_1234'):format(install, install, install))
 local ini = io.open(install .. '/config/minimap/minimap.ini', 'w')
-ini:write('[main]\nx =1848.000000\ny =511.000000\nzoom =1.500000\n[theme]\nname =circle\n'); ini:close()
+ini:write('[main]\nx =1848.000000\ny =511.000000\nzoom =1.500000\nzoom_step =0.100000\n[theme]\nname =circle\n'); ini:close()
 local mc = io.open(install .. '/config/addons/minimapcontrol/Tester_1234/settings.lua', 'w')
 mc:write('settings["show_when"]["moving"] = true;\nsettings["show_when"]["in_combat"] = false;\nsettings["zoom"][249] = "2.000000";\nsettings["opacity"]["map"] = 1;\n'); mc:close()
 
@@ -90,6 +90,7 @@ ffi.load = function () return {
     mmn_compass_seen = function () return compass_seen end,
     mmn_placed = function (o, n) o[0] = 15; o[1] = 300; o[2] = 107; if n > 3 then o[3] = 107 end return 4 end,
     mmn_layout_height = function (h) cfg.lheight = h end,
+    mmn_pads = function (l, t, r, b, u) cfg.pads = { l, t, r, b, u } end,
     mmn_track_name = function (n) cfg.name = ffi.string(n) end,
     mmn_button_cursor = function (w) cfg.cursor = w end,
     mmn_map_point = function (o, n)              -- (a stand-in map: u = 0.5 + x / 1000, v = 0.5 - y / 1000)
@@ -174,6 +175,7 @@ local up = { message = 0x202, x = 125, y = 205, blocked = false }; events.mouse(
 local zc = commands[#commands]
 check('the click is the game\'s own', played and played[2] == 1)
 check('plus zooms in a step, for the zone', up.blocked and #commands == before + 1 and zc:match('^/minimap zoom') ~= nil)
+check('... by the plugin\'s wheel step (0.1: the zone\'s 1.50, as the stand-in settings window left it, to 1.60)', zc == '/minimap zoom 1.60')
 local away = { message = 0x201, x = 500, y = 500, blocked = false }; events.mouse(away)
 check('a click elsewhere is the game\'s', away.blocked == false)
 -- the mouse wheel over the map (placed at 15, 300, 107 canvas texels: on screen 57..464, 1140..1547)

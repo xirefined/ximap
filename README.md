@@ -66,11 +66,11 @@ its own). Then, in game (your steps):
    (either order works). To load it every time, put that line in your Ashita script in place of minimapcontrol's.
 2. `/mmn` opens the settings window: replacing the game's compass and how the window opens and closes; the day, time and
    place, the zoom buttons' row and the text's size; the map's size (square, or a width and height of its own), the
-   padding and where it sits (or tick "Drag the map to move it"); the compass letters and the tracking marker; the
-   window's opacity; the map's edge (its corner radius, up to half its size for a round map in the square window, a
-   border with its colour in hex, a vignette); the title; when the map shows; and the plugin's own settings (zoom, wheel
-   step, turning the map, which dots, their colours). The plugin's theme does not matter: minimapnative crops the map
-   itself and draws its own window.
+   padding (all round, or each side's own and the room under the map) and where it sits (or drag the map while `/mmn` is
+   open); the compass letters and the tracking marker; the window's opacity; the map's edge (its corner radius, up to
+   half its size for a round map in the square window, a border with its colour in hex, a vignette); the title; when the
+   map shows; and the plugin's own settings (zoom, wheel step, turning the map, which dots, their colours). The plugin's
+   theme does not matter: minimapnative crops the map itself and draws its own window.
 
 Zoom buttons: a minus and a plus at the right of the window's bottom row, two of the game's
 round buttons (as on its config pages) drawn as the game draws them, lit orange when the mouse is over one and pressed

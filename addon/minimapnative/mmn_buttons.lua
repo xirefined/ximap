@@ -38,14 +38,14 @@ function buttons.update(lib, s, visible, focus)
     lib.mmn_button_cursor(buttons.pad);           -- (the game's menu cursor at the controller's button)
 end
 
--- the zoom one step out (0) or in (1), for this zone; env: s, zone, ini (the plugin's settings), command, save, sound.
--- step: how far (the buttons': zoom_step); quiet: no click (the mouse wheel)
-local function zoom(env, i, step, quiet)
+-- the zoom one step out (0) or in (1), for this zone, by the plugin's wheel step (the buttons and the wheel alike);
+-- env: s, zone, ini (the plugin's settings), command, save, sound. quiet: no click (the mouse wheel)
+local function zoom(env, i, quiet)
     local s = env.s;
     local t = env.ini();
+    local step = (t and t.main and tonumber(t.main.zoom_step)) or s.zoom_step;
     local z = (env.zone and s.zoom[tostring(env.zone)]) or (t and t.main and tonumber(t.main.zoom)) or s.default_zoom or 1;
     z = tonumber(z) or 1;
-    step = step or s.zoom_step;
     z = math.max(0.1, math.min(6, z + (i == 1 and step or -step)));
     z = math.floor(z * 100 + 0.5) / 100;
     env.command(('/minimap zoom %.2f'):fmt(z));
@@ -65,9 +65,7 @@ function buttons.wheel(e, env, map)
     local r = math.min(math.max(map.r, 0), hx, hy);
     local dx, dy = math.max(ax - (hx - r), 0), math.max(ay - (hy - r), 0);
     if (dx * dx + dy * dy > r * r) then return false; end   -- (outside a rounded corner)
-    local t = env.ini();
-    local step = (t and t.main and tonumber(t.main.zoom_step)) or env.s.zoom_step;
-    zoom(env, e.delta > 0 and 1 or 0, step, true);
+    zoom(env, e.delta > 0 and 1 or 0, true);
     return true;
 end
 
