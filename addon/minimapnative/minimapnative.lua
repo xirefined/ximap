@@ -30,7 +30,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.18.3';
+addon.version   = '0.18.4';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -65,6 +65,7 @@ ffi.cdef[[
     void mmn_effect_restart(void);
     void mmn_view_zoom(float kz);
     void mmn_big(int on, float x, float y, float size, float kz, float alpha, float radius);
+    void mmn_big_grid(int on);
     void mmn_moon(int on, int pct, int waxing);
     void mmn_prof(int on);
     int mmn_effect_length(void);
@@ -126,6 +127,7 @@ local defaults = T{
     shift_drag = false,                       -- the map moved by Shift + drag, the settings window closed
     big_opacity = 0.85,                       -- the big map (/mmn big, or its key): how see-through
     big_zoom = T{},                           -- ... its zoom in each zone, apart from the small map's
+    big_grid = true,                          -- ... the map's squares (A-O, 1-15) in a band round it
     big_bind = true,                          -- ... opened and closed by a key or a controller button
     big_key = 0,                              -- ... that key (a virtual-key code; 0: none)
     big_pad = 4,                              -- ... or that button (XInput's; 4: Start, the game's log-out; -1: none)
@@ -233,7 +235,7 @@ local function sync_zoom()
     lib.mmn_view_zoom(zp / zs);
     if (big and st.cw > 0) then
         local bx, by, bs = big_box();
-        lib.mmn_big(1, bx, by, bs, zp / zb, s.big_opacity or 0.85, 6);
+        lib.mmn_big(1, bx, by, bs, zp / zb, s.big_opacity or 0.85, 0); lib.mmn_big_grid(s.big_grid ~= false and 1 or 0);
     else lib.mmn_big(0, 0, 0, 0, 1, 1, 0); end
 end
 local function apply_config(alpha)

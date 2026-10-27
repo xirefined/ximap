@@ -229,7 +229,10 @@ int main(int argc, char **argv) {
             void (*zpad)(float) = (void *)GetProcAddress(m, "mmn_zone_pad");
             if (!strncmp(argv[a], "zonepad=", 8) && zpad) zpad((float)atof(argv[a] + 8));   /* the zone's name's padding */
             void (*bigf)(int, float, float, float, float, float, float) = (void *)GetProcAddress(m, "mmn_big");
-            float bv[5]; if (bigf && sscanf(argv[a], "bigview=%f,%f,%f,%f,%f", &bv[0], &bv[1], &bv[2], &bv[3], &bv[4]) == 5) bigf(1, bv[0], bv[1], bv[2], bv[3], bv[4], 8);
+            float bv[5]; if (bigf && sscanf(argv[a], "bigview=%f,%f,%f,%f,%f", &bv[0], &bv[1], &bv[2], &bv[3], &bv[4]) == 5) {
+                bigf(1, bv[0], bv[1], bv[2], bv[3], bv[4], 0);
+                void (*gridf)(int) = (void *)GetProcAddress(m, "mmn_big_grid"); if (gridf) gridf(1);   /* (with its grid) */
+            }
             void (*moonf)(int, int, int) = (void *)GetProcAddress(m, "mmn_moon");
             int mp, mw; if (moonf && sscanf(argv[a], "moon=%d,%d", &mp, &mw) == 2) moonf(1, mp, mw);   /* the moon: how full, waxing */
             void (*marks)(float, float, float) = (void *)GetProcAddress(m, "mmn_marks");
@@ -440,6 +443,7 @@ int main(int argc, char **argv) {
                s[16], s[17], s[18], s[19], pl[0], pl[1], pl[2], br[0] / kx, br[1] / ky, br[6] / kx, br[7] / ky, (int)br[8], s[10], pl[3]);
         int (*lread)(char *, int) = (void *)GetProcAddress(GetModuleHandleA(argv[3]), "mmn_label_read");
         if (lread) { char lt[64]; int orb = lread(lt, sizeof lt); printf("the line under the compass: \"%s\", orb %d\n", lt, orb); }
+        if (mapptf) { double mp[4] = { 0 }; mapptf(mp, 4); printf("MAPPOINT %d %.5f %.5f\n", (int)mp[0], mp[1], mp[2]); }
     }
     return save_bmp(bb, argv[2]);
 }

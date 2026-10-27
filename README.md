@@ -146,12 +146,15 @@ it). The plugin is still told the size and place (`/minimap scale`, `/minimap po
 (its shape, rounded corners and all; not the rest of the window) zooms a step by the plugin's zoom step ("Zoom step" in
 `/mmn`, Map), remembered for the zone like the buttons' zoom, and the game does not see it.
 
-The big map (`/mmn big`, or its key, set under "Big map" in `/mmn`, Map; none until set): a large square, 70% of the
-screen's shorter side, in its middle, drawn after the game's interface so it is over everything, with no window and
-see-through by its "Opacity", so you can play on under it. The small map stays as it is. Its zoom is its own, kept for
+The big map (`/mmn big`, or the controller's Start: the game does not see it, so its log-out window does not open; a
+toggle, and a key or another button instead, under "Big map" in `/mmn`, Map): a large square, 70% of the screen's
+shorter side, in its middle, north up, drawn after the game's interface so it is over everything, with no window and
+see-through by its "Opacity", so you can play on under it. Round it, a band split at the map's squares, each with its
+letter (A to O, above and below) or number (1 to 15, left and right), as the game's "(G-7)" counts them ("Squares
+round it"). The small map stays as it is. Its zoom is its own, kept for
 each zone (until set, half the small map's); the mouse wheel over it changes it. While it is open the plugin draws at the
 zoom of the two that shows more, and each map is cropped and scaled from that. Its key is not seen by the game, except
-while the chat line is open.
+while the chat line is open (a button never is).
 
 ## Testing without the game
 
