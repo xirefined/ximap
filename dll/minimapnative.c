@@ -941,11 +941,31 @@ EXPORT int mmn_map_point(double *out, int n) {
  * set back to 0 there, and just before the game copies the canvas onto the screen, drawn again on the screen at full
  * resolution. Where a game window covers it, the canvas has alpha again and the window is copied over it; the
  * window around the map stays the game's. (If the copy were drawn without that test, it covers this: as before.) */
-static struct { int on, after; const frame_t *f; const rec_t *mr; const uint8_t *mv; maff_t m; place_t p; float sx, sy, d, psize; } g_hr;
+static struct { int on, after; const frame_t *f; const rec_t *mr; const uint8_t *mv; maff_t m; place_t p; float sx, sy, d, psize, span; } g_hr;
 /* the small map's zoom against the plugin's (the plugin's zoom over its own: below 1, it shows less than the plugin
  * draws): the plugin draws at the zoom that shows the most of the two maps, while the big one is open */
 static float g_kz = 1;
 EXPORT void mmn_view_zoom(float kz) { g_kz = kz > 0.01f ? kz : 1; }
+/* the zooms by what the plugin draws, not by what it was told: it takes a zoom a frame or more after the command, and
+ * a ratio sent at once showed the small map at the wrong zoom meanwhile (a flicker as the big map opened). How much of
+ * the map the plugin shows across its square (span, in map texture units) goes as 1 / its zoom: span * zoom is learned
+ * while the plugin is at the zoom it was told, and each map's zoom is then that over its own zoom, against the span
+ * drawn now. zs, zb: the small and big maps' zooms; zp: the plugin's, as told */
+static float g_zs, g_zb, g_zp, g_zC, g_zspan0, g_zlast; static int g_zpend; static void *g_ztex;
+EXPORT void mmn_zooms(float zs, float zb, float zp) { g_zs = zs; g_zb = zb; g_zp = zp; }
+static void zoom_learn(float span, void *tex) {
+    if (tex != g_ztex) { g_ztex = tex; g_zC = 0; g_zpend = 0; g_zlast = g_zp; }   /* (another map: learned again) */
+    if (g_zp != g_zlast) { g_zpend = 1; g_zspan0 = span; g_zlast = g_zp; }
+    if (g_zpend && (fabsf(span / g_zspan0 - 1) > 0.003f || ++g_zpend > 30)) g_zpend = 0;   /* (taken, or as good as) */
+    if (!g_zpend && g_zp > 0 && span > 0) g_zC = span * g_zp;
+}
+/* a map at zoom z: the plugin's pixels per its own, over psize / its size (the ratio as sent until learned) */
+static float zoom_k(float z, float span, float sent) { return g_zC > 0 && z > 0 && span > 0 ? (g_zC / z) / span : sent; }
+/* (for replay: a frame of the plugin drawing this span with these zooms told; the small and big maps' ratios) */
+EXPORT void mmn_test_zooms(float span, float zs, float zb, float zp, float *out) {
+    mmn_zooms(zs, zb, zp); zoom_learn(span, (void *)1);
+    out[0] = zoom_k(zs, span, zp / zs); out[1] = zoom_k(zb, span, zp / zb);
+}
 /* the big map (on): a square on the screen over everything, drawn after the game's interface, no window: its place
  * and size (canvas texels), its zoom against the plugin's, its opacity, its corners */
 static struct { int on, grid; float x, y, size, kz, alpha, radius, dot_k, dot_ol, arrow_k; } g_big = { .dot_k = 1, .arrow_k = 1 };
@@ -1058,7 +1078,7 @@ static void draw_after(void) {
         place_t b = g_hr.p;
         float h = g_big.size / 2;
         b.cx = g_big.x + h; b.cy = g_big.y + h; b.hx = b.hy = h; b.rr = fminf(g_big.radius, h);
-        b.k = g_hr.psize / g_big.size * g_big.kz;
+        b.k = g_hr.psize / g_big.size * zoom_k(g_zb, g_hr.span, g_big.kz);
         /* (north up, however the small map turns: the turn that puts the map's u across, from how the plugin draws it) */
         float t = atan2f(g_hr.m.g[0][2], g_hr.m.g[0][1]);
         b.c = cosf(t); b.s = sinf(t);
@@ -1314,7 +1334,9 @@ static void draw_ours_(void) {
     /* (a rectangle: the plugin told the larger side, its square, so it draws all the rectangle shows) */
     float size = g_lsize > 0 ? g_lsize : psize, height = g_lsize > 0 && g_lheight > 0 ? g_lheight : size;
     p.cx = g_lsize > 0 ? g_lx + size / 2 : p.pcx; p.cy = g_lsize > 0 ? g_ly + height / 2 : p.pcy;
-    p.hx = size / 2; p.hy = height / 2; p.k = psize / fmaxf(size, height) * g_kz;   /* (g_kz: its zoom against the plugin's) */
+    float span = sqrtf(m.g[0][1] * m.g[0][1] + m.g[0][2] * m.g[0][2]) * psize;
+    zoom_learn(span, mr->st.tex[0]); g_hr.span = span;
+    p.hx = size / 2; p.hy = height / 2; p.k = psize / fmaxf(size, height) * zoom_k(g_zs, span, g_kz);   /* (its zoom against the plugin's) */
     /* (the marks as the plugin draws them for a map the small map's size, whatever size it draws at: while the big map
      * is open it draws at that one's, and its dots and arrow with it) */
     p.mf = fmaxf(size, height) / psize;

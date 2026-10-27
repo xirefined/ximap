@@ -30,7 +30,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.18.8';
+addon.version   = '0.18.9';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -65,6 +65,7 @@ ffi.cdef[[
     void mmn_dot_kinds(int on, uint32_t monsters, uint32_t npcs, uint32_t players);
     void mmn_effect_restart(void);
     void mmn_view_zoom(float kz);
+    void mmn_zooms(float zs, float zb, float zp);
     void mmn_big(int on, float x, float y, float size, float kz, float alpha, float radius);
     void mmn_big_grid(int on);
     void mmn_big_marks(float dot, float outline, float arrow);
@@ -241,7 +242,7 @@ end
 local function sync_zoom()
     local zs, zb, zp = zooms();
     if (sent_zoom == nil or math.abs(sent_zoom - zp) > 0.004) then plugin.command(('/minimap zoom %.2f'):fmt(zp)); sent_zoom = zp; end
-    lib.mmn_view_zoom(zp / zs);
+    lib.mmn_view_zoom(zp / zs); lib.mmn_zooms(zs, zb, zp);
     if (big_shown() and st.cw > 0) then
         local bx, by, bs = big_box();
         lib.mmn_big(1, bx, by, bs, zp / zb, s.big_opacity or 0.85, 0); lib.mmn_big_grid(s.big_grid ~= false and 1 or 0);

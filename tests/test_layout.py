@@ -176,6 +176,11 @@ def main():
         r = subprocess.run([os.path.join(DLLDIR, 'replay.exe'), cap, os.path.join(OUT, 'h.bmp'), dll, 'replace', HD, 'hduiafter', 'restack'], capture_output=True, text=True, timeout=180, cwd=DLLDIR)
         check('hdui loaded after, minimapnative back above it: the line under the compass read', 'the line under the compass: ""' not in r.stdout)
 
+    # the big map opening: the plugin takes its new zoom frames after it is told; the small map's zoom held till then
+    r = subprocess.run([os.path.join(DLLDIR, 'replay.exe'), cap, os.path.join(OUT, 'z.bmp'), dll, 'zoomlag'], capture_output=True, text=True, timeout=180, cwd=DLLDIR)
+    check('zoom told, not yet taken: the small map unchanged (no flicker), then both as asked once taken',
+          'ZOOMLAG closed 1.000; told, not taken 1.000 2.000 / 1.000 2.000; taken 0.500 1.000' in r.stdout, r.stdout[-200:])
+
     # reloads with another hook over ours: none of ours left in the draw path once that hook is gone; while it stays,
     # one hop each (a jump to the next), and the map still drawn through them
     for opt, want in (('churn=30', (6, 0)), ('churnstay=20', (26, 20)), ('churnproto=20', (6, 0))):

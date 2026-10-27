@@ -84,6 +84,7 @@ ffi.load = function () return {
     mmn_effect_restart = function () effect_restarts = (effect_restarts or 0) + 1 end,
     mmn_moon = function (on, p, w) cfg.moon = { on, p, w } end,
     mmn_view_zoom = function (k) kz_sent = k end,
+    mmn_zooms = function (zs, zb, zp) zooms_sent = { zs, zb, zp } end,
     mmn_big_grid = function (on) grid_sent = on end,
     mmn_big_marks = function (d, o, a) bigmarks_sent = { d, o, a } end,
     mmn_big = function (on, x, y, sz, kz, a, r) big_sent = { on, x, y, sz, kz, a } end,

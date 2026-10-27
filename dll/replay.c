@@ -336,6 +336,16 @@ int main(int argc, char **argv) {
         datload(ffxi, NULL);
         printf("reloaded: uninstall %d (0: stays passing through), install %d\n", u, i);
     }
+    /* "zoomlag": the plugin told a new zoom as the big map opens, drawing at its old one a few frames: the ratios by
+     * what it draws */
+    for (int a = 4; a < argc; a++) if (!strcmp(argv[a], "zoomlag") && strcmp(argv[3], "-")) {
+        void (*tz)(float, float, float, float, float *) = (void *)GetProcAddress(GetModuleHandleA(argv[3]), "mmn_test_zooms");
+        float o[2], k1[2], k2[2], k3[2];
+        for (int i = 0; i < 3; i++) tz(0.4f, 2, 1, 2, o);         /* (closed: the plugin at the small map's zoom, 2) */
+        tz(0.4f, 2, 1, 1, k1); tz(0.4f, 2, 1, 1, k2);             /* (opened: told 1, still drawing at 2) */
+        tz(0.8f, 2, 1, 1, k3);                                    /* (taken: twice the span) */
+        printf("ZOOMLAG closed %.3f; told, not taken %.3f %.3f / %.3f %.3f; taken %.3f %.3f\n", o[0], k1[0], k1[1], k2[0], k2[1], k3[0], k3[1]);
+    }
     /* "churn=<n>" / "churnstay=<n>": reloads with a hook over ours, gone again or staying (it passes calls on) */
     for (int a = 4; a < argc; a++) { int n = 0, stay = 0;
         if (sscanf(argv[a], "churnproto=%d", &n) == 1) { stay = 1; g_fake_proto = 1; }
