@@ -75,6 +75,7 @@ ffi.load = function () return {
     mmn_label_forget = function () label_forgets = (label_forgets or 0) + 1 end,
     mmn_zoning = function (on) zoning_sent = on end,
     mmn_trace = function (p, n) return 1 end,
+    mmn_zonetrace = function (p) return 1 end,
     mmn_gdip_stats = function (o) o[0] = 1; o[1] = 100; o[2] = 0 end,
     mmn_hd_pack = function (p) hdpack_sent = p end, mmn_hd_read = function () return 0 end,
     mmn_dot_kinds = function (on, m, n, p) kinds_sent = { on, m, n, p } end,

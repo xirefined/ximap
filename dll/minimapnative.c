@@ -1440,7 +1440,22 @@ static float g_cmp_c[2]; static DWORD g_cmp_seen;   /* the dial's middle, last f
  * seen and the line showed; until the compass is back (or a minute), small quads in the line's band under where the
  * dial last was are not drawn */
 static int g_zoning; static DWORD g_zoning_at;
-EXPORT void mmn_zoning(int on) { g_zoning = on; g_zoning_at = GetTickCount(); }
+/* (a diagnosis, armed by /mmn zonetrace: from the next zoning for 40 seconds, each draw in the compass's area (and
+ * the line's band) written down with what decided it; "skip" lines for those not drawn) */
+static FILE *g_zt; static DWORD g_zt_from; static int g_zt_n;
+EXPORT int mmn_zonetrace(const char *path) {
+    if (g_zt) { fclose(g_zt); g_zt = NULL; }
+    g_zt = path ? fopen(path, "w") : NULL; g_zt_from = 0; g_zt_n = 0;
+    if (g_zt) { fprintf(g_zt, "ms frame bb zoning dial run plugin replace stride texw texh x0 y0 x1 y1 (canvas units) cmp_cx cmp_cy\n"); fflush(g_zt); }
+    return g_zt != NULL;
+}
+static int zt_on(void) {
+    if (!g_zt) return 0;
+    if (!g_zt_from) return 0;
+    if (GetTickCount() - g_zt_from > 40000 || g_zt_n > 20000) { fclose(g_zt); g_zt = NULL; return 0; }
+    return 1;
+}
+EXPORT void mmn_zoning(int on) { g_zoning = on; g_zoning_at = GetTickCount(); if (on && g_zt && !g_zt_from) g_zt_from = GetTickCount(); }
 static int g_cmp_last;                       /* the game drew its compass in the last frame */
 /* how much of the compass shows (0..1): the game animates it in and out, shrinking it or fading it; its dial's area
  * against its full area (the largest seen, or one it has kept for a couple of seconds: the interface's size may
@@ -1900,6 +1915,19 @@ static HRESULT hk_DrawPrimitiveUP_(int inst, IDirect3DDevice8 *self, D3DPRIMITIV
         for (UINT k = 0; k < nv; k++) { float *q = (float *)(scaled + k * stride); q[0] *= kx; q[1] *= ky; }
         v = scaled;
     }
+    if (zt_on() && nv && stride >= 16 && (g_cmp_c[0] != 0 || g_cmp_c[1] != 0) && g_cw && g_bbw) {
+        float k = g_rt_bb ? g_cw / (float)g_bbw : 1, x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
+        for (UINT i = 0; i < nv; i++) { const float *q = (const float *)((const uint8_t *)v + i * stride);
+            x0 = fminf(x0, q[0] * k); y0 = fminf(y0, q[1] * k); x1 = fmaxf(x1, q[0] * k); y1 = fmaxf(y1, q[1] * k); }
+        float cx = g_cmp_c[0], cy = g_cmp_c[1];
+        if (x1 >= cx - 100 && x0 <= cx + 270 && y1 >= cy - 60 && y0 <= cy + 60) {
+            IDirect3DBaseTexture8 *t = game_tex0(self); D3DSURFACE_DESC td; UINT tw = 0, th = 0;
+            if (t && IDirect3DBaseTexture8_GetType(t) == D3DRTYPE_TEXTURE && SUCCEEDED(IDirect3DTexture8_GetLevelDesc((IDirect3DTexture8 *)t, 0, &td))) { tw = td.Width; th = td.Height; }
+            fprintf(g_zt, "%lu %u %d %d %d %d %d %d %u %u %u %.1f %.1f %.1f %.1f %.1f %.1f\n", (unsigned long)(GetTickCount() - g_zt_from), g_presents, g_rt_bb, g_zoning, g_dial_seen, g_cmp_run, g_plugin, g_replace,
+                    stride, tw, th, x0, y0, x1, y1, cx, cy);
+            g_zt_n++;
+        }
+    }
     /* zoning, replacing the compass: the game draws its compass (its line: time, day, place, weather) while the zone
      * loads, without its dial in the canvas, or straight on the screen, where the compass's run is not seen; until it
      * draws it in the canvas again, nothing in the compass's area is drawn (the screen's pixels read as the canvas's
@@ -1910,8 +1938,10 @@ static HRESULT hk_DrawPrimitiveUP_(int inst, IDirect3DDevice8 *self, D3DPRIMITIV
         for (UINT i = 0; i < nv; i++) { const float *q = (const float *)((const uint8_t *)v + i * stride);
             x0 = fminf(x0, q[0] * k); y0 = fminf(y0, q[1] * k); x1 = fmaxf(x1, q[0] * k); y1 = fmaxf(y1, q[1] * k); }
         float cx = g_cmp_c[0], cy = g_cmp_c[1];
-        if (x1 - x0 <= 130 && y1 - y0 <= 100 && x0 >= cx - 90 && y0 >= cy - 50 && y1 <= cy + 44 && (x1 <= cx + 90 || (y0 >= cy + 18 && x1 <= cx + 260)))
+        if (x1 - x0 <= 130 && y1 - y0 <= 100 && x0 >= cx - 90 && y0 >= cy - 50 && y1 <= cy + 44 && (x1 <= cx + 90 || (y0 >= cy + 18 && x1 <= cx + 260))) {
+            if (zt_on()) { fprintf(g_zt, "  skip (zoning)\n"); }
             return D3D_OK;
+        }
     }
     /* the canvas: our draws go in once, right after the game's copy of the scene (or before its first draw) */
     if (!g_rt_bb && !g_drawn && g_rtw >= 640 && g_rtw < g_bbw) {
@@ -1971,7 +2001,7 @@ static HRESULT hk_DrawPrimitiveUP_(int inst, IDirect3DDevice8 *self, D3DPRIMITIV
             IDirect3DBaseTexture8 *t = game_tex0(self); int kk = t ? tex_kind(t) : -1;
             if (kk >= 0 && kk < DAT_TYPES) in = 0;
         }
-        if (in) return D3D_OK;
+        if (in) { if (zt_on()) fprintf(g_zt, "  skip (compass run)\n"); return D3D_OK; }
         rep_end();
     }
     /* the game's copy of the canvas onto the screen: the sharp map goes on the screen first */
@@ -2155,6 +2185,7 @@ static HRESULT hk_Present_(int inst, IDirect3DDevice8 *self, const RECT *a, cons
         }
     }
     if (!g_gp_slot[0] && (g_presents & 255) == 0) gdip_hook();   /* (the plugin loaded after us) */
+    if (g_zt && g_zt_from) { fprintf(g_zt, "-- frame %u ends\n", g_presents); fflush(g_zt); }
     g_cur ^= 1; frame_clear(&g_fr[g_cur]);       /* this frame's held draws are drawn in the next */
     g_presents++;
     label_frame();
