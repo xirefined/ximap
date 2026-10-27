@@ -1172,6 +1172,29 @@ static void uv_at(const maff_t *m, const place_t *p, float X, float Y, float o[2
     float px = p->pcx + (dx * p->c - dy * p->s) * p->k, py = p->pcy + (dx * p->s + dy * p->c) * p->k;
     o[0] = maff(m, 0, px, py); o[1] = maff(m, 1, px, py);
 }
+/* the squares band in its own terms (a along it, b out from the map) to ours, for edge e (top, bottom, left, right) */
+static void band_pt(int e, float a, float b, float x0, float y0, float x1, float y1, float o[2]) {
+    if (e == 0) { o[0] = a; o[1] = y0 - b; } else if (e == 1) { o[0] = a; o[1] = y1 + b; }
+    else if (e == 2) { o[0] = x0 - b; o[1] = a; } else { o[0] = x1 + b; o[1] = a; }
+}
+/* a polygon (a, b) cut to where A a + B b + C >= 0; its new count */
+static int band_clip(float p[8][2], int n, float A, float B, float C) {
+    float q[8][2]; int m = 0;
+    for (int i = 0; i < n && m < 7; i++) {
+        const float *u = p[i], *v = p[(i + 1) % n];
+        float fu = A * u[0] + B * u[1] + C, fv = A * v[0] + B * v[1] + C;
+        if (fu >= 0) { q[m][0] = u[0]; q[m][1] = u[1]; m++; }
+        if ((fu >= 0) != (fv >= 0) && m < 8) { float t = fu / (fu - fv); q[m][0] = u[0] + (v[0] - u[0]) * t; q[m][1] = u[1] + (v[1] - u[1]) * t; m++; }
+    }
+    memcpy(p, q, sizeof q);
+    return m;
+}
+/* a convex polygon of the band's, filled in one colour */
+static void band_fan(int e, float p[8][2], int n, float x0, float y0, float x1, float y1, DWORD c) {
+    vtx_t v[8]; DWORD cc = col(c);
+    for (int i = 0; i < n; i++) { float o[2]; band_pt(e, p[i][0], p[i][1], x0, y0, x1, y1, o); v[i] = (vtx_t){ o[0] * g_okx, o[1] * g_oky, 0, 1, cc, 0, 0 }; }
+    IDirect3DDevice8_DrawPrimitiveUP(g_dev, D3DPT_TRIANGLEFAN, n - 2, v, sizeof(vtx_t));
+}
 static float g_map_tw = 512, g_map_th = 512;   /* (the map's texture's size: its grid's lines are a texel wide) */
 static void draw_grid(const maff_t *m, const place_t *p) {
     if (!g_t[T_FONT]) return;
@@ -1210,43 +1233,52 @@ static void draw_grid(const maff_t *m, const place_t *p) {
         float off = dn > 1e-6f ? Wb * de / dn : 0;
         if (off > 2 * Wb) off = 2 * Wb; else if (off < -2 * Wb) off = -2 * Wb;
         float b0 = e == 0 ? y0 - W : e == 1 ? y1 : e == 2 ? x0 - Ws : x1;   /* (the band's outer and inner sides) */
-        float in = e == 0 ? y0 : e == 1 ? y1 : e == 2 ? x0 : x1, out = e == 0 ? y0 - W : e == 1 ? y1 + W : e == 2 ? x0 - Ws : x1 + Ws;
+        float lo = fminf(a0, a1), hi = fmaxf(a0, a1);
         for (int j = 0; j < 15; j++) {
             /* (the map's grid lines run down the middle of a texel: half a texel past the squares' edges) */
             float ua = (1 + 2 * j) / 32.0f + 0.5f / (axis ? g_map_th : g_map_tw), ub = ua + 1 / 16.0f;
             float s0 = a0 + (ua - t0) / (t1 - t0) * (a1 - a0), s1 = a0 + (ub - t0) / (t1 - t0) * (a1 - a0);
             if (s0 > s1) { float t = s0; s0 = s1; s1 = t; }
-            float lo = fminf(a0, a1), hi = fmaxf(a0, a1);
-            float i0 = fmaxf(s0, lo), i1 = fminf(s1, hi), o0 = fminf(fmaxf(s0 + off, lo), hi), o1 = fminf(fmaxf(s1 + off, lo), hi);
-            if (i1 - i0 < 1 && o1 - o0 < 1) continue;
-            float P0[2], P1[2], P2[2], P3[2];     /* (inner side: i0, i1; outer side: o0, o1) */
-            if (across) { P0[0] = i0; P0[1] = in; P1[0] = i1; P1[1] = in; P2[0] = o0; P2[1] = out; P3[0] = o1; P3[1] = out; }
-            else { P0[0] = in; P0[1] = i0; P1[0] = in; P1[1] = i1; P2[0] = out; P2[1] = o0; P3[0] = out; P3[1] = o1; }
-            if (j & 1) { flat_states(); gquad(P0, P1, P2, P3, alt); }   /* (every other square a little different: a ruler) */
-            if (nd[e] < 16 && s0 > lo && s0 < hi) { div[e][nd[e]].pos = s0; div[e][nd[e]].off = off; div[e][nd[e]++].has = 1; }
+            /* (in the band's own terms: along it, a; out from the map, b (0 to Wb). Its ends are mitred: the corner
+             * squares split on their diagonals, half to each band, so the band reaches lo - b to hi + b) */
+            float poly[8][2] = { { s0, 0 }, { s1, 0 }, { s1 + off, Wb }, { s0 + off, Wb } }; int n = 4;
+            n = band_clip(poly, n, 1, 1, -lo);   /* (a + b >= lo) */
+            n = band_clip(poly, n, -1, 1, hi);   /* (a - b <= hi) */
+            if (n < 3) continue;
+            if (j & 1) { flat_states(); band_fan(e, poly, n, x0, y0, x1, y1, alt); }   /* (every other square a little different: a ruler) */
+            if (nd[e] < 16) { div[e][nd[e]].pos = s0; div[e][nd[e]].off = off; div[e][nd[e]++].has = 1; }
             char t[4]; if (axis) snprintf(t, sizeof t, "%d", j + 1); else snprintf(t, sizeof t, "%c", 'A' + j);
-            float tw = text_width(t, (int)strlen(t)) * tk, mid = (i0 + i1 + o0 + o1) / 4;
-            if (fminf(i1 - i0, o1 - o0) < tw + 2 && (i1 - i0 + o1 - o0) / 2 < tw + 4) continue;   /* (too little of it shows for its name) */
+            /* (its name in the band's middle, across and along: where the cell is at half the band's width) */
+            float m0 = fmaxf(s0 + off / 2, lo - Wb / 2), m1 = fminf(s1 + off / 2, hi + Wb / 2), mid = (m0 + m1) / 2;
+            float tw = text_width(t, (int)strlen(t)) * tk;
+            if (m1 - m0 < tw + 2) continue;      /* (too little of it shows for its name) */
             /* (the letters in the middle of the band, across and along: their glyphs 10 units tall) */
             if (across) draw_text((mid - tw / 2) * g_okx, (b0 + (W - 10 * tk) / 2) * g_oky, t, 1e9f, ink, tk * g_okx);
             else draw_text((b0 + Ws / 2 - tw / 2) * g_okx, (mid - 5 * tk) * g_oky, t, 1e9f, ink, tk * g_okx);
         }
     }
-    if (g_big.band_border) {                      /* (a border: round the band, along the map's edge, and at each division) */
+    if (g_big.band_border) {                      /* (a border: round the band, along the map's edge, at each division, on the mitres) */
         flat_states();
         float lw = 0.75f;
         gline(x0 - Ws, y0 - W, x1 + Ws, y0 - W, lw, line); gline(x0 - Ws, y1 + W, x1 + Ws, y1 + W, lw, line);
         gline(x0 - Ws, y0 - W, x0 - Ws, y1 + W, lw, line); gline(x1 + Ws, y0 - W, x1 + Ws, y1 + W, lw, line);
         gline(x0, y0, x1, y0, lw, line); gline(x0, y1, x1, y1, lw, line); gline(x0, y0, x0, y1, lw, line); gline(x1, y0, x1, y1, lw, line);
+        gline(x0, y0, x0 - Ws, y0 - W, lw, line); gline(x1, y0, x1 + Ws, y0 - W, lw, line);
+        gline(x0, y1, x0 - Ws, y1 + W, lw, line); gline(x1, y1, x1 + Ws, y1 + W, lw, line);
         for (int e = 0; e < 4; e++) for (int i = 0; i < nd[e]; i++) {
-            /* (a division leaving its band's end before the band's outer side (it leans): cut there, not run on into
-             * the corner) */
+            /* (a division, clipped as the cells are: to its band, mitred at the corners) */
             float lo = e < 2 ? x0 : y0, hi = e < 2 ? x1 : y1, Wb = e < 2 ? W : Ws;
-            float sp = div[e][i].pos, so = sp + div[e][i].off, t = 1;
-            if (so < lo) t = (lo - sp) / (so - sp); else if (so > hi) t = (hi - sp) / (so - sp);
-            float se = sp + (so - sp) * t, w = Wb * t;
-            if (e == 0) gline(sp, y0, se, y0 - w, lw, line); else if (e == 1) gline(sp, y1, se, y1 + w, lw, line);
-            else if (e == 2) gline(x0, sp, x0 - w, se, lw, line); else gline(x1, sp, x1 + w, se, lw, line);
+            float l[8][2] = { { div[e][i].pos, 0 }, { div[e][i].pos + div[e][i].off, Wb } };
+            float ta = 0, tb = 1, da = l[1][0] - l[0][0], db = Wb;
+            /* (a + b >= lo and a - b <= hi along the line a = pos + da t, b = db t) */
+            float f0 = l[0][0] - lo, fd = da + db;
+            if (fabsf(fd) > 1e-6f) { float tt = -f0 / fd; if (fd > 0) ta = fmaxf(ta, tt); else tb = fminf(tb, tt); } else if (f0 < 0) continue;
+            float g0 = hi - l[0][0], gd = db - da;
+            if (fabsf(gd) > 1e-6f) { float tt = -g0 / gd; if (gd > 0) ta = fmaxf(ta, tt); else tb = fminf(tb, tt); } else if (g0 < 0) continue;
+            if (tb - ta < 1e-3f) continue;
+            float pa[2], pb[2];
+            band_pt(e, l[0][0] + da * ta, db * ta, x0, y0, x1, y1, pa); band_pt(e, l[0][0] + da * tb, db * tb, x0, y0, x1, y1, pb);
+            gline(pa[0], pa[1], pb[0], pb[1], lw, line);
         }
     }
 }
