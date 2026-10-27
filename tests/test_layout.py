@@ -1,12 +1,22 @@
 """The DLL's window, laid out and drawn: in-game captures (hdui's /hdui capture, with the Minimap plugin's map in
 them) played through dll\\replay.exe with different options, and what it reports (the window's place, the map's,
 the buttons') and draws (pixels of the saved BMP) checked. Run: python tests\\test_layout.py [dll] [capture.txt]
-(defaults: the newest dll\\minimapnative-*.dll, and the newest capture in Ashita's hdui captures with the map)."""
+(defaults: the newest dll\\minimapnative-*.dll, and the newest capture in Ashita's hdui captures with the map).
+The captures' folder: MMN_CAPTURES, else MMN_ASHITA's addons\\hdui\\captures (the environment, or local.env beside
+README.md; not committed)."""
 import glob, os, re, shutil, struct, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DLLDIR = os.path.join(os.path.dirname(HERE), 'dll')
-CAPTURES = r'C:\Games\FFXI\ashita\addons\hdui\captures'
+def local_env():
+    """local.env's MMN_ settings (KEY=value lines) into the environment, where it has none of its own"""
+    p = os.path.join(os.path.dirname(HERE), 'local.env')
+    if os.path.exists(p):
+        for line in open(p, encoding='utf-8'):
+            k, _, v = line.strip().partition('=')
+            if k.startswith('MMN_') and v and not os.environ.get(k): os.environ[k] = v.strip()
+local_env()
+CAPTURES = os.environ.get('MMN_CAPTURES') or (os.path.join(os.environ['MMN_ASHITA'], 'addons', 'hdui', 'captures') if os.environ.get('MMN_ASHITA') else '')
 OUT = tempfile.mkdtemp(prefix='mmn_layout_')
 # the map placed by minimapnative, away from the canvas's edges (canvas texels), as the addon does
 PLACE = ['x=400', 'y=150', 'size=107', 'pad=8', 'forcemap']

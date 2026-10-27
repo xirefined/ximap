@@ -253,7 +253,7 @@ int main(int argc, char **argv) {
         /* the window pieces from the game's files: dat=<the game's folder> (where ROM is); type=1..8 the window type */
         unsigned (*datload)(const char *, int *) = (void *)GetProcAddress(m, "mmn_dat_load");
         void (*wtype)(int) = (void *)GetProcAddress(m, "mmn_window_type");
-        const char *ffxi = "C:\\Games\\FFXI\\SquareEnix\\FINAL FANTASY XI";
+        const char *ffxi = getenv("MMN_FFXI") ? getenv("MMN_FFXI") : "";   /* (the game's folder: MMN_FFXI, or dat=) */
         for (int a = 4; a < argc; a++) if (!strncmp(argv[a], "dat=", 4)) ffxi = argv[a] + 4;
         if (datload) { int sh = 0; unsigned mask = datload(ffxi, &sh); printf("game files: window pieces %08x, sheets %x\n", mask, sh); }
         for (int a = 4; a < argc; a++) if (!strncmp(argv[a], "type=", 5) && wtype) wtype(atoi(argv[a] + 5));
@@ -343,7 +343,7 @@ int main(int argc, char **argv) {
         int (*install)(void *) = (void *)GetProcAddress(m, "mmn_install");
         unsigned (*datload)(const char *, int *) = (void *)GetProcAddress(m, "mmn_dat_load");
         int u = uninstall(), i = install(dev);
-        const char *ffxi = "C:\\Games\\FFXI\\SquareEnix\\FINAL FANTASY XI";
+        const char *ffxi = getenv("MMN_FFXI") ? getenv("MMN_FFXI") : "";   /* (the game's folder: MMN_FFXI, or dat=) */
         for (int b = 4; b < argc; b++) if (!strncmp(argv[b], "dat=", 4)) ffxi = argv[b] + 4;
         datload(ffxi, NULL);
         printf("reloaded: uninstall %d (0: stays passing through), install %d\n", u, i);

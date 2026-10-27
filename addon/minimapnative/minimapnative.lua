@@ -30,9 +30,9 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.21.3';
+addon.version   = '0.21.4';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
-addon.link      = '';
+addon.link      = 'https://github.com/petreman/minimapnative';
 
 require 'common';
 local chat     = require 'chat';

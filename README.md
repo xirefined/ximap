@@ -59,9 +59,24 @@ under it and its letters, each a texel into the one before.
 
 ## Install and use
 
+From a release: extract `minimapnative-<version>.zip` into your Ashita v4 folder (it lands in
+`addons\minimapnative`), then `/addon load minimapnative` in game.
+
+From source:
+
 ```bash
 powershell -File tools\install.ps1
 ```
+
+Settings for your machine go in `local.env` beside this README (not committed), one `KEY=value` a line:
+
+| Key | For |
+|---|---|
+| `MMN_ASHITA` | The Ashita folder (a Windows path): where `install.ps1` copies the addon, and whose `addons\hdui\captures` the layout tests replay |
+| `MMN_FFXI` | The game's folder (where `ROM` is), for the DAT test and the replay tool; else the `SquareEnix\FINAL FANTASY XI` beside Ashita's |
+| `MMN_CAPTURES` | The captures to replay, if not under `MMN_ASHITA` |
+
+`bash tools/release.sh` (in WSL) packs `build/release/minimapnative-<version>.zip` for a release.
 
 builds the DLL (WSL with MinGW), runs the tests, and copies the addon to `ashita\addons\minimapnative` (a folder of
 its own). Then, in game (your steps):
