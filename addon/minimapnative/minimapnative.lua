@@ -30,7 +30,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.21.2';
+addon.version   = '0.21.3';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -70,7 +70,7 @@ ffi.cdef[[
     void mmn_label_forget(void);
     void mmn_zoning(int on);
     int mmn_trace(const char* path, int frames);
-    int mmn_zonetrace(const char* path);
+    int mmn_zonetrace(const char* path, int now);
     void mmn_gdip_stats(double* out);
     int mmn_hd_read(void);
     void mmn_effect_restart(void);
@@ -713,7 +713,10 @@ ashita.events.register('command', 'mmn_command', function (e)
     elseif (c == 'big' and lib ~= nil) then big = not big;   -- (the big map, open or closed)
     elseif (c == 'zonetrace' and lib ~= nil) then       -- (a diagnosis: the next zoning's draws in the compass's place)
         local path = dir .. '\\zonetrace.txt';
-        if (lib.mmn_zonetrace(path) ~= 0) then say('Tracing the next zoning (40 seconds from it) to ' .. path .. '.'); end
+        if (lib.mmn_zonetrace(path, 0) ~= 0) then say('Tracing the next zoning (40 seconds from it) to ' .. path .. '.'); end
+    elseif (c == 'areatrace' and lib ~= nil) then       -- (the same, from now: what is drawn in the compass's place)
+        local path = dir .. '\\areatrace.txt';
+        if (lib.mmn_zonetrace(path, 1) ~= 0) then say('Tracing the compass\'s place for 40 seconds to ' .. path .. '.'); end
     elseif (c == 'trace' and lib ~= nil) then           -- (a diagnosis: 5 seconds of the plugin's map as read, the big map open)
         local path = dir .. '\\trace.txt';
         if (lib.mmn_trace(path, 600) ~= 0) then say('Tracing the big map for 600 frames (open it, and move) to ' .. path .. '.'); end

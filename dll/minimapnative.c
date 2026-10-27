@@ -1443,10 +1443,11 @@ static int g_zoning; static DWORD g_zoning_at;
 /* (a diagnosis, armed by /mmn zonetrace: from the next zoning for 40 seconds, each draw in the compass's area (and
  * the line's band) written down with what decided it; "skip" lines for those not drawn) */
 static FILE *g_zt; static DWORD g_zt_from; static int g_zt_n;
-EXPORT int mmn_zonetrace(const char *path) {
+EXPORT int mmn_zonetrace(const char *path, int now) {
     if (g_zt) { fclose(g_zt); g_zt = NULL; }
     g_zt = path ? fopen(path, "w") : NULL; g_zt_from = 0; g_zt_n = 0;
-    if (g_zt) { fprintf(g_zt, "ms frame bb zoning dial run plugin replace stride texw texh x0 y0 x1 y1 (canvas units) cmp_cx cmp_cy\n"); fflush(g_zt); }
+    if (g_zt) { fprintf(g_zt, "ms frame bb zoning dial run plugin replace stride texw texh kind x0 y0 x1 y1 (canvas units) cmp_cx cmp_cy\n"); fflush(g_zt); }
+    if (g_zt && now) g_zt_from = GetTickCount();   /* (now: from this moment, not the next zoning) */
     return g_zt != NULL;
 }
 static int zt_on(void) {
@@ -1923,8 +1924,9 @@ static HRESULT hk_DrawPrimitiveUP_(int inst, IDirect3DDevice8 *self, D3DPRIMITIV
         if (x1 >= cx - 100 && x0 <= cx + 270 && y1 >= cy - 60 && y0 <= cy + 60) {
             IDirect3DBaseTexture8 *t = game_tex0(self); D3DSURFACE_DESC td; UINT tw = 0, th = 0;
             if (t && IDirect3DBaseTexture8_GetType(t) == D3DRTYPE_TEXTURE && SUCCEEDED(IDirect3DTexture8_GetLevelDesc((IDirect3DTexture8 *)t, 0, &td))) { tw = td.Width; th = td.Height; }
-            fprintf(g_zt, "%lu %u %d %d %d %d %d %d %u %u %u %.1f %.1f %.1f %.1f %.1f %.1f\n", (unsigned long)(GetTickCount() - g_zt_from), g_presents, g_rt_bb, g_zoning, g_dial_seen, g_cmp_run, g_plugin, g_replace,
-                    stride, tw, th, x0, y0, x1, y1, cx, cy);
+            int kd = (!g_rt_bb && t && pt == D3DPT_TRIANGLESTRIP && count == 2) ? tex_kind(t) : -9;
+            fprintf(g_zt, "%lu %u %d %d %d %d %d %d %u %u %u %d %.1f %.1f %.1f %.1f %.1f %.1f\n", (unsigned long)(GetTickCount() - g_zt_from), g_presents, g_rt_bb, g_zoning, g_dial_seen, g_cmp_run, g_plugin, g_replace,
+                    stride, tw, th, kd, x0, y0, x1, y1, cx, cy);
             g_zt_n++;
         }
     }
