@@ -1172,19 +1172,21 @@ static void uv_at(const maff_t *m, const place_t *p, float X, float Y, float o[2
     float px = p->pcx + (dx * p->c - dy * p->s) * p->k, py = p->pcy + (dx * p->s + dy * p->c) * p->k;
     o[0] = maff(m, 0, px, py); o[1] = maff(m, 1, px, py);
 }
+static float g_map_tw = 512, g_map_th = 512;   /* (the map's texture's size: its grid's lines are a texel wide) */
 static void draw_grid(const maff_t *m, const place_t *p) {
     if (!g_t[T_FONT]) return;
     float x0 = p->cx - p->hx, y0 = p->cy - p->hy, x1 = p->cx + p->hx, y1 = p->cy + p->hy;
     float tk = 0.85f * g_text_k, W = 10 * tk + 3;  /* (the band: the letters' height and a little) */
+    float Ws = fmaxf(W, text_width("15", 2) * tk + 4);   /* (beside the map: as wide as two digits need) */
     /* its look: parchment (the map's own tan, dark brown letters and lines) or dark (the game's windows') */
     int parch = g_big.band_style == 1;
     DWORD base = parch ? 0xe8cdb98cu : 0xd0181c24u, alt = parch ? 0xe8b0966au : 0x40c0c8d8u, ink = 0xc0808080u,
           line = parch ? 0xff5a3c22u : 0xa0a0a8b8u;
     flat_states();
-    grect(x0 - W, y0 - W, x1 + W, y0, base);
-    grect(x0 - W, y1, x1 + W, y1 + W, base);
-    grect(x0 - W, y0, x0, y1, base);
-    grect(x1, y0, x1 + W, y1, base);
+    grect(x0 - Ws, y0 - W, x1 + Ws, y0, base);
+    grect(x0 - Ws, y1, x1 + Ws, y1 + W, base);
+    grect(x0 - Ws, y0, x0, y1, base);
+    grect(x1, y0, x1 + Ws, y1, base);
     float c0[2], cx1[2], cy1[2];                  /* (how the map's u, v change a texel across, a texel down) */
     uv_at(m, p, p->cx, p->cy, c0); uv_at(m, p, p->cx + 1, p->cy, cx1); uv_at(m, p, p->cx, p->cy + 1, cy1);
     struct { float pos, off; int has; } div[4][16]; int nd[4] = { 0 };
@@ -1204,12 +1206,14 @@ static void draw_grid(const maff_t *m, const place_t *p) {
         float nx = e == 2 ? -1 : e == 3 ? 1 : 0, ny = e == 0 ? -1 : e == 1 ? 1 : 0, ex = across ? 1 : 0, ey = across ? 0 : 1;
         float dn = dx * nx + dy * ny, de = dx * ex + dy * ey;
         if (dn < 0) { dn = -dn; de = -de; }
-        float off = dn > 1e-6f ? W * de / dn : 0;
-        if (off > 2 * W) off = 2 * W; else if (off < -2 * W) off = -2 * W;
-        float b0 = e == 0 ? y0 - W : e == 1 ? y1 : e == 2 ? x0 - W : x1;   /* (the band's outer and inner sides) */
-        float in = e == 0 ? y0 : e == 1 ? y1 : e == 2 ? x0 : x1, out = e == 0 ? y0 - W : e == 1 ? y1 + W : e == 2 ? x0 - W : x1 + W;
+        float Wb = across ? W : Ws;              /* (this band's width) */
+        float off = dn > 1e-6f ? Wb * de / dn : 0;
+        if (off > 2 * Wb) off = 2 * Wb; else if (off < -2 * Wb) off = -2 * Wb;
+        float b0 = e == 0 ? y0 - W : e == 1 ? y1 : e == 2 ? x0 - Ws : x1;   /* (the band's outer and inner sides) */
+        float in = e == 0 ? y0 : e == 1 ? y1 : e == 2 ? x0 : x1, out = e == 0 ? y0 - W : e == 1 ? y1 + W : e == 2 ? x0 - Ws : x1 + Ws;
         for (int j = 0; j < 15; j++) {
-            float ua = (1 + 2 * j) / 32.0f, ub = ua + 1 / 16.0f;
+            /* (the map's grid lines run down the middle of a texel: half a texel past the squares' edges) */
+            float ua = (1 + 2 * j) / 32.0f + 0.5f / (axis ? g_map_th : g_map_tw), ub = ua + 1 / 16.0f;
             float s0 = a0 + (ua - t0) / (t1 - t0) * (a1 - a0), s1 = a0 + (ub - t0) / (t1 - t0) * (a1 - a0);
             if (s0 > s1) { float t = s0; s0 = s1; s1 = t; }
             float lo = fminf(a0, a1), hi = fmaxf(a0, a1);
@@ -1225,19 +1229,24 @@ static void draw_grid(const maff_t *m, const place_t *p) {
             if (fminf(i1 - i0, o1 - o0) < tw + 2 && (i1 - i0 + o1 - o0) / 2 < tw + 4) continue;   /* (too little of it shows for its name) */
             float ty = 1.5f;                      /* (the letters' top, inside the band) */
             if (across) draw_text((mid - tw / 2) * g_okx, (b0 + ty) * g_oky, t, 1e9f, ink, tk * g_okx);
-            else draw_text((b0 + W / 2 - tw / 2) * g_okx, (mid - W / 2 + ty) * g_oky, t, 1e9f, ink, tk * g_okx);
+            else draw_text((b0 + Ws / 2 - tw / 2) * g_okx, (mid - W / 2 + ty) * g_oky, t, 1e9f, ink, tk * g_okx);
         }
     }
     if (g_big.band_border) {                      /* (a border: round the band, along the map's edge, and at each division) */
         flat_states();
         float lw = 0.75f;
-        gline(x0 - W, y0 - W, x1 + W, y0 - W, lw, line); gline(x0 - W, y1 + W, x1 + W, y1 + W, lw, line);
-        gline(x0 - W, y0 - W, x0 - W, y1 + W, lw, line); gline(x1 + W, y0 - W, x1 + W, y1 + W, lw, line);
+        gline(x0 - Ws, y0 - W, x1 + Ws, y0 - W, lw, line); gline(x0 - Ws, y1 + W, x1 + Ws, y1 + W, lw, line);
+        gline(x0 - Ws, y0 - W, x0 - Ws, y1 + W, lw, line); gline(x1 + Ws, y0 - W, x1 + Ws, y1 + W, lw, line);
         gline(x0, y0, x1, y0, lw, line); gline(x0, y1, x1, y1, lw, line); gline(x0, y0, x0, y1, lw, line); gline(x1, y0, x1, y1, lw, line);
         for (int e = 0; e < 4; e++) for (int i = 0; i < nd[e]; i++) {
-            float sp = div[e][i].pos, so = sp + div[e][i].off;
-            if (e == 0) gline(sp, y0, so, y0 - W, lw, line); else if (e == 1) gline(sp, y1, so, y1 + W, lw, line);
-            else if (e == 2) gline(x0, sp, x0 - W, so, lw, line); else gline(x1, sp, x1 + W, so, lw, line);
+            /* (a division leaving its band's end before the band's outer side (it leans): cut there, not run on into
+             * the corner) */
+            float lo = e < 2 ? x0 : y0, hi = e < 2 ? x1 : y1, Wb = e < 2 ? W : Ws;
+            float sp = div[e][i].pos, so = sp + div[e][i].off, t = 1;
+            if (so < lo) t = (lo - sp) / (so - sp); else if (so > hi) t = (hi - sp) / (so - sp);
+            float se = sp + (so - sp) * t, w = Wb * t;
+            if (e == 0) gline(sp, y0, se, y0 - w, lw, line); else if (e == 1) gline(sp, y1, se, y1 + w, lw, line);
+            else if (e == 2) gline(x0, sp, x0 - w, se, lw, line); else gline(x1, sp, x1 + w, se, lw, line);
         }
     }
 }
@@ -1271,7 +1280,11 @@ static void draw_after(void) {
         draw_marks(g_hr.f, g_hr.sx, g_hr.sy, &b);
         g_dot_k = kd; g_dot_ol = ko; g_arrow_k = ka;
         draw_track(&g_hr.m, &b, 0); draw_track(&g_hr.m, &b, 1);
-        if (g_big.grid) draw_grid(&g_hr.m, &b);
+        if (g_big.grid) {
+            D3DSURFACE_DESC td; IDirect3DBaseTexture8 *mt = g_hr.mr->st.tex[0];
+            if (mt && IDirect3DBaseTexture8_GetType(mt) == D3DRTYPE_TEXTURE && SUCCEEDED(IDirect3DTexture8_GetLevelDesc((IDirect3DTexture8 *)mt, 0, &td)) && td.Width && td.Height) { g_map_tw = td.Width; g_map_th = td.Height; }
+            draw_grid(&g_hr.m, &b);
+        }
         g_map_alpha = -1; g_marks_alpha = 1;
     }
     g_okx = g_oky = 1; g_alpha = a;

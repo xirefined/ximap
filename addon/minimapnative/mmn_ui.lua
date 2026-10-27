@@ -1,6 +1,6 @@
 --[[
 * minimapnative - the settings window (/mmn), in tabs: Window (its place, size, padding, look), Contents (what is in
-* it), Map (zoom, edge, compass, dots: the Minimap plugin's settings through its commands), Showing (how and when),
+* it), Map (zoom, edge, compass, dots: the Minimap plugin's settings through its commands), Big map, Showing (how and when),
 * Status. Resizable; its size is remembered by ImGui.
 --]]
 
@@ -261,35 +261,13 @@ local function tab_map(env, s, plugin)
         ch, v = fslider(o[2] .. '##mmn_o_' .. o[1], s.opacity[o[1]], 0, 1, '%.2f', 'How see-through, 0 to 1 (the window\'s own is under Window).');
         if (ch) then s.opacity[o[1]] = v; env.save(); env.resend(); end
     end
+end
 
-    head('Big map');
-    note('A large map in the middle of the screen, north up, over everything, with no window: play on underneath it. The small map stays where it is. The mouse wheel over it zooms it, apart from the small map.');
-    ch, v = fslider('Opacity##mmn_bigop', s.big_opacity or 0.85, 0.1, 1, '%.2f', 'How see-through the big map is. 1: solid.');
-    if (ch) then s.big_opacity = v; env.save(); end
-    ch, v = fslider('Dot size##mmn_bigdotk', s.big_dot_size or 1, 0.25, 3, '%.2f', "The big map's dots. 1: as the small map's at 1.");
-    if (ch) then s.big_dot_size = v; env.save(); end
-    ch, v = fslider('Dot outline##mmn_bigdotol', s.big_dot_outline or 0, 0, 3, '%.2f', "A dark ring round each of the big map's dots. 0: none.");
-    if (ch) then s.big_dot_outline = v; env.save(); end
-    ch, v = fslider('My arrow size##mmn_bigarrowk', s.big_arrow_size or 1, 0.25, 3, '%.2f', "Your arrow on the big map. 1: as the small map's at 1.");
-    if (ch) then s.big_arrow_size = v; env.save(); end
-    imgui.TextDisabled('Turned');
-    local bt = radios('mmn_bigturn_', s.big_turn or 'north', { { 'north', 'North up' }, { 'camera', 'With the camera' } },
-        'North up, or turned as the camera faces (its facing up). The squares round it follow either way.');
-    if (bt ~= nil) then s.big_turn = bt; env.save(); end
-    ch, v = check('Squares round it##mmn_biggrid', s.big_grid ~= false, "A band round the big map split at the map's squares, each with its letter (A to O) or number (1 to 15), so you can read a place's square at a glance.");
-    if (ch) then s.big_grid = v; env.save(); end
-    if (s.big_grid ~= false) then
-        imgui.Indent();
-        local bl = radios('mmn_bigband_', s.big_band or 'parchment', { { 'parchment', 'Parchment' }, { 'dark', 'Dark' } },
-            "The band's colours: the map's own parchment (dark brown letters), or dark as the game's windows.");
-        if (bl ~= nil) then s.big_band = bl; env.save(); end
-        ch, v = check('Border##mmn_bigbandb', s.big_band_border ~= false, 'A thin line round the band and at each square. Turned with the camera, the squares lean as the map\'s lines do.');
-        if (ch) then s.big_band_border = v; env.save(); end
-        imgui.Unindent();
-    end
-    ch, v = fslider('Vignette##mmn_bigvig', s.big_vignette or 0, 0, 1, '%.2f', "Darkening toward the big map's edges. 0: none.");
-    if (ch) then s.big_vignette = v; env.save(); end
-    ch, v = check('Open and close it with a key or button##mmn_bigbind', s.big_bind ~= false, 'The game does not see that key or button: with Start, the log-out window does not open.');
+local function tab_big(env, s)
+    note('A large map in the middle of the screen, over everything, with no window: play on underneath it. The small map stays as it is; the big one shows whatever hides the small one, but not on the game\'s own map screen.');
+
+    head('Opening it');
+    local ch, v = check('With a key or button##mmn_bigbind', s.big_bind ~= false, 'The game does not see that key or button: with Start, the log-out window does not open.');
     if (ch) then s.big_bind = v; env.save(); end
     local label = ui.capture and 'Press a key or button (Esc: none)'
         or ((s.big_pad or -1) >= 0 and ('Button: ' .. (PAD[s.big_pad] or tostring(s.big_pad))) or ('Key: ' .. vk_name(s.big_key or 0)));
@@ -298,6 +276,35 @@ local function tab_map(env, s, plugin)
     imgui.SameLine();
     if (imgui.Button('Open / close##mmn_bigopen') and env.run) then env.run('/mmn big'); end
     tip('As /mmn big.');
+    note('The mouse wheel over it zooms it, apart from the small map; its zoom is kept for each zone.');
+
+    head('Look');
+    ch, v = fslider('Opacity##mmn_bigop', s.big_opacity or 0.85, 0.1, 1, '%.2f', 'How see-through the big map is. 1: solid.');
+    if (ch) then s.big_opacity = v; env.save(); end
+    local bt = radios('mmn_bigturn_', s.big_turn or 'north', { { 'north', 'North up' }, { 'camera', 'Turned with the camera' } },
+        'North up, or turned as the camera faces (its facing up). The squares round it follow either way.');
+    if (bt ~= nil) then s.big_turn = bt; env.save(); end
+    ch, v = fslider('Vignette##mmn_bigvig', s.big_vignette or 0, 0, 1, '%.2f', "Darkening toward the big map's edges. 0: none.");
+    if (ch) then s.big_vignette = v; env.save(); end
+
+    head('Dots and my arrow');
+    ch, v = fslider('Dot size##mmn_bigdotk', s.big_dot_size or 1, 0.25, 3, '%.2f', "The big map's dots. 1: as the small map's at 1.");
+    if (ch) then s.big_dot_size = v; env.save(); end
+    ch, v = fslider('Dot outline##mmn_bigdotol', s.big_dot_outline or 1, 0, 3, '%.2f', "A dark ring round each of the big map's dots. 0: none.");
+    if (ch) then s.big_dot_outline = v; env.save(); end
+    ch, v = fslider('My arrow size##mmn_bigarrowk', s.big_arrow_size or 1, 0.25, 3, '%.2f', "Your arrow on the big map (the plugin's, or the map screen's: Map, My arrow). 1: as the small map's at 1.");
+    if (ch) then s.big_arrow_size = v; env.save(); end
+
+    head('Squares round it');
+    ch, v = check('Shown##mmn_biggrid', s.big_grid ~= false, "A band round the big map split at the map's squares, each with its letter (A to O) or number (1 to 15), so you can read a place's square at a glance. Turned, the squares lean as the map's lines do.");
+    if (ch) then s.big_grid = v; env.save(); end
+    if (s.big_grid ~= false) then
+        local bl = radios('mmn_bigband_', s.big_band or 'parchment', { { 'parchment', 'Parchment' }, { 'dark', 'Dark' } },
+            "The band's colours: the map's own parchment, or dark as the game's windows.");
+        if (bl ~= nil) then s.big_band = bl; env.save(); end
+        ch, v = check('Border##mmn_bigbandb', s.big_band_border ~= false, 'A thin line round the band, along the map\'s edge and at each square.');
+        if (ch) then s.big_band_border = v; env.save(); end
+    end
 end
 
 local function tab_showing(env, s)
@@ -337,6 +344,7 @@ function ui.draw(env)
             if (tab('Window')) then tab_window(env, s); imgui.EndTabItem(); end
             if (tab('Contents')) then tab_contents(env, s); imgui.EndTabItem(); end
             if (tab('Map')) then tab_map(env, s, plugin); imgui.EndTabItem(); end
+            if (tab('Big map')) then tab_big(env, s); imgui.EndTabItem(); end
             if (tab('Showing')) then tab_showing(env, s); imgui.EndTabItem(); end
             if (tab('Status')) then tab_status(env); imgui.EndTabItem(); end
             imgui.EndTabBar();
