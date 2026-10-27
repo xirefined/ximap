@@ -183,6 +183,8 @@ end
 function control.resend() sent = nil; end
 -- the name of the game's window that has the cursor ('' for none)
 function control.menu_name() return menu_name(); end
+-- the game's map screen (or its region map, or Wide Scan's list) open
+function control.map_open() return state.map == true; end
 
 -- the zoom for each zone: set when entering a zone, and the plugin's own (minimap.ini) kept when leaving it
 function control.zone_in(s, zone, command)

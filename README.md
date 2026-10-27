@@ -155,7 +155,12 @@ toggle, and a key or another button instead, under "Big map" in `/mmn`, Map): a 
 shorter side, in its middle, north up, drawn after the game's interface so it is over everything, with no window and
 see-through by its "Opacity", so you can play on under it. Round it, a band split at the map's squares, each with its
 letter (A to O, above and below) or number (1 to 15, left and right), as the game's "(G-7)" counts them ("Squares
-round it"). The small map stays as it is. Its zoom is its own, kept for
+round it"). It stays shown whatever hides the small map, and hides only while the game's own map screen is open. Its
+dots, their outline and its arrow have their own sizes.
+
+The dots are the game's own map-screen orbs (on by default, "The game's map dots" in `/mmn`, Map): red for
+monsters, green for NPCs, blue for players (`markred`, `markgree`, `markblue`, read from the game's files, so hdui
+draws them in HD); which dot is which is told by the colour the plugin gives each. The small map stays as it is. Its zoom is its own, kept for
 each zone (until set, half the small map's); the mouse wheel over it changes it. While it is open the plugin draws at the
 zoom of the two that shows more, and each map is cropped and scaled from that. Its key is not seen by the game, except
 while the chat line is open (a button never is).

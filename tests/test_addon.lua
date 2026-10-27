@@ -69,7 +69,8 @@ local cfg = {}
 ffi.load = function () return {
     mmn_install = function () return 0 end, mmn_uninstall = function () return 1 end,
     mmn_config = function (on, pad, alpha, title) cfg = { on = on, pad = pad, alpha = alpha, title = ffi.string(title) } end,
-    mmn_dat_load = function (dir, sh) sh[0] = 255; return 0xffffffff end,
+    mmn_dat_load = function (dir, sh) sh[0] = 0x7ff; return 0xffffffff end,
+    mmn_dot_kinds = function (on, m, n, p) kinds_sent = { on, m, n, p } end,
     mmn_compass = function (on, l, t) cfg.compass = { on, l, t } end,
     mmn_label = function (on) cfg.label = on end,
     mmn_window_alpha = function (a) cfg.walpha = a end,
@@ -334,6 +335,15 @@ do                                               -- the big map: /mmn big, open 
     local sd = pad(4, 1); events.d3d_present()
     local su = pad(4, 0)
     check('Start (the default): the big map opens, the game sees neither press nor release (no log-out window)', sd.blocked and su.blocked and big_sent[1] == 1)
+    do                                           -- the game's map screen open: the big map hidden, back when it closes
+        local ctl = package.loaded['mmn_control']
+        ctl.menu_stand_in = 'map'; ctl.visible(settings_obj); events.d3d_present()
+        local hidden = big_sent[1] == 0
+        ctl.menu_stand_in = ''; ctl.visible(settings_obj); events.d3d_present()
+        check('the big map hidden while the game\'s map screen is open, shown again after', hidden and big_sent[1] == 1)
+        ctl.menu_stand_in = nil
+    end
+    check('the dots as the game\'s orbs, which is which by the plugin\'s colours', kinds_sent and kinds_sent[1] == 1 and kinds_sent[2] == 0xff0000)
     pad(4, 1); pad(4, 0); events.d3d_present()
     check('... Start again: closed', big_sent[1] == 0)
     events.command({ command = '/mmn', blocked = false }); package.loaded['mmn_ui'].capture = true

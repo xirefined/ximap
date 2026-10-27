@@ -170,7 +170,7 @@ static void read_bb(void) {
  * textures by their bytes (hdui's HD pack) knows these too. Where the device cannot make a DXT texture (the replay
  * tool under Windows' own d3d8 has no DXT3), the blocks are decoded to A8R8G8B8 instead. */
 #include "dat.h"
-enum { T_BG, T_LINE, T_CORNER, T_SIDE, T_TITLE, T_ROUND, T_FONT, T_CURSOR, T_ARROW, T_NEWS, T_DIAL, T_DAYS, NT };
+enum { T_BG, T_LINE, T_CORNER, T_SIDE, T_TITLE, T_ROUND, T_FONT, T_CURSOR, T_ARROW, T_NEWS, T_DIAL, T_DAYS, T_MRED, T_MGREEN, T_MBLUE, NT };
 static IDirect3DBaseTexture8 *g_t[NT];       /* drawn with now: the window type's four, then the sheets (not held here) */
 static IDirect3DTexture8 *g_wt[DAT_TYPES][4], *g_st[DAT_SHEETS];   /* made from the DAT (ours) */
 static int g_type;                           /* the window type drawn (0..7: types 1..8) */
@@ -249,7 +249,7 @@ static void textures_release(void) {
 /* (from the first frame after the DAT is read: the device is ready then) */
 static void textures_make(void) {
     if (g_made || !g_dat_read) return;
-    static const int WIN[4] = { DP_BG, DP_LINE, DP_CORNER, DP_SIDE }, SH[DAT_SHEETS] = { DP_TITLE, DP_ROUND, DP_FONT, DP_CURSOR, DP_ARROW, DP_NEWS, DP_DIAL, DP_DAYS };
+    static const int WIN[4] = { DP_BG, DP_LINE, DP_CORNER, DP_SIDE }, SH[DAT_SHEETS] = { DP_TITLE, DP_ROUND, DP_FONT, DP_CURSOR, DP_ARROW, DP_NEWS, DP_DIAL, DP_DAYS, DP_MRED, DP_MGREEN, DP_MBLUE };
     for (int t = 0; t < DAT_TYPES; t++) for (int i = 0; i < 4; i++) g_wt[t][i] = make_tex(&g_win_dat[t][i], WIN[i]);
     for (int i = 0; i < DAT_SHEETS; i++) g_st[i] = make_tex(&g_sheet_dat[i], SH[i]);
     for (int t = 0; t < DAT_TYPES; t++) if (g_win_dat[t][0].blocks && (g_bgpx[t] = malloc(128 * 128 * 4)) != NULL)
@@ -752,6 +752,21 @@ static void marks_flush(void) {
 /* the marks' look: the dots' size and the arrow's (1: the plugin's), and a dark outline round each dot (canvas texels,
  * 0 none): the dot drawn larger in black first, its own shape, under all the dots */
 static float g_dot_k = 1, g_arrow_k = 1, g_dot_ol = 0;
+/* the dots as the game's map screen draws them (on): its orbs, red for monsters, green for NPCs, blue for players
+ * (markred, markgree, markblue, from its files: hdui's HD ones where hdui is loaded). Which a dot is, by its colour:
+ * the plugin's colour for each (RGB) */
+static int g_orbs; static DWORD g_kind_rgb[3];
+EXPORT void mmn_dot_kinds(int on, DWORD monsters, DWORD npcs, DWORD players) {
+    g_orbs = on; g_kind_rgb[0] = monsters & 0xffffff; g_kind_rgb[1] = npcs & 0xffffff; g_kind_rgb[2] = players & 0xffffff;
+}
+static int dot_kind(DWORD c) {                   /* (0..2, or -1: none near enough, drawn as the plugin's) */
+    int best = -1, bd = 3 * 48 * 48;
+    for (int k = 0; k < 3; k++) {
+        int dr = (int)(c >> 16 & 255) - (int)(g_kind_rgb[k] >> 16 & 255), dg = (int)(c >> 8 & 255) - (int)(g_kind_rgb[k] >> 8 & 255), db = (int)(c & 255) - (int)(g_kind_rgb[k] & 255);
+        int d = dr * dr + dg * dg + db * db; if (d < bd) { bd = d; best = k; }
+    }
+    return best;
+}
 EXPORT void mmn_marks(float dot, float outline, float arrow) {
     g_dot_k = dot < 0.25f ? 0.25f : dot > 4 ? 4 : dot; g_arrow_k = arrow < 0.25f ? 0.25f : arrow > 4 ? 4 : arrow;
     g_dot_ol = outline < 0 ? 0 : outline > 6 ? 6 : outline;
@@ -764,7 +779,7 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
         dot[i] = t && IDirect3DBaseTexture8_GetType(t) == D3DRTYPE_TEXTURE && SUCCEEDED(IDirect3DTexture8_GetLevelDesc((IDirect3DTexture8 *)t, 0, &d)) && d.Width <= 8;
     }
     for (int pass = g_dot_ol > 0 ? 0 : 1; pass < 2; pass++) {   /* (0: the dots' outlines, 1: the marks) */
-    const states_t *last = NULL;
+    const states_t *last = NULL; int last_kind = -2;
     g_mk_n = 0;
     for (int i = 0; i < f->n; i++) {
         const rec_t *r = &f->r[i];
@@ -792,9 +807,34 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
             if (g_marks_alpha < 0.999f && r->stride >= 20) { DWORD *c = (DWORD *)(buf + o + 16); *c = (*c & 0xffffff) | (DWORD)((*c >> 24) * g_marks_alpha + 0.5f) << 24; }
         }
         int quad = r->pt == D3DPT_TRIANGLESTRIP && r->count == 2;
-        int same = last && !memcmp(&r->st, last, sizeof *last);
+        /* (a dot as the game's orb: its texture over the whole quad, white under it (black for its outline)) */
+        int kind = -1;
+        if (g_orbs && dot[i] && quad && r->stride >= 28 && g_t[T_MRED + 0]) {
+            kind = dot_kind(*(const DWORD *)(f->v + r->off + 16));
+            if (kind >= 0 && !g_t[T_MRED + kind]) kind = -1;
+        }
+        if (kind >= 0) for (UINT o = 0; o < r->bytes; o += r->stride) {
+            DWORD *c = (DWORD *)(buf + o + 16); float *q = (float *)(buf + o), *q0 = (float *)(f->v + r->off + o);
+            if (pass == 1) *c |= 0xffffff;
+            q[5] = q0[0] / sx > mx ? 1.0f : 0.0f; q[6] = q0[1] / sy > my ? 1.0f : 0.0f;
+        }
+        int same = last && !memcmp(&r->st, last, sizeof *last) && kind == last_kind;
         if (!same || !quad || r->stride != g_mk_stride || (g_mk_n + 6) * r->stride > sizeof g_mk_list) marks_flush();
-        if (!same) { states_set(&r->st); last = &r->st; }
+        if (!same) {
+            states_set(&r->st); last = &r->st; last_kind = kind;
+            if (kind >= 0) {                     /* (the orb's colours and shape, times the vertex's: the plugin's own dots take
+                                                    their colour from the vertex alone) */
+                IDirect3DDevice8 *d = g_dev;
+                IDirect3DDevice8_SetTexture(d, 0, g_t[T_MRED + kind]);
+                IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_COLOROP, D3DTOP_MODULATE);
+                IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+                IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_COLORARG2, D3DTA_DIFFUSE);
+                IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_ALPHAOP, D3DTOP_MODULATE);
+                IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_ALPHAARG1, D3DTA_TEXTURE);
+                IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_ALPHAARG2, D3DTA_DIFFUSE);
+                IDirect3DDevice8_SetTextureStageState(d, 1, D3DTSS_COLOROP, D3DTOP_DISABLE);
+            }
+        }
         if (quad) {                              /* (a strip's two triangles, 0 1 2 and 2 1 3, as a list) */
             static const int ix[6] = { 0, 1, 2, 2, 1, 3 };
             for (int q = 0; q < 6; q++) memcpy(g_mk_list + (g_mk_n + q) * r->stride, buf + ix[q] * r->stride, r->stride);
@@ -1367,6 +1407,8 @@ static void draw_ours_(void) {
         states_set(&keep); states_release(&keep);
         g_alpha = keep_alpha;
         g_self--;
+        /* (the big map shown all the same: the small map's sharp copy drawn see-through, the big one after it) */
+        if (g_big.on) { g_hr.on = 1; g_hr.f = f; g_hr.mr = mr; g_hr.mv = mv; g_hr.m = m; g_hr.p = p; g_hr.sx = sx; g_hr.sy = sy; g_hr.d = 0; }
         return;
     }
     g_alpha = a_all * g_win_k;

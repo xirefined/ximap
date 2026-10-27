@@ -225,6 +225,8 @@ local function tab_map(env, s, plugin)
     if (ch) then s.track_size = v; env.save(); end
 
     head('Dots');
+    ch, v = check("The game's map dots##mmn_gamedots", s.game_dots ~= false, "Monsters, NPCs and players as the game's map screen shows them: its red, green and blue orbs (in HD with hdui). Which is which by the colours below. Off: the plugin's own dots, in those colours.");
+    if (ch) then s.game_dots = v; env.save(); end
     ch, v = fslider('Dot size##mmn_dotk', s.dot_size or 1, 0.5, 3, '%.2f', 'Monsters, NPCs and players on the map. 1: the plugin\'s size.');
     if (ch) then s.dot_size = v; env.save(); end
     ch, v = fslider('Dot outline##mmn_dotol', s.dot_outline or 0, 0, 3, '%.2f', 'A dark ring round each dot, so it stands out on any part of the map. 0: none.');

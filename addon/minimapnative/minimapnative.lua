@@ -30,7 +30,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.18.7';
+addon.version   = '0.18.8';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -62,6 +62,7 @@ ffi.cdef[[
     void mmn_zone_pad(float p);
     void mmn_zone_wrap(int on);
     void mmn_marks(float dot, float outline, float arrow);
+    void mmn_dot_kinds(int on, uint32_t monsters, uint32_t npcs, uint32_t players);
     void mmn_effect_restart(void);
     void mmn_view_zoom(float kz);
     void mmn_big(int on, float x, float y, float size, float kz, float alpha, float radius);
@@ -125,6 +126,7 @@ local defaults = T{
     dot_size = 1,                             -- the map's dots (1: the plugin's size)
     dot_outline = 0,                          -- ... a dark outline round each (interface units, 0 none)
     arrow_size = 1,                           -- my arrow (1: the plugin's size)
+    game_dots = true,                         -- the dots as the game's map screen draws them: its red, green and blue orbs
     shift_drag = false,                       -- the map moved by Shift + drag, the settings window closed
     big_opacity = 0.85,                       -- the big map (/mmn big, or its key): how see-through
     big_zoom = T{},                           -- ... its zoom in each zone, apart from the small map's
@@ -228,16 +230,19 @@ local function big_box()
 end
 -- the two maps' zooms in this zone, and the plugin's: the one of the two that shows the most while the big map is open
 local sent_zoom = nil;
+-- (shown: open, and not while the game's own map screen is)
+local dot_kinds = nil;                         -- (the plugin's colours for monsters, NPCs, players: RGB)
+local function big_shown() return big and not control.map_open(); end
 local function zooms()
     local zs = tonumber(zone and s.zoom[tostring(zone)]) or tonumber(s.default_zoom) or 1;
     local zb = tonumber(zone and s.big_zoom[tostring(zone)]) or zs / 2;
-    return zs, zb, big and math.min(zs, zb) or zs;
+    return zs, zb, big_shown() and math.min(zs, zb) or zs;
 end
 local function sync_zoom()
     local zs, zb, zp = zooms();
     if (sent_zoom == nil or math.abs(sent_zoom - zp) > 0.004) then plugin.command(('/minimap zoom %.2f'):fmt(zp)); sent_zoom = zp; end
     lib.mmn_view_zoom(zp / zs);
-    if (big and st.cw > 0) then
+    if (big_shown() and st.cw > 0) then
         local bx, by, bs = big_box();
         lib.mmn_big(1, bx, by, bs, zp / zb, s.big_opacity or 0.85, 0); lib.mmn_big_grid(s.big_grid ~= false and 1 or 0);
         lib.mmn_big_marks(s.big_dot_size or 1, s.big_dot_outline or 0, s.big_arrow_size or 1);
@@ -283,7 +288,7 @@ local function place()
         local o = ffi.new('double[3]'); lib.mmn_placed(o, 3);
         if (o[2] > 0) then px, py = math.floor(o[0] * kk + 0.5), math.floor(o[1] * kk + 0.5); end
     end
-    if (big) then                               -- (the big map open: the plugin draws at its size and place, so the big map
+    if (big_shown()) then                       -- (the big map open: the plugin draws at its size and place, so the big map
         local gx, gy, gs = big_box();           -- is not the small one enlarged, nor its dots' places)
         scale = math.max(scale, gs * kk / plugin.MASK);
         px, py = math.floor(gx * kk + 0.5), math.floor(gy * kk + 0.5);
@@ -334,7 +339,7 @@ local function status_lines()
     if (lib == nil) then return { 'minimapnative is not running.' }; end
     if (not s.on) then out[#out + 1] = 'Off: the Minimap plugin draws its map itself.'; end
     if (not plugin.loaded()) then out[#out + 1] = 'The Minimap plugin is not loaded.'; end
-    if (st.dat ~= 0xffffffff or st.sheets ~= 255) then
+    if (st.dat ~= 0xffffffff or st.sheets ~= 0x7ff) then
         out[#out + 1] = ('Some of the game\'s window pieces could not be read from its files in %s\\ROM (window pieces %08x, sheets %x): the window is not drawn without them.'):fmt(st.ffxi or '?', st.dat or 0, st.sheets or 0);
     end
     out[#out + 1] = st.map and ('The map is in the game\'s interface (%dx%d interface units, %d x %d on screen).'):fmt(st.cw, st.ch, st.bw, st.bh)
@@ -534,6 +539,16 @@ present = function ()
     lib.mmn_zone_pad(s.zone_pad or -1);
     lib.mmn_zone_wrap(s.zone_wrap and 1 or 0);
     lib.mmn_marks(s.dot_size or 1, s.dot_outline or 0, s.arrow_size or 1);
+    -- (which dot is which: by the plugin's colour for each, read from its settings every few seconds)
+    if (dot_kinds == nil or os.clock() - dot_kinds.at > 3) then
+        local t = plugin.read_ini();
+        local function rgb(sec, r, g, b)
+            local e = t and t['entity.' .. sec];
+            return (tonumber(e and e.r) or r) * 65536 + (tonumber(e and e.g) or g) * 256 + (tonumber(e and e.b) or b);
+        end
+        dot_kinds = { at = os.clock(), rgb('monsters', 255, 0, 0), rgb('npcs', 0, 255, 0), rgb('players', 0, 0, 255) };
+    end
+    lib.mmn_dot_kinds(s.game_dots ~= false and 1 or 0, dot_kinds[1], dot_kinds[2], dot_kinds[3]);
     local mp, mw = moon_phase();
     lib.mmn_moon(s.label_moon and 1 or 0, mp, mw and 1 or 0);
     lib.mmn_label(s.replace_compass and 3 or ((s.label_time and 1 or 0) + (s.label_place and 2 or 0)));   -- (the compass's line: in the window, its only place)
@@ -630,7 +645,7 @@ ashita.events.register('mouse', 'mmn_mouse', function (e)
     if (drag_mouse(e)) then e.blocked = true; return; end
     local env = { s = s, zone = zone, ini = plugin.read_ini, command = plugin.command, save = save, sound = sound };
     if (e.message == 0x020A) then                -- (WM_MOUSEWHEEL: over the big map, its zoom; over the small one, its)
-        if (big and st.cw > 0) then
+        if (big_shown() and st.cw > 0) then
             local bx, by, bs = big_box(); local kk = k();
             if (buttons.wheel(e, env, { x = bx * kk, y = by * kk, w = bs * kk, h = bs * kk, r = 6 * kk }, 'big_zoom', (select(2, zooms())))) then e.blocked = true; return; end
         end
