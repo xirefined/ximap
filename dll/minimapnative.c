@@ -22,7 +22,10 @@
  * Uninstall puts it back only while the slot still points here; otherwise this stays in that chain as a hop: its
  * function's first bytes become a jump straight to the next (no work of ours a call). A hop of ours that is on top
  * again (what was over it gone) is taken out whenever we install or uninstall, and a newly loaded copy asks the older
- * copies still loaded to take theirs out the same way (mmn_unwind), so reloads do not pile up in the draw path. Our own draws go through the device's vtable (the top of the chain) like any other call, and pass our
+ * copies still loaded to take theirs out the same way (mmn_unwind), so reloads do not pile up in the draw path.
+ * Under hooks that speak our addons' shared protocol (hdui 0.12.8+, xiperf, and ours: xi_chain_next, xi_chain_relink)
+ * we leave the chain altogether: the hook that calls ours is told to call what ours calls. Only where the walk down
+ * the chain meets a hook without it does ours stay, as a hop. Our own draws go through the device's vtable (the top of the chain) like any other call, and pass our
  * hooks by g_self; what the game set is asked of the device the same way (game_rt, game_tex0). So whatever is hooked
  * above or below (hdui, in either order) sees the same, and the load order does not matter.
  * The drawing's state lives on the game's render thread; the sound hooks run on the game's sound threads, and what they
@@ -1605,6 +1608,7 @@ static void put(int h, void *fn);
  * instance it buries) */
 static uint8_t g_orig[NH][MAXI][5];
 static char g_hop[NH][MAXI], g_hop_due[NH];
+static char g_out[NH][MAXI];               /* (an instance spliced out of its chain: nothing calls it) */
 static void hop_make(int h, int n) {
     if (g_hop[h][n]) return;
     uint8_t *c = g_hookfn[h][n]; DWORD old;
@@ -1623,16 +1627,66 @@ static void hop_undo(int h, int n) {
     VirtualProtect(c, 5, old, &old); FlushInstructionCache(GetCurrentProcess(), c, 5);
     g_hop[h][n] = 0;
 }
+/* --- the shared protocol: our addons' DLLs (hdui, minimapnative, xiperf) each answer for their own hook functions ----
+ *   int xi_chain_next(void *hook, void **next)    1 and the function that hook calls next, or 0 (not one of ours)
+ *   int xi_chain_relink(void *hook, void *next)   1 once that hook calls next instead, or 0
+ * Each instance of ours is its own function, so a pointer is never ambiguous */
+static int ours(void *hook, int *ph, int *pn) {
+    for (int h = 0; h < NH; h++) for (int n = 0; n < g_top[h]; n++)
+        if (g_hookfn[h][n] == hook && !g_out[h][n]) { *ph = h; *pn = n; return 1; }
+    return 0;
+}
+EXPORT int xi_chain_next(void *hook, void **next) {
+    int h, n; if (!next || !ours(hook, &h, &n)) return 0;
+    *next = g_stack[h][n]; return 1;
+}
+EXPORT int xi_chain_relink(void *hook, void *next) {
+    int h, n; if (!next || !ours(hook, &h, &n)) return 0;
+    g_stack[h][n] = next;
+    if (g_hop[h][n]) {                           /* (a hop: its jump retargeted) */
+        uint8_t *c = g_hookfn[h][n]; DWORD old; int32_t rel = (int32_t)((uint8_t *)next - (c + 5));
+        if (VirtualProtect(c, 5, PAGE_EXECUTE_READWRITE, &old)) { memcpy(c + 1, &rel, 4); VirtualProtect(c, 5, old, &old); FlushInstructionCache(GetCurrentProcess(), c, 5); }
+    }
+    return 1;
+}
+typedef int (*chain_next_t)(void *, void **);
+typedef int (*chain_relink_t)(void *, void *);
+/* instance n of slot h out of its chain: walking down from the vtable, each hook's DLL asked what it calls next; the
+ * one that calls ours is told to call what ours calls. 0 where a hook does not answer (ours stays) */
+static int splice_out(int h, int n) {
+    void *mine = g_hookfn[h][n], *cur = g_vtbl[g_vi[h]];
+    for (int step = 0; step < 32 && cur && cur != mine; step++) {
+        HMODULE m = NULL;
+        if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)cur, &m) || !m) return 0;
+        chain_next_t nf = (chain_next_t)(void *)GetProcAddress(m, "xi_chain_next");
+        chain_relink_t rf = (chain_relink_t)(void *)GetProcAddress(m, "xi_chain_relink");
+        void *nx = NULL;
+        if (!nf || !rf || !nf(cur, &nx) || !nx) return 0;
+        if (nx == mine) return rf(cur, g_stack[h][n]);
+        cur = nx;
+    }
+    return 0;
+}
+/* an instance no longer working (something over it): out of the chain if the hooks above let it, else a hop */
+static void retire(int h, int n) {
+    if (g_out[h][n]) return;
+    if (splice_out(h, n)) { hop_undo(h, n); g_out[h][n] = 1; } else hop_make(h, n);
+}
 /* our instances on top of their slots, not working (uninstalled, or hops): taken out, each slot back to its next;
- * then what is left (something over it) made hops. Returns how many instances are still in chains */
+ * then what is left (something over it) spliced out or made hops. Returns how many instances are still in chains */
 static int unwind(void) {
     int left = 0;
     for (int h = 0; h < NH; h++) {
-        while (g_top[h] > 0 && g_vtbl[g_vi[h]] == g_hookfn[h][g_top[h] - 1] && (!g_active || g_hop[h][g_top[h] - 1])) {
-            g_top[h]--; put(h, g_stack[h][g_top[h]]); hop_undo(h, g_top[h]);
+        for (int again = 0; again < 2; again++) {
+            while (g_top[h] > 0 && (g_out[h][g_top[h] - 1] || (g_vtbl[g_vi[h]] == g_hookfn[h][g_top[h] - 1] && (!g_active || g_hop[h][g_top[h] - 1])))) {
+                g_top[h]--;
+                if (!g_out[h][g_top[h]]) put(h, g_stack[h][g_top[h]]);
+                hop_undo(h, g_top[h]); g_out[h][g_top[h]] = 0;
+            }
+            if (again) break;
+            for (int n = g_top[h] - (g_active ? 2 : 1); n >= 0; n--) retire(h, n);
         }
-        for (int n = 0; n < g_top[h] - (g_active ? 1 : 0); n++) hop_make(h, n);
-        left += g_top[h];
+        for (int n = 0; n < g_top[h]; n++) left += !g_out[h][n];
     }
     return left;
 }
@@ -1653,7 +1707,7 @@ EXPORT int mmn_restacks(void) { return g_restacks; }
 EXPORT void mmn_test_restack(void) { g_cover_frames = 1000; }
 static HRESULT hk_Present_(int inst, IDirect3DDevice8 *self, const RECT *a, const RECT *b, HWND w, const RGNDATA *r) {
     PASS(Present_t, H_PRESENT, self, a, b, w, r);
-    for (int h = 0; h < NH; h++) if (g_hop_due[h]) { g_hop_due[h] = 0; for (int n = 0; n < g_top[h] - 1; n++) if (h != H_PRESENT || n != inst) hop_make(h, n); }
+    for (int h = 0; h < NH; h++) if (g_hop_due[h]) { g_hop_due[h] = 0; for (int n = g_top[h] - 2; n >= 0; n--) retire(h, n); }
     if (g_prof) {                                /* (the frame's: ours since the last Present, the worst kept) */
         LONGLONG o = g_pf_total - g_pf_next; if (o - g_pf_mark > g_pf_max) g_pf_max = o - g_pf_mark; g_pf_mark = o; g_pf_frames++;
     }
@@ -1701,7 +1755,7 @@ static void put(int h, void *fn) {
 /* (for tests) out[0]: our instances in the chains, out[1]: of them hops (jumps) */
 EXPORT void mmn_hops(int *out) {
     out[0] = out[1] = 0;
-    for (int h = 0; h < NH; h++) { out[0] += g_top[h]; for (int n = 0; n < g_top[h]; n++) out[1] += g_hop[h][n]; }
+    for (int h = 0; h < NH; h++) for (int n = 0; n < g_top[h]; n++) { out[0] += !g_out[h][n]; out[1] += g_hop[h][n]; }
 }
 EXPORT int mmn_unwind(void) { return g_vtbl && !g_active ? unwind() : 0; }
 /* the other minimapnative DLLs still loaded (older versions, pinned): each asked to take its hops out */

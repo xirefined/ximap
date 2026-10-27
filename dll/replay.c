@@ -5,7 +5,8 @@
  * hdui:      hdui=<dll>,<sheet>,<glyphs>,<textures> (installed first, as loaded in order), hduiafter (after: hdui
  *            reloaded), restack (minimapnative back above it), reload (minimapnative unloaded and loaded again),
  *            churn=<n> (n times: a hook put over minimapnative's DrawPrimitiveUP, minimapnative unloaded, that hook
- *            gone, loaded again), churnstay=<n> (the same, the hook over it staying: one more each time)
+ *            gone, loaded again), churnstay=<n> (the same, the hook over it staying: one more each time),
+ *            churnproto=<n> (staying, and speaking the shared protocol: ours leaves the chains under them)
  * the files: dat=<the game's folder>, type=<1..8> with nofind (that window type, not the capture's)
  * the look:  pad=, title=<word|->, alpha=<0..1>, x= y= size= height= (canvas texels), pads=<l>,<t>,<r>,<b>,<under> (-1: pad's), radius=, border=<AARRGGBB>, bw=,
  *            vignette=<0..1>, frame=<0..1> (the window's opacity), text=<0.4..2>, nobuttons,
@@ -177,6 +178,16 @@ static HRESULT __stdcall fake_29(IDirect3DDevice8 *d, D3DPRIMITIVETYPE p, UINT c
 static HRESULT __stdcall fake_30(IDirect3DDevice8 *d, D3DPRIMITIVETYPE p, UINT c, const void *v, UINT st) { return ((fDPUP_t)g_fake_next[30])(d, p, c, v, st); }
 static HRESULT __stdcall fake_31(IDirect3DDevice8 *d, D3DPRIMITIVETYPE p, UINT c, const void *v, UINT st) { return ((fDPUP_t)g_fake_next[31])(d, p, c, v, st); }
 static void *g_fake[32] = { fake_0, fake_1, fake_2, fake_3, fake_4, fake_5, fake_6, fake_7, fake_8, fake_9, fake_10, fake_11, fake_12, fake_13, fake_14, fake_15, fake_16, fake_17, fake_18, fake_19, fake_20, fake_21, fake_22, fake_23, fake_24, fake_25, fake_26, fake_27, fake_28, fake_29, fake_30, fake_31 };
+/* the shared protocol (xi_chain_next, xi_chain_relink), for the fake hooks while churnproto has them speak it */
+static int g_fake_proto;
+__declspec(dllexport) int xi_chain_next(void *hook, void **next) {
+    for (int k = 0; k < 32 && g_fake_proto; k++) if (g_fake[k] == hook) { *next = g_fake_next[k]; return 1; }
+    return 0;
+}
+__declspec(dllexport) int xi_chain_relink(void *hook, void *next) {
+    for (int k = 0; k < 32 && g_fake_proto; k++) if (g_fake[k] == hook) { g_fake_next[k] = next; return 1; }
+    return 0;
+}
 int main(int argc, char **argv) {
     if (argc < 4) { printf("usage: replay capture.txt out.bmp <minimapnative.dll|-> [options] (the options: at the top of replay.c)\n"); return 2; }
     FILE *f = fopen(argv[1], "rb");
@@ -324,7 +335,8 @@ int main(int argc, char **argv) {
     }
     /* "churn=<n>" / "churnstay=<n>": reloads with a hook over ours, gone again or staying (it passes calls on) */
     for (int a = 4; a < argc; a++) { int n = 0, stay = 0;
-        if (sscanf(argv[a], "churn=%d", &n) != 1 && (stay = sscanf(argv[a], "churnstay=%d", &n) == 1) == 0) continue;
+        if (sscanf(argv[a], "churnproto=%d", &n) == 1) { stay = 1; g_fake_proto = 1; }
+        else if (sscanf(argv[a], "churn=%d", &n) != 1 && (stay = sscanf(argv[a], "churnstay=%d", &n) == 1) == 0) continue;
         HMODULE m = LoadLibraryA(argv[3]);
         int (*uninstall)(void) = (void *)GetProcAddress(m, "mmn_uninstall");
         int (*install)(void *) = (void *)GetProcAddress(m, "mmn_install");
@@ -340,8 +352,29 @@ int main(int argc, char **argv) {
             if (!stay) { VirtualProtect(&vt[slot], 4, PAGE_EXECUTE_READWRITE, &old); vt[slot] = g_fake_next[k]; VirtualProtect(&vt[slot], 4, old, &old); }
             i += install(dev) != 0;
         }
+        if (g_fake_proto) {                      /* (then the fakes, now under ours, leave as hdui does: through our exports) */
+            int gone = 0, len = 0;
+            for (int k = n - 1; k >= 0 && k < 32; k--) {
+                void *cur = vt[slot];
+                for (int step = 0; step < 64 && cur && cur != g_fake[k]; step++) {
+                    HMODULE cm = NULL; GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)cur, &cm);
+                    int (*nf)(void *, void **) = cm ? (void *)GetProcAddress(cm, "xi_chain_next") : NULL;
+                    int (*rf)(void *, void *) = cm ? (void *)GetProcAddress(cm, "xi_chain_relink") : NULL;
+                    void *nx = NULL; if (!nf || !rf || !nf(cur, &nx)) break;
+                    if (nx == g_fake[k]) { gone += rf(cur, g_fake_next[k]); break; }
+                    cur = nx;
+                }
+            }
+            for (void *cur = vt[slot]; cur && len < 64; len++) {   /* (the chain's hooks that answer, from the top) */
+                HMODULE cm = NULL; GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)cur, &cm);
+                int (*nf)(void *, void **) = cm ? (void *)GetProcAddress(cm, "xi_chain_next") : NULL;
+                void *nx = NULL; if (!nf || !nf(cur, &nx)) break;
+                cur = nx;
+            }
+            printf("PROTO the fakes under ours spliced out: %d, hooks answering in DrawPrimitiveUP's chain: %d\n", gone, len);
+        }
         int hc[2] = { -1, -1 }; if (hops) hops(hc);
-        printf("CHURN %d%s: left hops %d times, install failed %d, ours in the chains %d, of them hops %d\n", n, stay ? " (the hooks stay)" : "", u, i, hc[0], hc[1]);
+        printf("CHURN %d%s: left hops %d times, install failed %d, ours in the chains %d, of them hops %d\n", n, g_fake_proto ? " (the hooks stay, speaking the protocol)" : stay ? " (the hooks stay)" : "", u, i, hc[0], hc[1]);
     }
     IDirect3DSurface8 *bb = NULL, *zs = NULL;
     IDirect3DDevice8_GetRenderTarget(dev, &bb); IDirect3DDevice8_GetDepthStencilSurface(dev, &zs);

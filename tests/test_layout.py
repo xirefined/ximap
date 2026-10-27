@@ -178,11 +178,13 @@ def main():
 
     # reloads with another hook over ours: none of ours left in the draw path once that hook is gone; while it stays,
     # one hop each (a jump to the next), and the map still drawn through them
-    for opt, want in (('churn=30', (6, 0)), ('churnstay=20', (26, 20))):
+    for opt, want in (('churn=30', (6, 0)), ('churnstay=20', (26, 20)), ('churnproto=20', (6, 0))):
         r = subprocess.run([os.path.join(DLLDIR, 'replay.exe'), cap, os.path.join(OUT, 'c.bmp'), dll, opt], capture_output=True, text=True, timeout=180, cwd=DLLDIR)
         m = re.search(r'install failed (\d+), ours in the chains (\d+), of them hops (\d+)', r.stdout)
         check('%s: every install worked, %d of ours in the chains, %d of them hops; the map drawn' % (opt, want[0], want[1]),
               m and int(m.group(1)) == 0 and (int(m.group(2)), int(m.group(3))) == want and 'shown 1' in r.stdout, m and m.group(0))
+        if opt.startswith('churnproto'):         # (the shared protocol: hooks under ours leave through our exports too)
+            check('churnproto: the 20 hooks under ours left through our xi_chain exports, ours the only one left', "spliced out: 20, hooks answering in DrawPrimitiveUP's chain: 1" in r.stdout)
 
     # every capture with the map and the compass: replacing it, the window drawn in its place (its run of draws can be
     # broken by another draw between the dial's quads, which once left the window hidden)
