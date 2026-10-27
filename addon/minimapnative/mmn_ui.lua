@@ -125,6 +125,9 @@ local function tab_contents(env, s)
     imgui.SameLine();
     ch, v = check('Where you are##mmn_lplace', s.label_place, 'Your place on the map\'s grid, such as (K-7).');
     if (ch) then s.label_place = v; env.save(); end
+    imgui.SameLine();
+    ch, v = check('Moon phase##mmn_lmoon', s.label_moon, 'The moon after the time: a small moon lit as it is, and how full (100%: full, 0%: new). Lit on the right while waxing.');
+    if (ch) then s.label_moon = v; env.save(); end
     ch, v = check('Zoom buttons##mmn_buttons', s.buttons ~= false, 'A minus and a plus at the right of the bottom row. The mouse wheel over the map zooms either way.');
     if (ch) then s.buttons = v; env.save(); end
     if (s.buttons ~= false) then

@@ -1059,6 +1059,33 @@ static void label_frame(void) {
 /* --- text in the game's menu font (the line from under the compass, the tracked target's name) --------------------- */
 static char g_name[64];                      /* the tracked target's name ('': none) */
 static char g_zname[64];                     /* the zone's name, above the map ('': not shown) */
+/* the moon's phase in the bottom row, after the time: shown, how full (0..100), waxing (1) or waning (0) */
+static int g_moon_on, g_moon_pct, g_moon_wax;
+EXPORT void mmn_moon(int on, int pct, int waxing) { g_moon_on = on; g_moon_pct = pct < 0 ? 0 : pct > 100 ? 100 : pct; g_moon_wax = waxing; }
+static void flat_states(void);
+/* a small moon (s across, its top left x, y): the dark disc, and the lit part as the phase has it, growing from the
+ * right while waxing and going from the right while waning, its edge the terminator's ellipse */
+static void draw_moon(float x, float y, float s, float pct, int wax) {
+    enum { N = 24 };
+    float r = s / 2, cx = x + r, cy = y + r, f = pct / 100;
+    flat_states();
+    vtx_t v[2 * N + 2];
+    DWORD dark = col(0x80303848u), lit = col(0xe0f0ecd8u);
+    for (int i = 0; i <= N; i++) {               /* (the disc, as rows from top to bottom) */
+        float yy = -r + 2 * r * i / N, w = sqrtf(fmaxf(r * r - yy * yy, 0));
+        v[2 * i] = (vtx_t){ (cx - w) * g_okx, (cy + yy) * g_oky, 0, 1, dark, 0, 0 };
+        v[2 * i + 1] = (vtx_t){ (cx + w) * g_okx, (cy + yy) * g_oky, 0, 1, dark, 0, 0 };
+    }
+    strip(v, 2 * N + 2);
+    if (f <= 0.005f) return;
+    for (int i = 0; i <= N; i++) {               /* (the lit part: from the terminator to the lit side's edge) */
+        float yy = -r + 2 * r * i / N, w = sqrtf(fmaxf(r * r - yy * yy, 0)), t = (1 - 2 * f) * w;
+        float a = wax ? t : -w, b = wax ? w : -t;  /* (waxing: lit on the right; waning: on the left) */
+        v[2 * i] = (vtx_t){ (cx + a) * g_okx, (cy + yy) * g_oky, 0, 1, lit, 0, 0 };
+        v[2 * i + 1] = (vtx_t){ (cx + b) * g_okx, (cy + yy) * g_oky, 0, 1, lit, 0, 0 };
+    }
+    strip(v, 2 * N + 2);
+}
 EXPORT void mmn_zone_name(const char *s) { snprintf(g_zname, sizeof g_zname, "%s", s ? s : ""); }
 static float g_zpad = -1;                    /* the room above the zone's name and below it (-1: the window's padding) */
 EXPORT void mmn_zone_pad(float p) { g_zpad = p; }
@@ -1173,7 +1200,8 @@ static void draw_ours_(void) {
         if (g_label_on & 1) snprintf(ltime, sizeof ltime, "%.*s", tn, g_ltext);
         if ((g_label_on & 2) && b) snprintf(lplace, sizeof lplace, "%s", b);
     }
-    int lab = win && (ltime[0] || lplace[0] || lorb >= 0) && g_t[T_FONT];
+    char lmoon[8] = ""; if (g_moon_on) snprintf(lmoon, sizeof lmoon, "%d%%", g_moon_pct);
+    int lab = win && (ltime[0] || lplace[0] || lorb >= 0 || lmoon[0]) && g_t[T_FONT];
     int name = g_track.on && g_name[0] && g_t[T_FONT] && win;
     /* the text's size: the game's own times the size chosen (tk), whatever the window's width: never larger with a
      * wider window. Beside the buttons the line is smaller if it must be (tl); if it would be under three quarters of
@@ -1184,7 +1212,8 @@ static void draw_ours_(void) {
     float lx0 = X0 + 8, lx1 = beside ? X1 - 8 - BTN + 2 - BTN_STEP - 5 : X1 - 8;
     int lown = !beside;
     if (lab) {
-        float need = (lorb >= 0 ? 12 : 0) + (ltime[0] ? text_width(ltime, 99) : 0) + (ltime[0] && lplace[0] ? 6 : 0) + (lplace[0] ? text_width(lplace, 99) : 0);
+        float need = (lorb >= 0 ? 12 : 0) + (ltime[0] ? text_width(ltime, 99) : 0) + (ltime[0] && lplace[0] ? 6 : 0) + (lplace[0] ? text_width(lplace, 99) : 0)
+                   + (lmoon[0] ? 4 + 12 + text_width(lmoon, 99) : 0);
         if (need * tl > lx1 - lx0) {
             tl = (lx1 - lx0) / need;
             if (beside && tl < tk * 0.75f) { lown = 1; lx1 = X1 - 8; tl = fminf(tk, (lx1 - lx0) / need); }
@@ -1262,9 +1291,15 @@ static void draw_ours_(void) {
         }
         /* the time after the orb; the place in the middle of what is left (up to the buttons, or the window's edge) */
         if (ltime[0]) { draw_text(lx, ly, ltime, lx1, 0xc0808080, tl); lx += text_width(ltime, 99) * tl; }
+        if (lmoon[0]) {                          /* (the moon after the time: its disc, the orb's size, and how full) */
+            if (ltime[0] || lorb >= 0) lx += 4 * tl;
+            draw_moon(lx, ly + tl, 10 * tl, (float)g_moon_pct, g_moon_wax);
+            lx += 12 * tl;
+            draw_text(lx, ly, lmoon, lx1, 0xc0808080, tl); lx += text_width(lmoon, 99) * tl;
+        }
         if (lplace[0]) {
             float pw = text_width(lplace, 99) * tl;
-            float px = (ltime[0] || lorb >= 0) ? floorf(lx + fmaxf((lx1 - lx - pw) / 2, 2 * tl)) + 0.5f : lx;
+            float px = (ltime[0] || lorb >= 0 || lmoon[0]) ? floorf(lx + fmaxf((lx1 - lx - pw) / 2, 2 * tl)) + 0.5f : lx;
             draw_text(px, ly, lplace, lx1, 0xc0808080, tl);
         }
     }

@@ -30,7 +30,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.18.0';
+addon.version   = '0.18.1';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -63,6 +63,7 @@ ffi.cdef[[
     void mmn_zone_wrap(int on);
     void mmn_marks(float dot, float outline, float arrow);
     void mmn_effect_restart(void);
+    void mmn_moon(int on, int pct, int waxing);
     void mmn_prof(int on);
     int mmn_effect_length(void);
     int mmn_effect_info(double* out, int n);
@@ -113,6 +114,7 @@ local defaults = T{
     replace_compass = false,                  -- the map's window in the game's compass's place, instead of it (overrides)
     label_time = true,                        -- the game's day and time (under its compass) in the window
     label_place = true,                       -- ... and where you are ("(K-7)")
+    label_moon = false,                       -- ... and the moon's phase
     zone_name = false,                        -- the zone's name above the map, in the window
     zone_pad = -1,                            -- ... the room above it and below it (-1: the window's padding)
     zone_wrap = false,
@@ -146,6 +148,14 @@ local lib = nil;
 local dir = addon.path:gsub('[\\/]$', '');
 local dllname = ('minimapnative-%s.dll'):fmt(addon.version);
 local zone = nil;
+-- the moon's phase from the time: how full (0..100) and waxing; Vana'diel time 25 times Earth's from 2002-01-01
+-- 00:00 JST (Vana'diel year 886), the moon a cycle of 84 Vana'diel days, full at its start
+function moon_phase()
+    local m = math.floor((os.time() - 1009810800) * 25 / 60) + 886 * 518400;   -- (Vana'diel minutes)
+    local d = (math.floor(m / 1440) + 26) % 84;
+    if (d >= 42) then return math.floor(100 * (d - 42) / 42 + 0.5), true; end
+    return math.floor(100 * (1 - d / 42) + 0.5), false;
+end
 local zone_sent = nil;                           -- (the zone's name as last sent to the DLL)
 -- the zone's name (Ashita's resources), or ''
 local zone_text_of, zone_text_is = nil, '';      -- (the last one looked up)
@@ -486,6 +496,8 @@ present = function ()
     lib.mmn_zone_pad(s.zone_pad or -1);
     lib.mmn_zone_wrap(s.zone_wrap and 1 or 0);
     lib.mmn_marks(s.dot_size or 1, s.dot_outline or 0, s.arrow_size or 1);
+    local mp, mw = moon_phase();
+    lib.mmn_moon(s.label_moon and 1 or 0, mp, mw and 1 or 0);
     lib.mmn_label(s.replace_compass and 3 or ((s.label_time and 1 or 0) + (s.label_place and 2 or 0)));   -- (the compass's line: in the window, its only place)
     if (track.dirty and os.clock() - (track.saved or 0) > 10) then track.dirty = false; track.saved = os.clock(); save(); end
     local gv = lib.mmn_sound_volume(1);
@@ -581,7 +593,7 @@ ashita.events.register('command', 'mmn_command', function (e)
     elseif (c == 'buttons' and (v == 'on' or v == 'off')) then s.buttons = v == 'on'; save();
     elseif (c == 'compass' and (v == 'replace' or v == 'keep')) then s.replace_compass = v == 'replace'; save();
     elseif (c == 'frame' and tonumber(v)) then s.window_opacity = math.max(0, math.min(1, tonumber(v))); save();
-    elseif ((c == 'time' or c == 'place') and (v == 'on' or v == 'off')) then s['label_' .. c] = v == 'on'; save();
+    elseif ((c == 'time' or c == 'place' or c == 'moon') and (v == 'on' or v == 'off')) then s['label_' .. c] = v == 'on'; save();
     elseif (c == 'perf' and lib ~= nil) then
         lib.mmn_prof(1); perf = { t0 = os.clock(), lua = 0, max = 0, n = 0 };
         say('Measuring for ten seconds: play as usual (open menus, move about).');
@@ -601,5 +613,5 @@ ashita.events.register('command', 'mmn_command', function (e)
     elseif (c == 'text' and tonumber(v)) then s.text_size = math.max(0.4, math.min(2, tonumber(v))); save();
     elseif (c == 'compass' and (v == 'on' or v == 'off' or v == 'north')) then s.compass = v ~= 'off'; s.compass_north = v == 'north'; save();
     elseif (c == 'title' and v ~= nil) then s.title = v == 'none' and '' or table.concat(args, ' ', 3):gsub('[^%a ]', ''); save();
-    else say('/mmn, /mmn status, /mmn on | off, /mmn size <n>, /mmn height <n> | square, /mmn pad <n>, /mmn title <word> | none, /mmn radius <n>, /mmn vignette <0..1>, /mmn border <RRGGBB> | off, /mmn turn north | me | camera, /mmn buttons on | off, /mmn compass on | north | off | replace | keep, /mmn frame <0..1>, /mmn text <0.4..2>, /mmn effect game | fade | instant, /mmn time on | off, /mmn place on | off, /mmn zone on | off, /mmn zonepad <n> | -1, /mmn zonewrap on | off, /mmn perf, /mmn big'); end
+    else say('/mmn, /mmn status, /mmn on | off, /mmn size <n>, /mmn height <n> | square, /mmn pad <n>, /mmn title <word> | none, /mmn radius <n>, /mmn vignette <0..1>, /mmn border <RRGGBB> | off, /mmn turn north | me | camera, /mmn buttons on | off, /mmn compass on | north | off | replace | keep, /mmn frame <0..1>, /mmn text <0.4..2>, /mmn effect game | fade | instant, /mmn time on | off, /mmn place on | off, /mmn moon on | off, /mmn zone on | off, /mmn zonepad <n> | -1, /mmn zonewrap on | off, /mmn perf, /mmn big'); end
 end);

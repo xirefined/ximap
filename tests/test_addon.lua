@@ -81,6 +81,7 @@ ffi.load = function () return {
     mmn_zone_wrap = function (on) cfg.zwrap = on end,
     mmn_marks = function (d, o, a) cfg.marks = { d, o, a } end,
     mmn_effect_restart = function () effect_restarts = (effect_restarts or 0) + 1 end,
+    mmn_moon = function (on, p, w) cfg.moon = { on, p, w } end,
     mmn_prof = function (on) prof_on = on end,
     mmn_effect_length = function () return 25 end,
     mmn_effect_info = function (o, n) o[0] = 50; o[1] = 1; o[2] = 1; o[3] = 1; o[4] = 1; if n > 5 then o[5] = 2; o[6] = 240; o[7] = 50; o[8] = 50; o[9] = 1234 end return 10 end,
@@ -302,6 +303,15 @@ do
 end
 events.command({ command = '/mmn text 5', blocked = false }); events.d3d_present()
 check('/mmn text 5: no larger than 2', cfg.textk == 2)
+events.command({ command = '/mmn moon on', blocked = false }); events.d3d_present()
+check('/mmn moon on: the moon sent, 0..100', cfg.moon and cfg.moon[1] == 1 and cfg.moon[2] >= 0 and cfg.moon[2] <= 100)
+do                                               -- the moon's phase: full at the cycle's start, new halfway (Vana'diel days)
+    local real = os.time
+    os.time = function () return 1009810800 + math.floor((46 * 1440) * 60 / 25) end   -- (day 46: (886 * 360 + 46 + 26) % 84 = 0)
+    local p, w = moon_phase(); os.time = real
+    check('the moon: 100% at its cycle\'s start', p == 100 and w == false)
+end
+events.command({ command = '/mmn moon off', blocked = false }); events.d3d_present()
 do                                               -- the big map (a prototype): /mmn big, open and closed
     local was = cfg.layout and cfg.layout[3]
     events.command({ command = '/mmn big', blocked = false }); events.d3d_present()
