@@ -258,6 +258,12 @@ local function tab_map(env, s, plugin)
     note('A large map in the middle of the screen, north up, over everything, with no window: play on underneath it. The small map stays where it is. The mouse wheel over it zooms it, apart from the small map.');
     ch, v = fslider('Opacity##mmn_bigop', s.big_opacity or 0.85, 0.1, 1, '%.2f', 'How see-through the big map is. 1: solid.');
     if (ch) then s.big_opacity = v; env.save(); end
+    ch, v = fslider('Dot size##mmn_bigdotk', s.big_dot_size or 1, 0.25, 3, '%.2f', "The big map's dots. 1: as the small map's at 1.");
+    if (ch) then s.big_dot_size = v; env.save(); end
+    ch, v = fslider('Dot outline##mmn_bigdotol', s.big_dot_outline or 0, 0, 3, '%.2f', "A dark ring round each of the big map's dots. 0: none.");
+    if (ch) then s.big_dot_outline = v; env.save(); end
+    ch, v = fslider('My arrow size##mmn_bigarrowk', s.big_arrow_size or 1, 0.25, 3, '%.2f', "Your arrow on the big map. 1: as the small map's at 1.");
+    if (ch) then s.big_arrow_size = v; env.save(); end
     ch, v = check('Squares round it##mmn_biggrid', s.big_grid ~= false, "A band round the big map split at the map's squares, each with its letter (A to O) or number (1 to 15), so you can read a place's square at a glance.");
     if (ch) then s.big_grid = v; env.save(); end
     ch, v = check('Open and close it with a key or button##mmn_bigbind', s.big_bind ~= false, 'The game does not see that key or button: with Start, the log-out window does not open.');

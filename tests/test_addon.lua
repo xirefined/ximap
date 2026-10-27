@@ -84,6 +84,7 @@ ffi.load = function () return {
     mmn_moon = function (on, p, w) cfg.moon = { on, p, w } end,
     mmn_view_zoom = function (k) kz_sent = k end,
     mmn_big_grid = function (on) grid_sent = on end,
+    mmn_big_marks = function (d, o, a) bigmarks_sent = { d, o, a } end,
     mmn_big = function (on, x, y, sz, kz, a, r) big_sent = { on, x, y, sz, kz, a } end,
     mmn_prof = function (on) prof_on = on end,
     mmn_effect_length = function () return 25 end,
@@ -320,6 +321,7 @@ do                                               -- the big map: /mmn big, open 
     events.command({ command = '/mmn big', blocked = false }); events.d3d_present()
     check('/mmn big: a large square in the middle (70% of 568: 397) over everything, the small map where it was',
           big_sent and big_sent[1] == 1 and big_sent[4] == 397 and big_sent[2] == 306 and big_sent[3] == 85 and cfg.layout[3] == was and grid_sent == 1)
+    check("... its own dots' and arrow's sizes sent (outlined by default)", bigmarks_sent and bigmarks_sent[1] == 1 and bigmarks_sent[2] == 1 and bigmarks_sent[3] == 1)
     local zc = nil; for _, c in ipairs(commands) do if c:match('^/minimap zoom') then zc = c end end
     check('... its own zoom (half the small map\'s at first): the plugin at the one showing more, the small map at its own',
           big_sent[5] == 1 and math.abs(kz_sent - 0.5) < 1e-6 and zc ~= nil)

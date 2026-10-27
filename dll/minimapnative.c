@@ -652,7 +652,7 @@ static float crop_dist(float x, float y, float cx, float cy, float hx, float hy,
 
 /* where positions go: 1 in the canvas; on the screen (the sharp map, below), screen pixels per canvas texel */
 static float g_okx = 1, g_oky = 1;
-typedef struct { float cx, cy, hx, hy, rr; float pcx, pcy, k, c, s; } place_t;   /* ours (half its width, height); the plugin's middle; plugin per ours;
+typedef struct { float cx, cy, hx, hy, rr; float pcx, pcy, k, c, s, mf; } place_t;   /* ours (half its width, height); the plugin's middle; plugin per ours;
                                                                                 * the turn (cos, sin: clockwise on screen) */
 static void map_vertex(mvtx_t *o, float x, float y, const maff_t *m, const place_t *p, DWORD c) {
     float dx = x - p->cx, dy = y - p->cy;                       /* the same spot on the plugin's map (turned) */
@@ -783,7 +783,7 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
         float ox = (mx - p->pcx) / p->k, oy = (my - p->pcy) / p->k;   /* (turned back: the map turns, so do they) */
         float nx = p->cx + ox * p->c + oy * p->s, ny = p->cy - ox * p->s + oy * p->c;
         if (crop_dist(nx, ny, p->cx, p->cy, p->hx, p->hy, p->rr) > 0) continue;
-        float k = dot[i] ? g_dot_k : g_arrow_k;   /* (each about its own middle) */
+        float k = (dot[i] ? g_dot_k : g_arrow_k) * p->mf;   /* (each about its own middle; mf: the plugin's size to the small map's) */
         if (pass == 0) { float w = (x1 - x0) * k; k *= w > 0.01f ? (w + 2 * g_dot_ol) / w : 1; }
         for (UINT o = 0; o < r->bytes; o += r->stride) {
             float *q = (float *)(buf + o), dx = (q[0] - mx) * k, dy = (q[1] - my) * k;
@@ -908,13 +908,18 @@ static float g_kz = 1;
 EXPORT void mmn_view_zoom(float kz) { g_kz = kz > 0.01f ? kz : 1; }
 /* the big map (on): a square on the screen over everything, drawn after the game's interface, no window: its place
  * and size (canvas texels), its zoom against the plugin's, its opacity, its corners */
-static struct { int on, grid; float x, y, size, kz, alpha, radius; } g_big;
+static struct { int on, grid; float x, y, size, kz, alpha, radius, dot_k, dot_ol, arrow_k; } g_big = { .dot_k = 1, .arrow_k = 1 };
 EXPORT void mmn_big(int on, float x, float y, float size, float kz, float alpha, float radius) {
     g_big.on = on; g_big.x = x; g_big.y = y; g_big.size = size; g_big.kz = kz > 0.01f ? kz : 1;
     g_big.alpha = alpha < 0 ? 0 : alpha > 1 ? 1 : alpha; g_big.radius = radius < 0 ? 0 : radius;
 }
 /* the big map's grid band round it (on) */
 EXPORT void mmn_big_grid(int on) { g_big.grid = on; }
+/* the big map's dots' size, their outline, its arrow's size (as mmn_marks, for the small map) */
+EXPORT void mmn_big_marks(float dot, float outline, float arrow) {
+    g_big.dot_k = dot < 0.25f ? 0.25f : dot > 4 ? 4 : dot; g_big.arrow_k = arrow < 0.25f ? 0.25f : arrow > 4 ? 4 : arrow;
+    g_big.dot_ol = outline < 0 ? 0 : outline > 6 ? 6 : outline;
+}
 static void clear_alpha(const place_t *p, float d) {
     float o[NOUT][2];
     outline(p->cx, p->cy, p->hx, p->hy, p->rr, d, o);
@@ -1019,7 +1024,10 @@ static void draw_after(void) {
         b.c = cosf(t); b.s = sinf(t);
         g_alpha = g_big.alpha; g_map_alpha = g_big.alpha; g_marks_alpha = g_big.alpha;
         draw_map(g_hr.mr, g_hr.mv, &g_hr.m, &b);
+        float kd = g_dot_k, ko = g_dot_ol, ka = g_arrow_k;   /* (its own dots' and arrow's sizes) */
+        g_dot_k = g_big.dot_k; g_dot_ol = g_big.dot_ol; g_arrow_k = g_big.arrow_k;
         draw_marks(g_hr.f, g_hr.sx, g_hr.sy, &b);
+        g_dot_k = kd; g_dot_ol = ko; g_arrow_k = ka;
         draw_track(&g_hr.m, &b, 0); draw_track(&g_hr.m, &b, 1);
         if (g_big.grid) draw_grid(&g_hr.m, &b);
         g_map_alpha = -1; g_marks_alpha = 1;
@@ -1267,6 +1275,9 @@ static void draw_ours_(void) {
     float size = g_lsize > 0 ? g_lsize : psize, height = g_lsize > 0 && g_lheight > 0 ? g_lheight : size;
     p.cx = g_lsize > 0 ? g_lx + size / 2 : p.pcx; p.cy = g_lsize > 0 ? g_ly + height / 2 : p.pcy;
     p.hx = size / 2; p.hy = height / 2; p.k = psize / fmaxf(size, height) * g_kz;   /* (g_kz: its zoom against the plugin's) */
+    /* (the marks as the plugin draws them for a map the small map's size, whatever size it draws at: while the big map
+     * is open it draws at that one's, and its dots and arrow with it) */
+    p.mf = fmaxf(size, height) / psize;
     g_hr.psize = psize;
     /* the window as visible as the map: whoever fades the map (the addon's rules, the plugin, another addon), the
      * window fades with it */
