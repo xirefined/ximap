@@ -878,6 +878,37 @@ EXPORT void mmn_marks(float dot, float outline, float arrow) {
     g_dot_k = dot < 0.25f ? 0.25f : dot > 4 ? 4 : dot; g_arrow_k = arrow < 0.25f ? 0.25f : arrow > 4 ? 4 : arrow;
     g_dot_ol = outline < 0 ? 0 : outline > 6 ? 6 : outline;
 }
+/* my arrow's facing, smoothed: from its picture's bottom to its top (the plugin draws it pointing up in its picture),
+ * once a frame, eased toward the plugin's at a time constant of 35 ms; the turn to apply (radians) to the plugin's */
+static float g_arw_raw, g_arw_s; static unsigned g_arw_at; static LONGLONG g_arw_t; static int g_arw_have;
+static float arrow_smooth(const uint8_t *buf, UINT bytes, UINT stride) {
+    if (stride < 28) return 0;
+    float vmin = 1e9f, vmax = -1e9f, tx = 0, ty = 0, bx = 0, by = 0; int nt = 0, nb = 0;
+    for (UINT o = 0; o < bytes; o += stride) { float v = ((const float *)(buf + o))[6]; vmin = fminf(vmin, v); vmax = fmaxf(vmax, v); }
+    for (UINT o = 0; o < bytes; o += stride) {
+        const float *q = (const float *)(buf + o);
+        if (q[6] < (vmin + vmax) / 2) { tx += q[0]; ty += q[1]; nt++; } else { bx += q[0]; by += q[1]; nb++; }
+    }
+    if (!nt || !nb) return 0;
+    float a = atan2f(ty / nt - by / nb, tx / nt - bx / nb);
+    if (g_arw_at != g_presents) {                /* (once a frame: both maps draw the same arrow) */
+        LARGE_INTEGER now, qf; QueryPerformanceCounter(&now); QueryPerformanceFrequency(&qf);
+        float dt = g_arw_have ? (float)(now.QuadPart - g_arw_t) / (float)qf.QuadPart : 1;
+        g_arw_t = now.QuadPart; g_arw_at = g_presents;
+        if (!g_arw_have || dt > 0.5f) { g_arw_s = a; g_arw_have = 1; }
+        else {
+            float d = a - g_arw_s;
+            while (d > 3.14159265f) d -= 6.2831853f;
+            while (d < -3.14159265f) d += 6.2831853f;
+            g_arw_s += d * (1 - expf(-dt / 0.035f));
+        }
+        g_arw_raw = a;
+    }
+    float d = g_arw_s - g_arw_raw;
+    while (d > 3.14159265f) d -= 6.2831853f;
+    while (d < -3.14159265f) d += 6.2831853f;
+    return d;
+}
 static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
     static uint8_t buf[4 * 64 * 40];
     static signed char dot[MAXREC];              /* (each mark a dot (its texture tiny) or not: the arrow) */
@@ -901,7 +932,20 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
         if (x1 - x0 > p->k * fmaxf(p->hx, p->hy)) continue;               /* (larger than half the map: the plugin's frame, not a mark) */
         /* (my arrow: the plugin turns it about me, the plugin's middle, not about its picture's middle; that middle,
          * taken as a map place, went round me as I turned, the further the more our map is enlarged) */
-        if (!dot[i] && fabsf(mx - p->pcx) <= x1 - x0 && fabsf(my - p->pcy) <= x1 - x0) { mx = p->pcx; my = p->pcy; }
+        if (!dot[i] && fabsf(mx - p->pcx) <= x1 - x0 && fabsf(my - p->pcy) <= x1 - x0) {
+            mx = p->pcx; my = p->pcy;
+            /* (its turn smoothed: the plugin turns it as the game updates my facing, coarser than the frames and with
+             * small corrections, which the big map, drawing it several times larger, showed as shaking; turned about
+             * me by the smoothed angle less its own) */
+            float da = arrow_smooth(buf, r->bytes, r->stride);
+            if (fabsf(da) > 1e-5f) {
+                float c = cosf(da), sn = sinf(da);
+                for (UINT o = 0; o < r->bytes; o += r->stride) {
+                    float *q = (float *)(buf + o), ux = q[0] - mx, uy = q[1] - my;
+                    q[0] = mx + ux * c - uy * sn; q[1] = my + ux * sn + uy * c;
+                }
+            }
+        }
         float ox = (mx - p->pcx) / p->k, oy = (my - p->pcy) / p->k;   /* (turned back: the map turns, so do they) */
         float nx = p->cx + ox * p->c + oy * p->s, ny = p->cy - ox * p->s + oy * p->c;
         if (crop_dist(nx, ny, p->cx, p->cy, p->hx, p->hy, p->rr) > 0) continue;
