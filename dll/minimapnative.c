@@ -1098,6 +1098,22 @@ EXPORT void mmn_big(int on, float x, float y, float size, float kz, float alpha,
 }
 /* the big map's grid band round it (on) */
 EXPORT void mmn_big_grid(int on) { g_big.grid = on; }
+/* (a diagnosis: each frame's plugin map as read, and the big map as placed, written to a file for some frames) */
+static FILE *g_trace; static int g_trace_n;
+EXPORT int mmn_trace(const char *path, int frames) {
+    if (g_trace) { fclose(g_trace); g_trace = NULL; }
+    if (!path || frames <= 0) return 0;
+    g_trace = fopen(path, "w"); g_trace_n = frames;
+    if (g_trace) fprintf(g_trace, "frame ms pcx pcy psize span g00 g01 g02 g10 g11 g12 mp_u mp_v kz_small big_k big_turn\n");
+    return g_trace != NULL;
+}
+static void trace_line(const maff_t *m, const place_t *p, float psize, float span, float bk, float bt) {
+    if (!g_trace) return;
+    fprintf(g_trace, "%u %lu %.4f %.4f %.4f %.6f %.6f %.7f %.7f %.6f %.7f %.7f %.6f %.6f %.5f %.5f %.5f\n", g_presents, (unsigned long)GetTickCount(),
+            p->pcx, p->pcy, psize, span, m->g[0][0], m->g[0][1], m->g[0][2], m->g[1][0], m->g[1][1], m->g[1][2],
+            maff(m, 0, p->pcx, p->pcy), maff(m, 1, p->pcx, p->pcy), p->k, bk, bt);
+    if (--g_trace_n <= 0) { fclose(g_trace); g_trace = NULL; }
+}
 /* the big map turned with the camera (1), else north up */
 EXPORT void mmn_big_turn(int camera) { g_big.turn = camera; }
 /* the squares band's look (0 dark, 1 parchment), its border (on), the big map's vignette (0..1) */
@@ -1296,6 +1312,7 @@ static void draw_after(void) {
         float h = g_big.size / 2;
         b.cx = g_big.x + h; b.cy = g_big.y + h; b.hx = b.hy = h; b.rr = fminf(g_big.radius, h);
         b.k = g_hr.psize / g_big.size * zoom_k(g_zb, g_hr.span, g_big.kz);
+        { float tt = atan2f(g_hr.m.g[0][2], g_hr.m.g[0][1]); trace_line(&g_hr.m, &g_hr.p, g_hr.psize, g_hr.span, b.k, tt); }
         /* (north up, however the small map turns: the turn that puts the map's u across, from how the plugin draws it) */
         float t = atan2f(g_hr.m.g[0][2], g_hr.m.g[0][1]);
         if (g_big.turn) t += g_cam_test_on ? g_cam_test : atan2f(g_fwd[0], g_fwd[1]);   /* (with the camera: its facing up, as the small map's camera turn) */

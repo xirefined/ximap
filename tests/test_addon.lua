@@ -74,6 +74,7 @@ ffi.load = function () return {
     mmn_weather = function (on) weather_sent = on end, mmn_weather_now = function () return -1 end,
     mmn_label_forget = function () label_forgets = (label_forgets or 0) + 1 end,
     mmn_zoning = function (on) zoning_sent = on end,
+    mmn_trace = function (p, n) return 1 end,
     mmn_hd_pack = function (p) hdpack_sent = p end, mmn_hd_read = function () return 0 end,
     mmn_dot_kinds = function (on, m, n, p) kinds_sent = { on, m, n, p } end,
     mmn_compass = function (on, l, t) cfg.compass = { on, l, t } end,
@@ -342,6 +343,17 @@ do                                               -- the big map: /mmn big, open 
     events.command({ command = '/mmn big', blocked = false }); events.d3d_present()
     check('/mmn big again: closed, the small map\'s zoom the plugin\'s', big_sent[1] == 0 and kz_sent == 1)
     local sd = pad(4, 1); events.d3d_present()
+    do                                           -- the wheel over the big map (open): its own zoom, a step at a time, no error
+        local kk = 3840 / 1010
+        local cxp, cyp = (306 + 397 / 2) * kk, (85 + 397 / 2) * kk
+        local okw = true
+        for i = 1, 160 do                        -- (far in, then far out past where it stops)
+            local w = { message = 0x20A, x = cxp, y = cyp, delta = (i <= 80) and 120 or -120, blocked = false }
+            local ok, err = pcall(events.mouse, w); if not ok then okw = false; print('wheel error: ' .. tostring(err)) end
+            local ok2, err2 = pcall(events.d3d_present); if not ok2 then okw = false; print('present error: ' .. tostring(err2)) end
+        end
+        check('the wheel over the big map: no error', okw)
+    end
     local su = pad(4, 0)
     check('Start (the default): the big map opens, the game sees neither press nor release (no log-out window)', sd.blocked and su.blocked and big_sent[1] == 1)
     do                                           -- the game's map screen open: the big map hidden, back when it closes

@@ -30,7 +30,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.20.6';
+addon.version   = '0.20.7';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -69,6 +69,7 @@ ffi.cdef[[
     int mmn_weather_now(void);
     void mmn_label_forget(void);
     void mmn_zoning(int on);
+    int mmn_trace(const char* path, int frames);
     int mmn_hd_read(void);
     void mmn_effect_restart(void);
     void mmn_view_zoom(float kz);
@@ -705,6 +706,9 @@ ashita.events.register('command', 'mmn_command', function (e)
         say('Measuring for ten seconds: play as usual (open menus, move about).');
     elseif (c == 'zone' and (v == 'on' or v == 'off')) then s.zone_name = v == 'on'; save();
     elseif (c == 'big' and lib ~= nil) then big = not big;   -- (the big map, open or closed)
+    elseif (c == 'trace' and lib ~= nil) then           -- (a diagnosis: 5 seconds of the plugin's map as read, the big map open)
+        local path = dir .. '\\trace.txt';
+        if (lib.mmn_trace(path, 600) ~= 0) then say('Tracing the big map for 600 frames (open it, and move) to ' .. path .. '.'); end
     elseif (c == 'shiftdrag' and (v == 'on' or v == 'off')) then s.shift_drag = v == 'on'; save();
     elseif (c == 'zonewrap' and (v == 'on' or v == 'off')) then s.zone_wrap = v == 'on'; save();
     elseif (c == 'zonepad' and tonumber(v)) then s.zone_pad = math.max(-1, math.min(40, tonumber(v))); save();
