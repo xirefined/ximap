@@ -1176,8 +1176,8 @@ static float g_map_tw = 512, g_map_th = 512;   /* (the map's texture's size: its
 static void draw_grid(const maff_t *m, const place_t *p) {
     if (!g_t[T_FONT]) return;
     float x0 = p->cx - p->hx, y0 = p->cy - p->hy, x1 = p->cx + p->hx, y1 = p->cy + p->hy;
-    float tk = 0.85f * g_text_k, W = 10 * tk + 3;  /* (the band: the letters' height and a little) */
-    float Ws = fmaxf(W, text_width("15", 2) * tk + 4);   /* (beside the map: as wide as two digits need) */
+    /* (the band, all round alike: as wide as two digits need beside the map, and at least the letters' height) */
+    float tk = 0.85f * g_text_k, W = fmaxf(10 * tk + 3, text_width("15", 2) * tk + 4), Ws = W;
     /* its look: parchment (the map's own tan, dark brown letters and lines) or dark (the game's windows') */
     int parch = g_big.band_style == 1;
     DWORD base = parch ? 0xe8cdb98cu : 0xd0181c24u, alt = parch ? 0xe8b0966au : 0x40c0c8d8u, ink = 0xc0808080u,
@@ -1227,9 +1227,9 @@ static void draw_grid(const maff_t *m, const place_t *p) {
             char t[4]; if (axis) snprintf(t, sizeof t, "%d", j + 1); else snprintf(t, sizeof t, "%c", 'A' + j);
             float tw = text_width(t, (int)strlen(t)) * tk, mid = (i0 + i1 + o0 + o1) / 4;
             if (fminf(i1 - i0, o1 - o0) < tw + 2 && (i1 - i0 + o1 - o0) / 2 < tw + 4) continue;   /* (too little of it shows for its name) */
-            float ty = 1.5f;                      /* (the letters' top, inside the band) */
-            if (across) draw_text((mid - tw / 2) * g_okx, (b0 + ty) * g_oky, t, 1e9f, ink, tk * g_okx);
-            else draw_text((b0 + Ws / 2 - tw / 2) * g_okx, (mid - W / 2 + ty) * g_oky, t, 1e9f, ink, tk * g_okx);
+            /* (the letters in the middle of the band, across and along: their glyphs 10 units tall) */
+            if (across) draw_text((mid - tw / 2) * g_okx, (b0 + (W - 10 * tk) / 2) * g_oky, t, 1e9f, ink, tk * g_okx);
+            else draw_text((b0 + Ws / 2 - tw / 2) * g_okx, (mid - 5 * tk) * g_oky, t, 1e9f, ink, tk * g_okx);
         }
     }
     if (g_big.band_border) {                      /* (a border: round the band, along the map's edge, and at each division) */
