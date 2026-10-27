@@ -30,7 +30,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.19.10';
+addon.version   = '0.19.11';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -489,6 +489,7 @@ ashita.events.register('packet_in', 'mmn_packet_in', function (e)
     elseif (e.id == control.ZONE_IN) then
         zone = struct.unpack('H', e.data, 0x30 + 1);
         control.zone_in(s, zone, plugin.command);
+        if (lib ~= nil) then lib.mmn_zoning(1); end   -- (and arriving: the game's compass kept hidden till it is drawn in the canvas)
         sent_zoom = nil;                         -- (the plugin's zoom sent again, as the maps want it here)
     end
 end);

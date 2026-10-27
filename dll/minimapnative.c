@@ -1725,6 +1725,19 @@ static HRESULT hk_DrawPrimitiveUP_(int inst, IDirect3DDevice8 *self, D3DPRIMITIV
         for (UINT k = 0; k < nv; k++) { float *q = (float *)(scaled + k * stride); q[0] *= kx; q[1] *= ky; }
         v = scaled;
     }
+    /* zoning, replacing the compass: the game draws its compass (its line: time, day, place, weather) while the zone
+     * loads, without its dial in the canvas, or straight on the screen, where the compass's run is not seen; until it
+     * draws it in the canvas again, nothing in the compass's area is drawn (the screen's pixels read as the canvas's
+     * units) */
+    if (g_replace && g_zoning && !g_dial_seen && g_cw && g_bbw && (g_cmp_c[0] != 0 || g_cmp_c[1] != 0) && nv && pt == D3DPT_TRIANGLESTRIP && count == 2 &&
+        (g_rt_bb ? !g_plugin && stride == sizeof(vtx_t) : stride >= 20)) {   /* (on the screen: the game's interface, not the plugin's) */
+        float k = g_rt_bb ? g_cw / (float)g_bbw : 1, x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
+        for (UINT i = 0; i < nv; i++) { const float *q = (const float *)((const uint8_t *)v + i * stride);
+            x0 = fminf(x0, q[0] * k); y0 = fminf(y0, q[1] * k); x1 = fmaxf(x1, q[0] * k); y1 = fmaxf(y1, q[1] * k); }
+        float cx = g_cmp_c[0], cy = g_cmp_c[1];
+        if (x1 - x0 <= 130 && y1 - y0 <= 100 && x0 >= cx - 90 && y0 >= cy - 50 && y1 <= cy + 44 && (x1 <= cx + 90 || (y0 >= cy + 18 && x1 <= cx + 260)))
+            return D3D_OK;
+    }
     /* the canvas: our draws go in once, right after the game's copy of the scene (or before its first draw) */
     if (!g_rt_bb && !g_drawn && g_rtw >= 640 && g_rtw < g_bbw) {
         g_cw = g_rtw; g_ch = g_rth; g_drawn = 1;
@@ -1759,14 +1772,6 @@ static HRESULT hk_DrawPrimitiveUP_(int inst, IDirect3DDevice8 *self, D3DPRIMITIV
             if (g_dial_nq < NDQ) { g_dial_cum[g_dial_nq] = g_dial_area; if (g_dial_area > g_full_at[g_dial_nq]) g_full_at[g_dial_nq] = g_dial_area; }
             g_dial_nq++;
         }
-    }
-    /* zoning, replacing the compass: its line (text, orb, weather) drawn without its dial, not drawn */
-    if (!g_rt_bb && g_replace && g_zoning && !g_dial_seen && (g_cmp_c[0] != 0 || g_cmp_c[1] != 0) && nv && stride >= 28 && pt == D3DPT_TRIANGLESTRIP && count == 2) {
-        float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
-        for (UINT i = 0; i < nv; i++) { const float *q = (const float *)((const uint8_t *)v + i * stride);
-            x0 = fminf(x0, q[0]); y0 = fminf(y0, q[1]); x1 = fmaxf(x1, q[0]); y1 = fmaxf(y1, q[1]); }
-        float cx = g_cmp_c[0], cy = g_cmp_c[1];
-        if (x1 - x0 <= 20 && y1 - y0 <= 20 && x0 >= cx - 75 && x1 <= cx + 260 && y0 >= cy + 18 && y1 <= cy + 44) return D3D_OK;
     }
     /* the game's line under its compass: read (its glyphs and orb), to be shown in the map's window */
     if (!g_rt_bb && g_dial_seen && stride == sizeof(vtx_t) && pt == D3DPT_TRIANGLESTRIP && count == 2) {
