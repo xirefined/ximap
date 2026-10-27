@@ -266,6 +266,10 @@ local function tab_map(env, s, plugin)
     if (ch) then s.big_dot_outline = v; env.save(); end
     ch, v = fslider('My arrow size##mmn_bigarrowk', s.big_arrow_size or 1, 0.25, 3, '%.2f', "Your arrow on the big map. 1: as the small map's at 1.");
     if (ch) then s.big_arrow_size = v; env.save(); end
+    imgui.TextDisabled('Turned');
+    local bt = radios('mmn_bigturn_', s.big_turn or 'north', { { 'north', 'North up' }, { 'camera', 'With the camera' } },
+        'North up, or turned as the camera faces (its facing up). The squares round it follow either way.');
+    if (bt ~= nil) then s.big_turn = bt; env.save(); end
     ch, v = check('Squares round it##mmn_biggrid', s.big_grid ~= false, "A band round the big map split at the map's squares, each with its letter (A to O) or number (1 to 15), so you can read a place's square at a glance.");
     if (ch) then s.big_grid = v; env.save(); end
     ch, v = check('Open and close it with a key or button##mmn_bigbind', s.big_bind ~= false, 'The game does not see that key or button: with Start, the log-out window does not open.');

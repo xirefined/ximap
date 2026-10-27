@@ -30,7 +30,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.18.9';
+addon.version   = '0.19.0';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -68,6 +68,7 @@ ffi.cdef[[
     void mmn_zooms(float zs, float zb, float zp);
     void mmn_big(int on, float x, float y, float size, float kz, float alpha, float radius);
     void mmn_big_grid(int on);
+    void mmn_big_turn(int camera);
     void mmn_big_marks(float dot, float outline, float arrow);
     void mmn_moon(int on, int pct, int waxing);
     void mmn_prof(int on);
@@ -132,6 +133,7 @@ local defaults = T{
     big_opacity = 0.85,                       -- the big map (/mmn big, or its key): how see-through
     big_zoom = T{},                           -- ... its zoom in each zone, apart from the small map's
     big_grid = true,                          -- ... the map's squares (A-O, 1-15) in a band round it
+    big_turn = 'north',                       -- ... 'north' up, or turned with the 'camera'
     big_dot_size = 1,                         -- ... its dots, their outline, its arrow (as the small map's)
     big_dot_outline = 1,
     big_arrow_size = 1,
@@ -245,7 +247,7 @@ local function sync_zoom()
     lib.mmn_view_zoom(zp / zs); lib.mmn_zooms(zs, zb, zp);
     if (big_shown() and st.cw > 0) then
         local bx, by, bs = big_box();
-        lib.mmn_big(1, bx, by, bs, zp / zb, s.big_opacity or 0.85, 0); lib.mmn_big_grid(s.big_grid ~= false and 1 or 0);
+        lib.mmn_big(1, bx, by, bs, zp / zb, s.big_opacity or 0.85, 0); lib.mmn_big_grid(s.big_grid ~= false and 1 or 0); lib.mmn_big_turn(s.big_turn == 'camera' and 1 or 0);
         lib.mmn_big_marks(s.big_dot_size or 1, s.big_dot_outline or 0, s.big_arrow_size or 1);
     else lib.mmn_big(0, 0, 0, 0, 1, 1, 0); end
 end

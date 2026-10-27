@@ -968,13 +968,18 @@ EXPORT void mmn_test_zooms(float span, float zs, float zb, float zp, float *out)
 }
 /* the big map (on): a square on the screen over everything, drawn after the game's interface, no window: its place
  * and size (canvas texels), its zoom against the plugin's, its opacity, its corners */
-static struct { int on, grid; float x, y, size, kz, alpha, radius, dot_k, dot_ol, arrow_k; } g_big = { .dot_k = 1, .arrow_k = 1 };
+static struct { int on, grid, turn; float x, y, size, kz, alpha, radius, dot_k, dot_ol, arrow_k; } g_big = { .dot_k = 1, .arrow_k = 1 };
 EXPORT void mmn_big(int on, float x, float y, float size, float kz, float alpha, float radius) {
     g_big.on = on; g_big.x = x; g_big.y = y; g_big.size = size; g_big.kz = kz > 0.01f ? kz : 1;
     g_big.alpha = alpha < 0 ? 0 : alpha > 1 ? 1 : alpha; g_big.radius = radius < 0 ? 0 : radius;
 }
 /* the big map's grid band round it (on) */
 EXPORT void mmn_big_grid(int on) { g_big.grid = on; }
+/* the big map turned with the camera (1), else north up */
+EXPORT void mmn_big_turn(int camera) { g_big.turn = camera; }
+/* (for replay: the camera's facing, degrees from north, in place of the capture's) */
+static int g_cam_test_on; static float g_cam_test;
+EXPORT void mmn_test_camera(float deg) { g_cam_test_on = 1; g_cam_test = deg * 3.14159265f / 180; }
 /* the big map's dots' size, their outline, its arrow's size (as mmn_marks, for the small map) */
 EXPORT void mmn_big_marks(float dot, float outline, float arrow) {
     g_big.dot_k = dot < 0.25f ? 0.25f : dot > 4 ? 4 : dot; g_big.arrow_k = arrow < 0.25f ? 0.25f : arrow > 4 ? 4 : arrow;
@@ -1015,8 +1020,7 @@ static void draw_sharp(void) {
 }
 /* the big map's grid: the game's map squares (A to O across, 1 to 15 down: the map's image has a 1/32 margin, then
  * squares a 16th of it, as the game's "(G-7)" says; found against captures) as a band round the map, outside it,
- * split where each square's line meets the edge, each part with its letter (above, below) or number (left, right).
- * The map is north up (u across, v down) */
+ * split where each square's line meets the edge, each part with its letter or number, at any turn of the map */
 static float g_text_k;   /* (below: the text's size) */
 static float text_width(const char *s, int n);
 static void draw_text(float x, float y, const char *s, float xmax, DWORD c, float k);
@@ -1025,19 +1029,24 @@ static void draw_grid(const maff_t *m, const place_t *p) {
     if (!g_t[T_FONT]) return;
     float x0 = p->cx - p->hx, y0 = p->cy - p->hy, x1 = p->cx + p->hx, y1 = p->cy + p->hy;
     float tk = 0.85f * g_text_k, W = 10 * tk + 3;  /* (the band: the letters' height and a little) */
-    float c0[2], c1[2];                           /* (u, v at the map's top left, and their change a texel across, down) */
-    for (int ax = 0; ax < 2; ax++) {
-        float X = ax ? x1 : x0, Y = ax ? y1 : y0, dx = X - p->cx, dy = Y - p->cy;
-        float px = p->pcx + (dx * p->c - dy * p->s) * p->k, py = p->pcy + (dx * p->s + dy * p->c) * p->k;
-        (ax ? c1 : c0)[0] = maff(m, 0, px, py); (ax ? c1 : c0)[1] = maff(m, 1, px, py);
-    }
     flat_states();
     grect(x0 - W, y0 - W, x1 + W, y0, 0xd0181c24u);   /* (the band, dark) */
     grect(x0 - W, y1, x1 + W, y1 + W, 0xd0181c24u);
     grect(x0 - W, y0, x0, y1, 0xd0181c24u);
     grect(x1, y0, x1 + W, y1, 0xd0181c24u);
-    for (int axis = 0; axis < 2; axis++) {        /* (0: the columns, along the top and bottom; 1: the rows, left and right) */
-        float a0 = axis ? y0 : x0, a1 = axis ? y1 : x1, t0 = c0[axis], t1 = c1[axis];
+    /* each edge on its own (top, bottom, left, right): along it, the map's u and v change evenly, at any turn; it is
+     * split at the lines of whichever changes more along it (north up: the columns above and below, the rows beside) */
+    for (int e = 0; e < 4; e++) {
+        int across = e < 2;                       /* (top and bottom run across) */
+        float ex0 = e == 3 ? x1 : x0, ey0 = e == 1 ? y1 : y0, ex1 = e == 2 ? x0 : x1, ey1 = e == 0 ? y0 : y1;
+        float uv0[2], uv1[2];
+        for (int end = 0; end < 2; end++) {
+            float dx = (end ? ex1 : ex0) - p->cx, dy = (end ? ey1 : ey0) - p->cy;
+            float px = p->pcx + (dx * p->c - dy * p->s) * p->k, py = p->pcy + (dx * p->s + dy * p->c) * p->k;
+            (end ? uv1 : uv0)[0] = maff(m, 0, px, py); (end ? uv1 : uv0)[1] = maff(m, 1, px, py);
+        }
+        int axis = fabsf(uv1[0] - uv0[0]) >= fabsf(uv1[1] - uv0[1]) ? 0 : 1;   /* (0: the columns, A-O; 1: the rows, 1-15) */
+        float a0 = across ? ex0 : ey0, a1 = across ? ex1 : ey1, t0 = uv0[axis], t1 = uv1[axis];
         if (fabsf(t1 - t0) < 1e-6f) continue;
         for (int j = 0; j < 15; j++) {
             float ua = (1 + 2 * j) / 32.0f, ub = ua + 1 / 16.0f;
@@ -1045,23 +1054,18 @@ static void draw_grid(const maff_t *m, const place_t *p) {
             if (s0 > s1) { float t = s0; s0 = s1; s1 = t; }
             float v0 = fmaxf(s0, a0), v1 = fminf(s1, a1);
             if (v1 - v0 < 1) continue;
+            float b0 = e == 0 ? y0 - W : e == 1 ? y1 : e == 2 ? x0 - W : x1;   /* (the band's inner and outer side) */
             if (j & 1) {                              /* (every other square a little lighter: a ruler) */
                 flat_states();
                 DWORD c = 0x40c0c8d8u;
-                if (axis) { grect(x0 - W, v0, x0, v1, c); grect(x1, v0, x1 + W, v1, c); }
-                else { grect(v0, y0 - W, v1, y0, c); grect(v0, y1, v1, y1 + W, c); }
+                if (across) grect(v0, b0, v1, b0 + W, c); else grect(b0, v0, b0 + W, v1, c);
             }
             char t[4]; if (axis) snprintf(t, sizeof t, "%d", j + 1); else snprintf(t, sizeof t, "%c", 'A' + j);
             float tw = text_width(t, (int)strlen(t)) * tk, mid = (v0 + v1) / 2;
             if (v1 - v0 < tw + 2) continue;           /* (too little of the square shows for its name) */
             float ty = 1.5f;                          /* (the letters' top, inside the band) */
-            if (axis) {
-                draw_text((x0 - W / 2 - tw / 2) * g_okx, (mid - W / 2 + ty) * g_oky, t, 1e9f, 0xc0808080u, tk * g_okx);
-                draw_text((x1 + W / 2 - tw / 2) * g_okx, (mid - W / 2 + ty) * g_oky, t, 1e9f, 0xc0808080u, tk * g_okx);
-            } else {
-                draw_text((mid - tw / 2) * g_okx, (y0 - W + ty) * g_oky, t, 1e9f, 0xc0808080u, tk * g_okx);
-                draw_text((mid - tw / 2) * g_okx, (y1 + ty) * g_oky, t, 1e9f, 0xc0808080u, tk * g_okx);
-            }
+            if (across) draw_text((mid - tw / 2) * g_okx, (b0 + ty) * g_oky, t, 1e9f, 0xc0808080u, tk * g_okx);
+            else draw_text((b0 + W / 2 - tw / 2) * g_okx, (mid - W / 2 + ty) * g_oky, t, 1e9f, 0xc0808080u, tk * g_okx);
         }
     }
 }
@@ -1081,6 +1085,7 @@ static void draw_after(void) {
         b.k = g_hr.psize / g_big.size * zoom_k(g_zb, g_hr.span, g_big.kz);
         /* (north up, however the small map turns: the turn that puts the map's u across, from how the plugin draws it) */
         float t = atan2f(g_hr.m.g[0][2], g_hr.m.g[0][1]);
+        if (g_big.turn) t += g_cam_test_on ? g_cam_test : atan2f(g_fwd[0], g_fwd[1]);   /* (with the camera: its facing up, as the small map's camera turn) */
         b.c = cosf(t); b.s = sinf(t);
         g_alpha = g_big.alpha; g_map_alpha = g_big.alpha; g_marks_alpha = g_big.alpha;
         draw_map(g_hr.mr, g_hr.mv, &g_hr.m, &b);

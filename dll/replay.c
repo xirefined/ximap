@@ -16,7 +16,7 @@
  *            label=<text>,<orb> (_ for spaces), name=<text>, track=<du>,<dv>, replace, compass=<x>,<y>,
  * timing:    bench=<n> (the frame played n times), prof (minimapnative's own time a frame, from the third)
  * hdui:      hduistate=<n>,<steps a tick> (hdui's shared state, live and timing the Window Effect)
- *            marks=<dots' size>,<outline>,<arrow's size>, moon=<0..100>,<waxing>, bigview=<x>,<y>,<size>,<zoom ratio>,<opacity>, effect=<step>,<opening> (the Window Effect held at a step), zone=<text> (the zone's name above the map), zonepad=, zonewrap
+ *            marks=<dots' size>,<outline>,<arrow's size>, moon=<0..100>,<waxing>, bigview=<x>,<y>,<size>,<zoom ratio>,<opacity> (bigturn: with the camera), effect=<step>,<opening> (the Window Effect held at a step), zone=<text> (the zone's name above the map), zonepad=, zonewrap
  * The frame is played three times (the map is held from one frame and drawn in the next); the third is saved. A line
  * "LAYOUT window ... map ... buttons ..." reports where things went (tests\test_layout.py reads it). */
 #define COBJMACROS
@@ -282,6 +282,10 @@ int main(int argc, char **argv) {
             float bv[5]; if (bigf && sscanf(argv[a], "bigview=%f,%f,%f,%f,%f", &bv[0], &bv[1], &bv[2], &bv[3], &bv[4]) == 5) {
                 bigf(1, bv[0], bv[1], bv[2], bv[3], bv[4], 0);
                 void (*gridf)(int) = (void *)GetProcAddress(m, "mmn_big_grid"); if (gridf) gridf(1);   /* (with its grid) */
+                void (*turnf)(int) = (void *)GetProcAddress(m, "mmn_big_turn");
+                for (int b = 4; b < argc; b++) if (!strcmp(argv[b], "bigturn") && turnf) turnf(1);   /* (turned with the camera) */
+                void (*camf)(float) = (void *)GetProcAddress(m, "mmn_test_camera");
+                for (int b = 4; b < argc; b++) if (!strncmp(argv[b], "camera=", 7) && camf) camf((float)atof(argv[b] + 7));   /* (its facing, degrees) */
             }
             void (*kindf)(int, DWORD, DWORD, DWORD) = (void *)GetProcAddress(m, "mmn_dot_kinds");
             unsigned km, kn, kp; if (kindf && sscanf(argv[a], "orbs=%x,%x,%x", &km, &kn, &kp) == 3) kindf(1, km, kn, kp);   /* the game's orbs for the dots */
