@@ -73,6 +73,7 @@ ffi.load = function () return {
     mmn_player_arrow = function (g) parrow_sent = g end,
     mmn_weather = function (on) weather_sent = on end, mmn_weather_now = function () return -1 end,
     mmn_label_forget = function () label_forgets = (label_forgets or 0) + 1 end,
+    mmn_zoning = function (on) zoning_sent = on end,
     mmn_hd_pack = function (p) hdpack_sent = p end, mmn_hd_read = function () return 0 end,
     mmn_dot_kinds = function (on, m, n, p) kinds_sent = { on, m, n, p } end,
     mmn_compass = function (on, l, t) cfg.compass = { on, l, t } end,
@@ -177,6 +178,7 @@ events.command({ command = '/mmn turn me', blocked = false }); events.d3d_presen
 check('turn with me: the plugin turns it', cfg.turn == 0 and commands[#commands] == '/minimap rotatemap 1')
 events.command({ command = '/mmn status', blocked = false })
 events.packet_in({ id = 0x00B }); events.packet_in({ id = 0x00A, data = '' })
+check("zoning out: the old line forgotten, the DLL told (the game's line kept hidden till the compass is back)", label_forgets == 1 and zoning_sent == 1)
 for _ = 1, 2 do events.d3d_present() end
 local before = #commands
 events.mouse({ message = 0x200, x = 125, y = 205, blocked = false }); events.d3d_present()

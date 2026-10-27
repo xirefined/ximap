@@ -1273,6 +1273,11 @@ static int g_rep_drawn;                      /* this frame's window drawn where 
 static int g_rep_on; static float g_rep_prev; /* coming and going at once: the window there, and the compass's last measure */
 static int g_cmp_run;                        /* inside the compass's run of draws this frame */
 static float g_cmp_c[2]; static DWORD g_cmp_seen;   /* the dial's middle, last frame; when the game last drew its compass */
+/* zoning (replacing the compass): the game draws its compass's line for a moment without the dial, so the run is not
+ * seen and the line showed; until the compass is back (or a minute), small quads in the line's band under where the
+ * dial last was are not drawn */
+static int g_zoning; static DWORD g_zoning_at;
+EXPORT void mmn_zoning(int on) { g_zoning = on; g_zoning_at = GetTickCount(); }
 static int g_cmp_last;                       /* the game drew its compass in the last frame */
 /* how much of the compass shows (0..1): the game animates it in and out, shrinking it or fading it; its dial's area
  * against its full area (the largest seen, or one it has kept for a couple of seconds: the interface's size may
@@ -1312,7 +1317,8 @@ EXPORT int mmn_placed(double *out, int n) { for (int i = 0; i < n && i < 4; i++)
 
 /* at the end of a frame: its line, in order */
 static void label_frame(void) {
-    if (g_dial_seen && g_dial[2] > 0) { g_cmp_c[0] = g_dial[0] / g_dial[2]; g_cmp_c[1] = g_dial[1] / g_dial[2]; g_cmp_seen = GetTickCount(); }
+    if (g_dial_seen && g_dial[2] > 0) { g_cmp_c[0] = g_dial[0] / g_dial[2]; g_cmp_c[1] = g_dial[1] / g_dial[2]; g_cmp_seen = GetTickCount(); g_zoning = 0; }
+    if (g_zoning && GetTickCount() - g_zoning_at > 60000) g_zoning = 0;
     g_cmp_last = g_dial_seen && g_dial[2] > 0;
     if (!g_cmp_last) { g_rep_on = 0; g_rep_prev = 0; if (g_replace && g_eff_on) g_eff_want = 0; }   /* (no compass: it comes again from nothing) */
     if (g_cmp_last) {
@@ -1748,6 +1754,14 @@ static HRESULT hk_DrawPrimitiveUP_(int inst, IDirect3DDevice8 *self, D3DPRIMITIV
             if (g_dial_nq < NDQ) { g_dial_cum[g_dial_nq] = g_dial_area; if (g_dial_area > g_full_at[g_dial_nq]) g_full_at[g_dial_nq] = g_dial_area; }
             g_dial_nq++;
         }
+    }
+    /* zoning, replacing the compass: its line (text, orb, weather) drawn without its dial, not drawn */
+    if (!g_rt_bb && g_replace && g_zoning && !g_dial_seen && (g_cmp_c[0] != 0 || g_cmp_c[1] != 0) && nv && stride >= 28 && pt == D3DPT_TRIANGLESTRIP && count == 2) {
+        float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
+        for (UINT i = 0; i < nv; i++) { const float *q = (const float *)((const uint8_t *)v + i * stride);
+            x0 = fminf(x0, q[0]); y0 = fminf(y0, q[1]); x1 = fmaxf(x1, q[0]); y1 = fmaxf(y1, q[1]); }
+        float cx = g_cmp_c[0], cy = g_cmp_c[1];
+        if (x1 - x0 <= 20 && y1 - y0 <= 20 && x0 >= cx - 75 && x1 <= cx + 260 && y0 >= cy + 18 && y1 <= cy + 44) return D3D_OK;
     }
     /* the game's line under its compass: read (its glyphs and orb), to be shown in the map's window */
     if (!g_rt_bb && g_dial_seen && stride == sizeof(vtx_t) && pt == D3DPT_TRIANGLESTRIP && count == 2) {

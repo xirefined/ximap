@@ -30,7 +30,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.19.6';
+addon.version   = '0.19.7';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -68,6 +68,7 @@ ffi.cdef[[
     void mmn_weather(int on);
     int mmn_weather_now(void);
     void mmn_label_forget(void);
+    void mmn_zoning(int on);
     int mmn_hd_read(void);
     void mmn_effect_restart(void);
     void mmn_view_zoom(float kz);
@@ -483,7 +484,8 @@ ashita.events.register('packet_in', 'mmn_packet_in', function (e)
     track.packet_in(e);
     if (e.id == control.ZONE_OUT) then
         if (control.zone_out(s, zone, plugin.read_ini)) then save(); end
-        if (lib ~= nil) then lib.mmn_label_forget(); end   -- (the old zone's place, time and weather not shown in the new one)
+        if (lib ~= nil) then lib.mmn_label_forget(); lib.mmn_zoning(1); end   -- (the old zone's line not shown in the new one; the game's
+        -- own line, drawn for a moment without its compass while zoning, kept hidden replacing it, until the compass is back)
     elseif (e.id == control.ZONE_IN) then
         zone = struct.unpack('H', e.data, 0x30 + 1);
         control.zone_in(s, zone, plugin.command);
