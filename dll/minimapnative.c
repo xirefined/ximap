@@ -1623,6 +1623,7 @@ EXPORT void mmn_test_weather(int w) { g_weather = w; g_ltest = 1; }
 EXPORT void mmn_track_name(const char *name) { snprintf(g_name, sizeof g_name, "%s", name ? name : ""); }
 
 #include "soundwatch.h"
+#include "gdiphook.h"
 #include "buttons.h"
 #define NAME_ROOM 14                         /* the row the tracked target's name takes below the buttons' */
 
@@ -2146,6 +2147,7 @@ static HRESULT hk_Present_(int inst, IDirect3DDevice8 *self, const RECT *a, cons
             g_eff_n = fmaxf(0, fminf(25, g_eff_n + (g_eff_want ? 25 : -25) * steps / g_eff_N));
         }
     }
+    if (!g_gp_slot[0] && (g_presents & 255) == 0) gdip_hook();   /* (the plugin loaded after us) */
     g_cur ^= 1; frame_clear(&g_fr[g_cur]);       /* this frame's held draws are drawn in the next */
     g_presents++;
     label_frame();
@@ -2216,6 +2218,7 @@ EXPORT int mmn_install(void *dev) {
     g_fr[0].map_rec = g_fr[1].map_rec = -1;
     g_restacks = g_cover_frames = 0; g_hr.on = g_hr.after = 0;   /* (the DLL stays loaded: a reload starts these again) */
     sound_hook(1);                               /* (the game's click known when it plays it) */
+    gdip_hook();                                 /* (the plugin's map built faster: gdiphook.h) */
     g_active = 1;
     read_bb();
     return 0;
@@ -2223,7 +2226,7 @@ EXPORT int mmn_install(void *dev) {
 /* 1: removed; 0: something hooked over us, so we stay in its chain passing through */
 EXPORT int mmn_uninstall(void) {
     if (!g_active) return 1;
-    sound_hook(0); sound_forget();
+    sound_hook(0); sound_forget(); gdip_unhook();
     g_active = 0;
     for (int h = 0; h < NH; h++) g_hop_due[h] = 0;
     int clean = unwind() == 0;

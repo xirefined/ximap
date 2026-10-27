@@ -30,7 +30,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.20.9';
+addon.version   = '0.21.0';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -70,6 +70,7 @@ ffi.cdef[[
     void mmn_label_forget(void);
     void mmn_zoning(int on);
     int mmn_trace(const char* path, int frames);
+    void mmn_gdip_stats(double* out);
     int mmn_hd_read(void);
     void mmn_effect_restart(void);
     void mmn_view_zoom(float kz);
@@ -368,6 +369,9 @@ local function status_lines()
             or ('Last hidden %d s ago, for %.1f s, by %s.'):fmt(os.time() - (hidden.at or os.time()), hidden.long or 0, hidden.why);
     end
     local ei = ffi.new('double[10]'); lib.mmn_effect_info(ei, 10);
+    local gp = ffi.new('double[3]'); lib.mmn_gdip_stats(gp);
+    out[#out + 1] = gp[0] ~= 0 and ('The Minimap plugin\'s map built faster (its pixels set directly): %d pixels so far, %d left to GDI+.'):fmt(gp[1], gp[2])
+        or 'The Minimap plugin\'s map building is as the plugin does it (minimap.dll not loaded, or not as known).';
     local hv = ffi.new('char[24]'); lib.mmn_hdui_version(hv, 24);
     out[#out + 1] = ei[5] == -1 and 'hdui\'s shared state: none (hdui 0.12.3 or later not loaded).'
         or ('hdui %s\'s shared state: %s.'):fmt(ffi.string(hv), ei[5] == 2 and ('live, timing the Window Effect (%d steps, %d a second): used') :fmt(ei[0], ei[6])

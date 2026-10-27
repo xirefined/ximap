@@ -17,6 +17,8 @@ try {
     }
     wsl -e luajit test_addon.lua | Out-Null
     if ($LASTEXITCODE) { throw 'addon test failed (tests\test_addon.lua)' }
+    & .\test_gdip.exe | Out-Null                 # (the plugin's map built through gdiphook.h, against real GDI+)
+    if ($LASTEXITCODE) { throw 'GDI+ test failed (tests\test_gdip.exe)' }
     $ffxi = Join-Path (Split-Path $Ashita -Parent) 'SquareEnix\FINAL FANTASY XI'
     if (Test-Path "$ffxi\ROM") {
         & .\test_dat.exe "$root\dll\minimapnative-$version.dll" $ffxi | Out-Null

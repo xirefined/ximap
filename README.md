@@ -173,6 +173,12 @@ each zone (until set, half the small map's); the mouse wheel over it changes it.
 zoom of the two that shows more, and each map is cropped and scaled from that. Its key is not seen by the game, except
 while the chat line is open (a button never is).
 
+The Minimap plugin builds each zone's map bitmap a pixel at a time through GDI+ (`GdipBitmapSetPixel`): with
+the Remapster maps (2048x2048, through Pivot), about 350 ms on the game's thread at every zone-in. minimapnative
+patches only the plugin's own imports of three GDI+ calls (`dll\gdiphook.h`): its 32-bit map bitmaps get memory of
+minimapnative's, and each pixel is written straight into it (about 15 ms for a 2048x2048 map; `tests\test_gdip.exe`
+checks it pixel for pixel against GDI+'s own). `/mmn status` says whether it is on.
+
 ## Testing without the game
 
 `dll\replay.exe` plays a frame captured with hdui's `/hdui capture` through the DLL (and optionally hdui) and saves
