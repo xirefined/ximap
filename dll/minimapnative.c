@@ -818,8 +818,9 @@ static float g_dot_k = 1, g_arrow_k = 1, g_dot_ol = 0;
  * the plugin's colour for each (RGB) */
 static int g_orbs; static DWORD g_kind_rgb[3];
 /* my arrow as the game's map screen draws it (on): its red orb (the marker sheet's), and on its edge the tracking
- * arrow (btwait, one frame) tinted red, pointing as I face (measured from a capture of the map screen: orb 15.4
- * units across, c0x66808080; arrow half its sheet's size, 66803141, its middle 10 units out) */
+ * arrow (btwait, one frame) tinted red, pointing as I face (measured from a capture of the map screen: the orb 12
+ * units across (its 16-texel cell at 3/4), 66808080; the arrow 10 by 11 (its 20x23 cell at about half), 66803141, its
+ * middle 10.5 units out along my facing) */
 static int g_game_arrow;
 EXPORT void mmn_player_arrow(int game) { g_game_arrow = game; }
 static void put_quad(IDirect3DBaseTexture8 *t, const float xy[4][2], float u0, float v0, float u1, float v1, DWORD c) {
@@ -830,15 +831,16 @@ static void put_quad(IDirect3DBaseTexture8 *t, const float xy[4][2], float u0, f
 }
 static void ui_states(int add);
 /* at (X, Y) on the screen (pixels), facing (dx, dy) (a unit vector, the screen's), a: its opacity; len: the plugin's
- * arrow's length there (pixels), which the whole marker (the orb's back to the arrow's tip: 23.4 units) is as long as */
+ * arrow's length there (pixels), which the whole marker (the orb's back to the arrow's tip: 22 units) is as long as */
 static void draw_player(float X, float Y, float dx, float dy, float a, float len) {
-    float k = len / 23.45f, S = 15.4f * k / 2, w = 10 * k / 2, h = 11.5f * k / 2, rx = dy, ry = -dx;
+    float k = len / 22, S = 12 * k / 2, w = 10 * k / 2, h = 11 * k / 2, rx = dy, ry = -dx;
     DWORD ca = (DWORD)(a * 0x66 + 0.5f) << 24;
     ui_states(0);
     IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
     float o[4][2] = { { X - S, Y - S }, { X + S, Y - S }, { X - S, Y + S }, { X + S, Y + S } };
-    put_quad(tex_hd(T_MARKER), o, 32 / 64.0f, 16 / 64.0f, 48 / 64.0f, 32 / 64.0f, ca | 0x808080);
-    float cx = X + dx * 10 * k, cy = Y + dy * 10 * k;   /* (the arrow points down in its sheet: down is my facing) */
+    /* (its cell inset a third of a texel: filtered, the next cell's edge showed as a line beside it) */
+    put_quad(tex_hd(T_MARKER), o, 32.33f / 64, 16.33f / 64, 47.67f / 64, 31.67f / 64, ca | 0x808080);
+    float cx = X + dx * 10.5f * k, cy = Y + dy * 10.5f * k;   /* (the arrow points down in its sheet: down is my facing) */
     float q[4][2] = { { cx - rx * w - dx * h, cy - ry * w - dy * h }, { cx + rx * w - dx * h, cy + ry * w - dy * h },
                       { cx - rx * w + dx * h, cy - ry * w + dy * h }, { cx + rx * w + dx * h, cy + ry * w + dy * h } };
     put_quad(tex_hd(T_ARROW), q, 1 / 64.0f, 41 / 64.0f, 21 / 64.0f, 1.0f, ca | 0x803141);
