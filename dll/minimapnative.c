@@ -1756,8 +1756,9 @@ static void rep_end(void) {
 static HRESULT hk_SetRenderTarget_(int inst, IDirect3DDevice8 *self, IDirect3DSurface8 *rt, IDirect3DSurface8 *z) {
     PASS(SetRT_t, H_SETRT, self, rt, z);
     if (!g_self && !g_rt_bb && g_cmp_run && g_dial_seen) rep_end();   /* (the canvas left with the compass its last) */
-    /* (replacing the compass, none drawn: the big map shown all the same, the small one not) */
-    if (!g_self && !g_rt_bb && g_drawn && g_replace && g_big.on && !g_rep_drawn && !g_hr.on) { g_hr_only = 1; draw_ours(); g_hr_only = 0; }
+    /* (replacing the compass, the window not drawn this frame (no compass, or the compass going and the window with
+     * it, at once): the big map shown all the same, the small one not; it flashed in the frames it was not taken) */
+    if (!g_self && !g_rt_bb && g_drawn && g_replace && g_big.on && !g_hr.on) { g_hr_only = 1; draw_ours(); g_hr_only = 0; }
     HRESULT hr = NEXT(SetRT_t, H_SETRT, self, rt, z);
     if (!g_self && rt) {
         /* the back buffer is never replaced, and while a hook above is still setting it, it may yet answer with the
