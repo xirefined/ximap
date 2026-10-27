@@ -178,7 +178,8 @@ static const int SH_DP[DAT_SHEETS] = { DP_TITLE, DP_ROUND, DP_FONT, DP_CURSOR, D
  * (it looks only at the canvas): read from its pack (hdui_textures.bin: 'HDR1' or 'HDR2', u32 count; each entry the
  * game's texture's width, height, format and FNV-1a hash of its level 0 (the DAT's blocks: our datpiece hash), in
  * HDR2 a kind (int32), then the HD width, height, levels (0x100: one level of DXT5 blocks) and each level's BGRA
- * rows or blocks). The marker sheets, the orbs and the tracking arrow; the same layout, larger */
+ * rows or blocks). The marker sheets, the orbs, the tracking arrow and the days' balls (hdui's "parts": the window's
+ * bottom row is in the canvas, but hdui's own swap did not reach it); the same layout, larger */
 static IDirect3DTexture8 *g_hdt[DAT_SHEETS];
 static IDirect3DTexture8 *g_elt[8];          /* the weather's icons (ours, from the DAT) */
 static char g_hdpack[MAX_PATH]; static int g_hd_read;
@@ -190,7 +191,7 @@ static void hd_release(void) { for (int i = 0; i < DAT_SHEETS; i++) if (g_hdt[i]
 static void hd_load(void) {
     if (g_hd_read) return;
     g_hd_read = 1; hd_release();
-    static const int WANT[] = { 4, 8, 9, 10, 11 };   /* (sheets: tracking arrow, the three orbs, the markers) */
+    static const int WANT[] = { 4, 7, 8, 9, 10, 11 };   /* (sheets: tracking arrow, the days' balls, the three orbs, the markers) */
     FILE *f = g_hdpack[0] ? fopen(g_hdpack, "rb") : NULL;
     if (!f) return;
     char magic[4]; uint32_t n;
@@ -1604,7 +1605,8 @@ static void draw_ours_(void) {
         float lx = lx0, ly = floorf(lown ? Y1 - namerow - bm - 11 * tl : rowb - BTN / 2.0f - 5.5f * tl) + 0.5f;
         if (lorb >= 0 && g_t[T_DAYS]) {
             float u = (lorb % 4) * 16 / 64.0f, v = (lorb / 4) * 16 / 64.0f, e = 1 / 64.0f;
-            ui_states(0); IDirect3DDevice8_SetTexture(g_dev, 0, g_t[T_DAYS]);
+            ui_states(0); IDirect3DDevice8_SetTexture(g_dev, 0, tex_hd(T_DAYS));   /* (hdui's HD balls, if its pack has them) */
+            IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
             quad(lx, ly + tl, lx + 10 * tl, ly + 11 * tl, u, v + e, u + 14 * e, v + 15 * e, 0x61808080, 0x61808080, 0x61808080, 0x61808080);
             lx += 12 * tl;
         }
