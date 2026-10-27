@@ -278,6 +278,17 @@ local function tab_map(env, s, plugin)
     if (bt ~= nil) then s.big_turn = bt; env.save(); end
     ch, v = check('Squares round it##mmn_biggrid', s.big_grid ~= false, "A band round the big map split at the map's squares, each with its letter (A to O) or number (1 to 15), so you can read a place's square at a glance.");
     if (ch) then s.big_grid = v; env.save(); end
+    if (s.big_grid ~= false) then
+        imgui.Indent();
+        local bl = radios('mmn_bigband_', s.big_band or 'parchment', { { 'parchment', 'Parchment' }, { 'dark', 'Dark' } },
+            "The band's colours: the map's own parchment (dark brown letters), or dark as the game's windows.");
+        if (bl ~= nil) then s.big_band = bl; env.save(); end
+        ch, v = check('Border##mmn_bigbandb', s.big_band_border ~= false, 'A thin line round the band and at each square. Turned with the camera, the squares lean as the map\'s lines do.');
+        if (ch) then s.big_band_border = v; env.save(); end
+        imgui.Unindent();
+    end
+    ch, v = fslider('Vignette##mmn_bigvig', s.big_vignette or 0, 0, 1, '%.2f', "Darkening toward the big map's edges. 0: none.");
+    if (ch) then s.big_vignette = v; env.save(); end
     ch, v = check('Open and close it with a key or button##mmn_bigbind', s.big_bind ~= false, 'The game does not see that key or button: with Start, the log-out window does not open.');
     if (ch) then s.big_bind = v; env.save(); end
     local label = ui.capture and 'Press a key or button (Esc: none)'

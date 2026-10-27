@@ -284,6 +284,8 @@ int main(int argc, char **argv) {
                 void (*gridf)(int) = (void *)GetProcAddress(m, "mmn_big_grid"); if (gridf) gridf(1);   /* (with its grid) */
                 void (*turnf)(int) = (void *)GetProcAddress(m, "mmn_big_turn");
                 for (int b = 4; b < argc; b++) if (!strcmp(argv[b], "bigturn") && turnf) turnf(1);   /* (turned with the camera) */
+                void (*stf)(int, int, float) = (void *)GetProcAddress(m, "mmn_big_style");
+                for (int b = 4; b < argc; b++) { int bs, bb; float bv; if (stf && sscanf(argv[b], "bigstyle=%d,%d,%f", &bs, &bb, &bv) == 3) stf(bs, bb, bv); }   /* (band: 0 dark, 1 parchment; border; vignette) */
                 void (*camf)(float) = (void *)GetProcAddress(m, "mmn_test_camera");
                 for (int b = 4; b < argc; b++) if (!strncmp(argv[b], "camera=", 7) && camf) camf((float)atof(argv[b] + 7));   /* (its facing, degrees) */
             }

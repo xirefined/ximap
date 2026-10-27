@@ -777,7 +777,9 @@ static void band(const place_t *p, float d0, float d1, DWORD c0, DWORD c1) {
  * map's size, its corners or the strength change, drawn smoothly (bands of geometry show steps and facets at the
  * screen's resolution). */
 #define VT 256
-static IDirect3DTexture8 *g_vtex; static float g_vkey[4];
+static IDirect3DTexture8 *g_vtexs[2]; static float g_vkeys[2][4]; static int g_vslot;   /* (a cache each: the small map's, the big map's) */
+#define g_vtex g_vtexs[g_vslot]
+#define g_vkey g_vkeys[g_vslot]
 static void vignette(const place_t *p) {
     const float m = 1;                           /* (the square reaches a texel past the crop, for its soft edge) */
     float w = fminf(p->hx, p->hy) * 0.35f, Hx = p->hx + m, Hy = p->hy + m;
@@ -1089,7 +1091,7 @@ EXPORT void mmn_test_zooms(float span, float zs, float zb, float zp, float *out)
 }
 /* the big map (on): a square on the screen over everything, drawn after the game's interface, no window: its place
  * and size (canvas texels), its zoom against the plugin's, its opacity, its corners */
-static struct { int on, grid, turn; float x, y, size, kz, alpha, radius, dot_k, dot_ol, arrow_k; } g_big = { .dot_k = 1, .arrow_k = 1 };
+static struct { int on, grid, turn, band_style, band_border; float vignette; float x, y, size, kz, alpha, radius, dot_k, dot_ol, arrow_k; } g_big = { .dot_k = 1, .arrow_k = 1 };
 EXPORT void mmn_big(int on, float x, float y, float size, float kz, float alpha, float radius) {
     g_big.on = on; g_big.x = x; g_big.y = y; g_big.size = size; g_big.kz = kz > 0.01f ? kz : 1;
     g_big.alpha = alpha < 0 ? 0 : alpha > 1 ? 1 : alpha; g_big.radius = radius < 0 ? 0 : radius;
@@ -1098,6 +1100,10 @@ EXPORT void mmn_big(int on, float x, float y, float size, float kz, float alpha,
 EXPORT void mmn_big_grid(int on) { g_big.grid = on; }
 /* the big map turned with the camera (1), else north up */
 EXPORT void mmn_big_turn(int camera) { g_big.turn = camera; }
+/* the squares band's look (0 dark, 1 parchment), its border (on), the big map's vignette (0..1) */
+EXPORT void mmn_big_style(int band, int border, float vignette) {
+    g_big.band_style = band; g_big.band_border = border; g_big.vignette = vignette < 0 ? 0 : vignette > 1 ? 1 : vignette;
+}
 /* (for replay: the camera's facing, degrees from north, in place of the capture's) */
 static int g_cam_test_on; static float g_cam_test;
 EXPORT void mmn_test_camera(float deg) { g_cam_test_on = 1; g_cam_test = deg * 3.14159265f / 180; }
@@ -1146,47 +1152,92 @@ static float g_text_k;   /* (below: the text's size) */
 static float text_width(const char *s, int n);
 static void draw_text(float x, float y, const char *s, float xmax, DWORD c, float k);
 static void grect(float x0, float y0, float x1, float y1, DWORD c) { quad(x0 * g_okx, y0 * g_oky, x1 * g_okx, y1 * g_oky, 0, 0, 0, 0, c, c, c, c); }
+/* (a four-cornered shape in one colour: p0, p1 along one side, p2, p3 along the other; screen units as the band's) */
+static void gquad(const float p0[2], const float p1[2], const float p2[2], const float p3[2], DWORD c) {
+    DWORD cc = col(c);
+    vtx_t q[4] = { { p0[0] * g_okx, p0[1] * g_oky, 0, 1, cc, 0, 0 }, { p1[0] * g_okx, p1[1] * g_oky, 0, 1, cc, 0, 0 },
+                   { p2[0] * g_okx, p2[1] * g_oky, 0, 1, cc, 0, 0 }, { p3[0] * g_okx, p3[1] * g_oky, 0, 1, cc, 0, 0 } };
+    strip(q, 4);
+}
+static void gline(float x0, float y0, float x1, float y1, float w, DWORD c) {   /* (w wide, centred on the line) */
+    float dx = x1 - x0, dy = y1 - y0, l = sqrtf(dx * dx + dy * dy);
+    if (l < 1e-3f) return;
+    float nx = -dy / l * w / 2, ny = dx / l * w / 2;
+    float a[2] = { x0 + nx, y0 + ny }, b[2] = { x1 + nx, y1 + ny }, c0[2] = { x0 - nx, y0 - ny }, d[2] = { x1 - nx, y1 - ny };
+    gquad(a, b, c0, d, c);
+}
+/* the map's u, v at a point of ours (canvas texels) */
+static void uv_at(const maff_t *m, const place_t *p, float X, float Y, float o[2]) {
+    float dx = X - p->cx, dy = Y - p->cy;
+    float px = p->pcx + (dx * p->c - dy * p->s) * p->k, py = p->pcy + (dx * p->s + dy * p->c) * p->k;
+    o[0] = maff(m, 0, px, py); o[1] = maff(m, 1, px, py);
+}
 static void draw_grid(const maff_t *m, const place_t *p) {
     if (!g_t[T_FONT]) return;
     float x0 = p->cx - p->hx, y0 = p->cy - p->hy, x1 = p->cx + p->hx, y1 = p->cy + p->hy;
     float tk = 0.85f * g_text_k, W = 10 * tk + 3;  /* (the band: the letters' height and a little) */
+    /* its look: parchment (the map's own tan, dark brown letters and lines) or dark (the game's windows') */
+    int parch = g_big.band_style == 1;
+    DWORD base = parch ? 0xe8cdb98cu : 0xd0181c24u, alt = parch ? 0xe8b0966au : 0x40c0c8d8u, ink = 0xc0808080u,
+          line = parch ? 0xff5a3c22u : 0xa0a0a8b8u;
     flat_states();
-    grect(x0 - W, y0 - W, x1 + W, y0, 0xd0181c24u);   /* (the band, dark) */
-    grect(x0 - W, y1, x1 + W, y1 + W, 0xd0181c24u);
-    grect(x0 - W, y0, x0, y1, 0xd0181c24u);
-    grect(x1, y0, x1 + W, y1, 0xd0181c24u);
+    grect(x0 - W, y0 - W, x1 + W, y0, base);
+    grect(x0 - W, y1, x1 + W, y1 + W, base);
+    grect(x0 - W, y0, x0, y1, base);
+    grect(x1, y0, x1 + W, y1, base);
+    float c0[2], cx1[2], cy1[2];                  /* (how the map's u, v change a texel across, a texel down) */
+    uv_at(m, p, p->cx, p->cy, c0); uv_at(m, p, p->cx + 1, p->cy, cx1); uv_at(m, p, p->cx, p->cy + 1, cy1);
+    struct { float pos, off; int has; } div[4][16]; int nd[4] = { 0 };
     /* each edge on its own (top, bottom, left, right): along it, the map's u and v change evenly, at any turn; it is
-     * split at the lines of whichever changes more along it (north up: the columns above and below, the rows beside) */
+     * split at the lines of whichever changes more along it (north up: the columns above and below, the rows beside),
+     * each part a slanted cell that carries the map's line on across the band, at its angle */
     for (int e = 0; e < 4; e++) {
         int across = e < 2;                       /* (top and bottom run across) */
         float ex0 = e == 3 ? x1 : x0, ey0 = e == 1 ? y1 : y0, ex1 = e == 2 ? x0 : x1, ey1 = e == 0 ? y0 : y1;
-        float uv0[2], uv1[2];
-        for (int end = 0; end < 2; end++) {
-            float dx = (end ? ex1 : ex0) - p->cx, dy = (end ? ey1 : ey0) - p->cy;
-            float px = p->pcx + (dx * p->c - dy * p->s) * p->k, py = p->pcy + (dx * p->s + dy * p->c) * p->k;
-            (end ? uv1 : uv0)[0] = maff(m, 0, px, py); (end ? uv1 : uv0)[1] = maff(m, 1, px, py);
-        }
+        float uv0[2], uv1[2]; uv_at(m, p, ex0, ey0, uv0); uv_at(m, p, ex1, ey1, uv1);
         int axis = fabsf(uv1[0] - uv0[0]) >= fabsf(uv1[1] - uv0[1]) ? 0 : 1;   /* (0: the columns, A-O; 1: the rows, 1-15) */
         float a0 = across ? ex0 : ey0, a1 = across ? ex1 : ey1, t0 = uv0[axis], t1 = uv1[axis];
         if (fabsf(t1 - t0) < 1e-6f) continue;
+        /* (the map's lines of this axis on the screen: across the change of u (or v), d; outward from the map, n; a
+         * line's run along the edge for the band's width, off) */
+        float gx = cx1[axis] - c0[axis], gy = cy1[axis] - c0[axis], dx = -gy, dy = gx;
+        float nx = e == 2 ? -1 : e == 3 ? 1 : 0, ny = e == 0 ? -1 : e == 1 ? 1 : 0, ex = across ? 1 : 0, ey = across ? 0 : 1;
+        float dn = dx * nx + dy * ny, de = dx * ex + dy * ey;
+        if (dn < 0) { dn = -dn; de = -de; }
+        float off = dn > 1e-6f ? W * de / dn : 0;
+        if (off > 2 * W) off = 2 * W; else if (off < -2 * W) off = -2 * W;
+        float b0 = e == 0 ? y0 - W : e == 1 ? y1 : e == 2 ? x0 - W : x1;   /* (the band's outer and inner sides) */
+        float in = e == 0 ? y0 : e == 1 ? y1 : e == 2 ? x0 : x1, out = e == 0 ? y0 - W : e == 1 ? y1 + W : e == 2 ? x0 - W : x1 + W;
         for (int j = 0; j < 15; j++) {
             float ua = (1 + 2 * j) / 32.0f, ub = ua + 1 / 16.0f;
             float s0 = a0 + (ua - t0) / (t1 - t0) * (a1 - a0), s1 = a0 + (ub - t0) / (t1 - t0) * (a1 - a0);
             if (s0 > s1) { float t = s0; s0 = s1; s1 = t; }
-            float v0 = fmaxf(s0, a0), v1 = fminf(s1, a1);
-            if (v1 - v0 < 1) continue;
-            float b0 = e == 0 ? y0 - W : e == 1 ? y1 : e == 2 ? x0 - W : x1;   /* (the band's inner and outer side) */
-            if (j & 1) {                              /* (every other square a little lighter: a ruler) */
-                flat_states();
-                DWORD c = 0x40c0c8d8u;
-                if (across) grect(v0, b0, v1, b0 + W, c); else grect(b0, v0, b0 + W, v1, c);
-            }
+            float lo = fminf(a0, a1), hi = fmaxf(a0, a1);
+            float i0 = fmaxf(s0, lo), i1 = fminf(s1, hi), o0 = fminf(fmaxf(s0 + off, lo), hi), o1 = fminf(fmaxf(s1 + off, lo), hi);
+            if (i1 - i0 < 1 && o1 - o0 < 1) continue;
+            float P0[2], P1[2], P2[2], P3[2];     /* (inner side: i0, i1; outer side: o0, o1) */
+            if (across) { P0[0] = i0; P0[1] = in; P1[0] = i1; P1[1] = in; P2[0] = o0; P2[1] = out; P3[0] = o1; P3[1] = out; }
+            else { P0[0] = in; P0[1] = i0; P1[0] = in; P1[1] = i1; P2[0] = out; P2[1] = o0; P3[0] = out; P3[1] = o1; }
+            if (j & 1) { flat_states(); gquad(P0, P1, P2, P3, alt); }   /* (every other square a little different: a ruler) */
+            if (nd[e] < 16 && s0 > lo && s0 < hi) { div[e][nd[e]].pos = s0; div[e][nd[e]].off = off; div[e][nd[e]++].has = 1; }
             char t[4]; if (axis) snprintf(t, sizeof t, "%d", j + 1); else snprintf(t, sizeof t, "%c", 'A' + j);
-            float tw = text_width(t, (int)strlen(t)) * tk, mid = (v0 + v1) / 2;
-            if (v1 - v0 < tw + 2) continue;           /* (too little of the square shows for its name) */
-            float ty = 1.5f;                          /* (the letters' top, inside the band) */
-            if (across) draw_text((mid - tw / 2) * g_okx, (b0 + ty) * g_oky, t, 1e9f, 0xc0808080u, tk * g_okx);
-            else draw_text((b0 + W / 2 - tw / 2) * g_okx, (mid - W / 2 + ty) * g_oky, t, 1e9f, 0xc0808080u, tk * g_okx);
+            float tw = text_width(t, (int)strlen(t)) * tk, mid = (i0 + i1 + o0 + o1) / 4;
+            if (fminf(i1 - i0, o1 - o0) < tw + 2 && (i1 - i0 + o1 - o0) / 2 < tw + 4) continue;   /* (too little of it shows for its name) */
+            float ty = 1.5f;                      /* (the letters' top, inside the band) */
+            if (across) draw_text((mid - tw / 2) * g_okx, (b0 + ty) * g_oky, t, 1e9f, ink, tk * g_okx);
+            else draw_text((b0 + W / 2 - tw / 2) * g_okx, (mid - W / 2 + ty) * g_oky, t, 1e9f, ink, tk * g_okx);
+        }
+    }
+    if (g_big.band_border) {                      /* (a border: round the band, along the map's edge, and at each division) */
+        flat_states();
+        float lw = 0.75f;
+        gline(x0 - W, y0 - W, x1 + W, y0 - W, lw, line); gline(x0 - W, y1 + W, x1 + W, y1 + W, lw, line);
+        gline(x0 - W, y0 - W, x0 - W, y1 + W, lw, line); gline(x1 + W, y0 - W, x1 + W, y1 + W, lw, line);
+        gline(x0, y0, x1, y0, lw, line); gline(x0, y1, x1, y1, lw, line); gline(x0, y0, x0, y1, lw, line); gline(x1, y0, x1, y1, lw, line);
+        for (int e = 0; e < 4; e++) for (int i = 0; i < nd[e]; i++) {
+            float sp = div[e][i].pos, so = sp + div[e][i].off;
+            if (e == 0) gline(sp, y0, so, y0 - W, lw, line); else if (e == 1) gline(sp, y1, so, y1 + W, lw, line);
+            else if (e == 2) gline(x0, sp, x0 - W, so, lw, line); else gline(x1, sp, x1 + W, so, lw, line);
         }
     }
 }
@@ -1210,6 +1261,11 @@ static void draw_after(void) {
         b.c = cosf(t); b.s = sinf(t);
         g_alpha = g_big.alpha; g_map_alpha = g_big.alpha; g_marks_alpha = g_big.alpha;
         draw_map(g_hr.mr, g_hr.mv, &g_hr.m, &b);
+        if (g_big.vignette > 0.004f) {           /* (its own vignette, in its own cache) */
+            float kv = g_vignette; g_vignette = g_big.vignette; g_vslot = 1;
+            vignette(&b);
+            g_vignette = kv; g_vslot = 0;
+        }
         float kd = g_dot_k, ko = g_dot_ol, ka = g_arrow_k;   /* (its own dots' and arrow's sizes) */
         g_dot_k = g_big.dot_k; g_dot_ol = g_big.dot_ol; g_arrow_k = g_big.arrow_k;
         draw_marks(g_hr.f, g_hr.sx, g_hr.sy, &b);
@@ -2058,7 +2114,7 @@ EXPORT int mmn_uninstall(void) {
     int clean = unwind() == 0;
     release_all(); g_hr.on = g_hr.after = 0;
     /* (the textures and what was read from the game's files kept: the DLL stays loaded, and they are used again) */
-    if (g_vtex) { IDirect3DTexture8_Release(g_vtex); g_vtex = NULL; }
+    for (int i = 0; i < 2; i++) if (g_vtexs[i]) { IDirect3DTexture8_Release(g_vtexs[i]); g_vtexs[i] = NULL; }
     return clean;
 }
 /* the Window Effect: on (else the window just as it is, shown or not by its alpha), and whether it is wanted shown (it
