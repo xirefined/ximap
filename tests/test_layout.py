@@ -2,7 +2,7 @@
 them) played through dll\\replay.exe with different options, and what it reports (the window's place, the map's,
 the buttons') and draws (pixels of the saved BMP) checked. Run: python tests\\test_layout.py [dll] [capture.txt]
 (defaults: the newest dll\\minimapnative-*.dll, and the newest capture in Ashita's hdui captures with the map)."""
-import glob, os, re, struct, subprocess, sys, tempfile
+import glob, os, re, shutil, struct, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DLLDIR = os.path.join(os.path.dirname(HERE), 'dll')
@@ -215,4 +215,8 @@ def main():
     return 1 if fails else 0
 
 if __name__ == '__main__':
-    sys.exit(main())
+    try:
+        r = main()
+    finally:
+        shutil.rmtree(OUT, ignore_errors=True)   # (its renders: some 24 MB each, a run's worth was left behind every time)
+    sys.exit(r)

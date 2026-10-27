@@ -1964,6 +1964,13 @@ static HRESULT hk_DrawPrimitiveUP_(int inst, IDirect3DDevice8 *self, D3DPRIMITIV
             x0 = fminf(x0, q[0]); y0 = fminf(y0, q[1]); x1 = fmaxf(x1, q[0]); y1 = fmaxf(y1, q[1]); }
         float cx = g_dial[0] / g_dial[2], cy = g_dial[1] / g_dial[2];
         int in = x0 >= cx - 90 && y0 >= cy - 50 && y1 <= cy + 44 && (x1 <= cx + 90 || (y0 >= cy + 20 && x1 <= cx + 260));
+        /* (a window of the game's drawn there after the compass (the battle's commands, the cursor on the chat log): not
+         * the compass's; its run ends there, and the window is drawn (it was skipped with the compass, the map's window
+         * shown where the commands should be); the map's window then hides while that window is over its place) */
+        if (in && pt == D3DPT_TRIANGLESTRIP && count == 2) {
+            IDirect3DBaseTexture8 *t = game_tex0(self); int kk = t ? tex_kind(t) : -1;
+            if (kk >= 0 && kk < DAT_TYPES) in = 0;
+        }
         if (in) return D3D_OK;
         rep_end();
     }
