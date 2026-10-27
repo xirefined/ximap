@@ -30,7 +30,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.18.2';
+addon.version   = '0.18.3';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -119,14 +119,16 @@ local defaults = T{
     label_moon = false,                       -- ... and the moon's phase
     zone_name = false,                        -- the zone's name above the map, in the window
     zone_pad = -1,                            -- ... the room above it and below it (-1: the window's padding)
-    zone_wrap = false,
+    zone_wrap = false,                        -- ... wrapped at its spaces (or after a dash) when too long, else cut
     dot_size = 1,                             -- the map's dots (1: the plugin's size)
     dot_outline = 0,                          -- ... a dark outline round each (interface units, 0 none)
     arrow_size = 1,                           -- my arrow (1: the plugin's size)
     shift_drag = false,                       -- the map moved by Shift + drag, the settings window closed
     big_opacity = 0.85,                       -- the big map (/mmn big, or its key): how see-through
     big_zoom = T{},                           -- ... its zoom in each zone, apart from the small map's
-    big_key = 0,                              -- ... the key that opens and closes it (a virtual-key code; 0: none)                        -- ... wrapped at its spaces (or after a dash) when too long, else cut
+    big_bind = true,                          -- ... opened and closed by a key or a controller button
+    big_key = 0,                              -- ... that key (a virtual-key code; 0: none)
+    big_pad = 4,                              -- ... or that button (XInput's; 4: Start, the game's log-out; -1: none)
     text_size = 1,                            -- the window's text (time, place, zone, tracked name): 1 the game's own size
     compass = true,                           -- the compass's N E S W on the map's edge
     compass_north = false,                    -- ... only its N
@@ -273,6 +275,11 @@ local function place()
     if (s.replace_compass) then                 -- (where the DLL put it, in the compass's place)
         local o = ffi.new('double[3]'); lib.mmn_placed(o, 3);
         if (o[2] > 0) then px, py = math.floor(o[0] * kk + 0.5), math.floor(o[1] * kk + 0.5); end
+    end
+    if (big) then                               -- (the big map open: the plugin draws at its size and place, so the big map
+        local gx, gy, gs = big_box();           -- is not the small one enlarged, nor its dots' places)
+        scale = math.max(scale, gs * kk / plugin.MASK);
+        px, py = math.floor(gx * kk + 0.5), math.floor(gy * kk + 0.5);
     end
     if (sent.scale == nil or math.abs(sent.scale - scale) > 1e-4) then
         plugin.command(('/minimap scale %.4f %.4f'):fmt(scale, scale)); sent.scale = scale;
@@ -552,6 +559,16 @@ local function buff_count()
 end
 ashita.events.register('xinput_button', 'mmn_pad', function (e)
     if (lib == nil or s == nil or e.button == nil) then return; end
+    -- (the big map's button: the game does not see it, press or release; ui.capture: the next button pressed becomes it)
+    local down = (e.state or 0) ~= 0;
+    if (ui.capture and ui.open[1] and e.button < 16) then
+        if (down) then s.big_pad = e.button; s.big_key = 0; save(); ui.capture = false; end
+        e.blocked = true; return;
+    end
+    if (s.big_bind and e.button == s.big_pad) then
+        if (down) then big = not big; end
+        e.blocked = true; return;
+    end
     local env = { s = s, zone = zone, ini = plugin.read_ini, command = plugin.command, save = save, sound = sound,
                   visible = map_shown, focus = control.menu_name(), buffs = buff_count() };
     if (buttons.pad_button(e, env)) then e.blocked = true; end
@@ -593,10 +610,10 @@ ashita.events.register('key', 'mmn_key', function (e)
     if (s == nil) then return; end
     local down = bit.band(e.lparam or 0, 0x80000000) == 0;
     if (ui.capture and ui.open[1]) then
-        if (down) then s.big_key = (e.wparam == 0x1B) and 0 or e.wparam; save(); ui.capture = false; end   -- (Escape: none)
+        if (down) then s.big_key = (e.wparam == 0x1B) and 0 or e.wparam; s.big_pad = -1; save(); ui.capture = false; end   -- (Escape: none)
         e.blocked = true; return;
     end
-    if ((s.big_key or 0) == 0 or e.wparam ~= s.big_key or typing()) then return; end
+    if (not s.big_bind or (s.big_key or 0) == 0 or e.wparam ~= s.big_key or typing()) then return; end
     if (down and bit.band(e.lparam or 0, 0x40000000) == 0) then big = not big; end   -- (not again while held)
     e.blocked = true;
 end);

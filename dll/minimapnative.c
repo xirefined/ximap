@@ -772,6 +772,9 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
             x0 = fminf(x0, q[0]); x1 = fmaxf(x1, q[0]); }
         mx /= nv; my /= nv;
         if (x1 - x0 > p->k * fmaxf(p->hx, p->hy)) continue;               /* (larger than half the map: the plugin's frame, not a mark) */
+        /* (my arrow: the plugin turns it about me, the plugin's middle, not about its picture's middle; that middle,
+         * taken as a map place, went round me as I turned, the further the more our map is enlarged) */
+        if (!dot[i] && fabsf(mx - p->pcx) <= x1 - x0 && fabsf(my - p->pcy) <= x1 - x0) { mx = p->pcx; my = p->pcy; }
         float ox = (mx - p->pcx) / p->k, oy = (my - p->pcy) / p->k;   /* (turned back: the map turns, so do they) */
         float nx = p->cx + ox * p->c + oy * p->s, ny = p->cy - ox * p->s + oy * p->c;
         if (crop_dist(nx, ny, p->cx, p->cy, p->hx, p->hy, p->rr) > 0) continue;

@@ -56,7 +56,8 @@ local function radios(id, cur, opts, t)               -- (one choice of several,
 end
 local function px(env, v) imgui.SameLine(); imgui.TextDisabled(('%d px'):fmt(math.floor(v * env.k + 0.5))); end
 local function tab(name) return imgui.BeginTabItem(name); end
--- a key's name, from its virtual-key code
+-- a controller button's name (XInput's), and a key's, from its virtual-key code
+local PAD = { [0] = 'D-pad up', 'D-pad down', 'D-pad left', 'D-pad right', 'Start', 'Back', 'Left stick', 'Right stick', 'LB', 'RB', [12] = 'A', 'B', 'X', 'Y' };
 local VK = { [0x08] = 'Backspace', [0x09] = 'Tab', [0x0D] = 'Enter', [0x13] = 'Pause', [0x14] = 'Caps Lock', [0x20] = 'Space',
     [0x21] = 'Page Up', [0x22] = 'Page Down', [0x23] = 'End', [0x24] = 'Home', [0x25] = 'Left', [0x26] = 'Up', [0x27] = 'Right',
     [0x28] = 'Down', [0x2C] = 'Print Screen', [0x2D] = 'Insert', [0x2E] = 'Delete', [0x6A] = 'Numpad *', [0x6B] = 'Numpad +',
@@ -257,9 +258,12 @@ local function tab_map(env, s, plugin)
     note('A large map in the middle of the screen, over everything, with no window: play on underneath it. The small map stays where it is. The mouse wheel over it zooms it, apart from the small map.');
     ch, v = fslider('Opacity##mmn_bigop', s.big_opacity or 0.85, 0.1, 1, '%.2f', 'How see-through the big map is. 1: solid.');
     if (ch) then s.big_opacity = v; env.save(); end
-    local label = ui.capture and 'Press a key (Esc: none)' or ('Key: ' .. vk_name(s.big_key or 0));
+    ch, v = check('Open and close it with a key or button##mmn_bigbind', s.big_bind ~= false, 'The game does not see that key or button: with Start, the log-out window does not open.');
+    if (ch) then s.big_bind = v; env.save(); end
+    local label = ui.capture and 'Press a key or button (Esc: none)'
+        or ((s.big_pad or -1) >= 0 and ('Button: ' .. (PAD[s.big_pad] or tostring(s.big_pad))) or ('Key: ' .. vk_name(s.big_key or 0)));
     if (imgui.Button(label .. '##mmn_bigkey', { W, 0 })) then ui.capture = not ui.capture; end
-    tip('The key that opens and closes the big map. Click, then press it. The game does not see that key, except while you type in the chat line.');
+    tip('Click, then press a key or a controller button. A key still reaches the chat line while you type.');
     imgui.SameLine();
     if (imgui.Button('Open / close##mmn_bigopen') and env.run) then env.run('/mmn big'); end
     tip('As /mmn big.');

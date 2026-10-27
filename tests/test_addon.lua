@@ -54,7 +54,7 @@ function GetPlayerEntity() return { Movement = { LocalPosition = { X = 0, Y = 0,
 package.loaded.common = true
 package.loaded.chat = { header = function () return { append = function (_, m) return m end } end, message = function (m) return m end, error = function (m) return m end }
 local saved = 0
-package.loaded.settings = { load = function (d) d.shape = 'circle'; return d end, save = function () saved = saved + 1 end, register = function () end }
+package.loaded.settings = { load = function (d) d.shape = 'circle'; settings_obj = d; return d end, save = function () saved = saved + 1 end, register = function () end }
 package.loaded.struct = { pack = function () return { totable = function () return {} end } end, unpack = function () return 249 end }
 local imgui_calls = 0
 package.loaded.imgui = setmetatable({}, { __index = function (_, k)
@@ -322,8 +322,25 @@ do                                               -- the big map: /mmn big, open 
     local zc = nil; for _, c in ipairs(commands) do if c:match('^/minimap zoom') then zc = c end end
     check('... its own zoom (half the small map\'s at first): the plugin at the one showing more, the small map at its own',
           big_sent[5] == 1 and math.abs(kz_sent - 0.5) < 1e-6 and zc ~= nil)
+    local sc, ps = nil, nil
+    for _, c in ipairs(commands) do sc = tonumber(c:match('^/minimap scale ([%d.]+)')) or sc; ps = c:match('^/minimap pos (.+)') or ps end
+    check('... the plugin drawing at the big map\'s size and place (not the small map\'s, enlarged)',
+          sc and math.abs(sc - 397 * 3840 / 1010 / 200) < 1e-3 and ps == ('%d %d'):format(math.floor(306 * 3840 / 1010 + 0.5), math.floor(85 * 3840 / 1010 + 0.5)), ps)
     events.command({ command = '/mmn big', blocked = false }); events.d3d_present()
     check('/mmn big again: closed, the small map\'s zoom the plugin\'s', big_sent[1] == 0 and kz_sent == 1)
+    local sd = pad(4, 1); events.d3d_present()
+    local su = pad(4, 0)
+    check('Start (the default): the big map opens, the game sees neither press nor release (no log-out window)', sd.blocked and su.blocked and big_sent[1] == 1)
+    pad(4, 1); pad(4, 0); events.d3d_present()
+    check('... Start again: closed', big_sent[1] == 0)
+    events.command({ command = '/mmn', blocked = false }); package.loaded['mmn_ui'].capture = true
+    pad(14, 1); pad(14, 0)
+    check('the button set by pressing it (X): X now, the key none', settings_obj.big_pad == 14 and settings_obj.big_key == 0 and not package.loaded['mmn_ui'].capture)
+    local st = pad(4, 1); pad(4, 0)
+    check('... Start the game\'s again', not st.blocked)
+    settings_obj.big_bind = false; local x = pad(14, 1); pad(14, 0)
+    check('the toggle off: X the game\'s', not x.blocked)
+    settings_obj.big_bind = true; settings_obj.big_pad = 4; package.loaded['mmn_ui'].open[1] = false
 end
 do                                               -- a rectangle: the height apart, the plugin told the larger side
     events.command({ command = '/mmn size 100', blocked = false }); events.command({ command = '/mmn height 160', blocked = false }); events.d3d_present()
