@@ -1422,6 +1422,9 @@ static float text_width(const char *s, int n) {
  * interface text (c0808080: white under its x2) */
 static void draw_text(float x, float y, const char *s, float xmax, DWORD c, float k) {
     if (!g_t[T_FONT]) return;
+    /* (as see-through as nothing: not drawn at all; hdui, which draws the text again in its own font, showed it at
+     * full while the rest of the window was faded out, as a zone loads and the plugin's map is not yet drawn) */
+    if ((c >> 24) * g_alpha < 1) return;
     char cut[96];
     int n = (int)strlen(s);
     if (x + text_width(s, n) * k > xmax) {
