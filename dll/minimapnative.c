@@ -1006,7 +1006,7 @@ static void draw_track(const maff_t *m, const place_t *p, int when) {
     vtx_t q[4] = { { x0 * g_okx, y0 * g_oky, 0, 1, col(g_track.c), r[0] / 64, r[1] / 64 }, { (x0 + w) * g_okx, y0 * g_oky, 0, 1, col(g_track.c), r[2] / 64, r[1] / 64 },
                    { x0 * g_okx, (y0 + h) * g_oky, 0, 1, col(g_track.c), r[0] / 64, r[3] / 64 }, { (x0 + w) * g_okx, (y0 + h) * g_oky, 0, 1, col(g_track.c), r[2] / 64, r[3] / 64 } };
     ui_states(0);
-    IDirect3DDevice8_SetTexture(g_dev, 0, when ? tex_hd(T_ARROW) : g_t[T_ARROW]);   /* (on the screen: hdui's HD copy, if any; in the canvas hdui swaps it in) */
+    IDirect3DDevice8_SetTexture(g_dev, 0, tex_hd(T_ARROW));   /* (hdui's HD copy, if its pack has one: hdui swaps nothing on the screen) */
     IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
     strip(q, 4);
 }
