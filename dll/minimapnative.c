@@ -170,7 +170,7 @@ static void read_bb(void) {
  * textures by their bytes (hdui's HD pack) knows these too. Where the device cannot make a DXT texture (the replay
  * tool under Windows' own d3d8 has no DXT3), the blocks are decoded to A8R8G8B8 instead. */
 #include "dat.h"
-enum { T_BG, T_LINE, T_CORNER, T_SIDE, T_TITLE, T_ROUND, T_FONT, T_CURSOR, T_ARROW, T_NEWS, T_DIAL, T_DAYS, T_MRED, T_MGREEN, T_MBLUE, NT };
+enum { T_BG, T_LINE, T_CORNER, T_SIDE, T_TITLE, T_ROUND, T_FONT, T_CURSOR, T_ARROW, T_NEWS, T_DIAL, T_DAYS, T_MRED, T_MGREEN, T_MBLUE, T_MARKER, NT };
 static IDirect3DBaseTexture8 *g_t[NT];       /* drawn with now: the window type's four, then the sheets (not held here) */
 static IDirect3DTexture8 *g_wt[DAT_TYPES][4], *g_st[DAT_SHEETS];   /* made from the DAT (ours) */
 static int g_type;                           /* the window type drawn (0..7: types 1..8) */
@@ -249,7 +249,7 @@ static void textures_release(void) {
 /* (from the first frame after the DAT is read: the device is ready then) */
 static void textures_make(void) {
     if (g_made || !g_dat_read) return;
-    static const int WIN[4] = { DP_BG, DP_LINE, DP_CORNER, DP_SIDE }, SH[DAT_SHEETS] = { DP_TITLE, DP_ROUND, DP_FONT, DP_CURSOR, DP_ARROW, DP_NEWS, DP_DIAL, DP_DAYS, DP_MRED, DP_MGREEN, DP_MBLUE };
+    static const int WIN[4] = { DP_BG, DP_LINE, DP_CORNER, DP_SIDE }, SH[DAT_SHEETS] = { DP_TITLE, DP_ROUND, DP_FONT, DP_CURSOR, DP_ARROW, DP_NEWS, DP_DIAL, DP_DAYS, DP_MRED, DP_MGREEN, DP_MBLUE, DP_MARKER };
     for (int t = 0; t < DAT_TYPES; t++) for (int i = 0; i < 4; i++) g_wt[t][i] = make_tex(&g_win_dat[t][i], WIN[i]);
     for (int i = 0; i < DAT_SHEETS; i++) g_st[i] = make_tex(&g_sheet_dat[i], SH[i]);
     for (int t = 0; t < DAT_TYPES; t++) if (g_win_dat[t][0].blocks && (g_bgpx[t] = malloc(128 * 128 * 4)) != NULL)
@@ -756,6 +756,31 @@ static float g_dot_k = 1, g_arrow_k = 1, g_dot_ol = 0;
  * (markred, markgree, markblue, from its files: hdui's HD ones where hdui is loaded). Which a dot is, by its colour:
  * the plugin's colour for each (RGB) */
 static int g_orbs; static DWORD g_kind_rgb[3];
+/* my arrow as the game's map screen draws it (on): its red orb (the marker sheet's), and on its edge the tracking
+ * arrow (btwait, one frame) tinted red, pointing as I face (measured from a capture of the map screen: orb 15.4
+ * units across, c0x66808080; arrow half its sheet's size, 66803141, its middle 10 units out) */
+static int g_game_arrow;
+EXPORT void mmn_player_arrow(int game) { g_game_arrow = game; }
+static void put_quad(IDirect3DBaseTexture8 *t, const float xy[4][2], float u0, float v0, float u1, float v1, DWORD c) {
+    vtx_t q[4] = { { xy[0][0], xy[0][1], 0, 1, c, u0, v0 }, { xy[1][0], xy[1][1], 0, 1, c, u1, v0 },
+                   { xy[2][0], xy[2][1], 0, 1, c, u0, v1 }, { xy[3][0], xy[3][1], 0, 1, c, u1, v1 } };
+    IDirect3DDevice8_SetTexture(g_dev, 0, t);
+    IDirect3DDevice8_DrawPrimitiveUP(g_dev, D3DPT_TRIANGLESTRIP, 2, q, sizeof(vtx_t));
+}
+static void ui_states(int add);
+/* at (X, Y) on the screen (pixels), facing (dx, dy) (a unit vector, the screen's), a: its opacity */
+static void draw_player(float X, float Y, float dx, float dy, float a) {
+    float k = g_arrow_k * g_okx, S = 15.4f * k / 2, w = 10 * k / 2, h = 11.5f * k / 2, rx = dy, ry = -dx;
+    DWORD ca = (DWORD)(a * 0x66 + 0.5f) << 24;
+    ui_states(0);
+    IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
+    float o[4][2] = { { X - S, Y - S }, { X + S, Y - S }, { X - S, Y + S }, { X + S, Y + S } };
+    put_quad(g_t[T_MARKER], o, 32 / 64.0f, 16 / 64.0f, 48 / 64.0f, 32 / 64.0f, ca | 0x808080);
+    float cx = X + dx * 10 * k, cy = Y + dy * 10 * k;   /* (the arrow points down in its sheet: down is my facing) */
+    float q[4][2] = { { cx - rx * w - dx * h, cy - ry * w - dy * h }, { cx + rx * w - dx * h, cy + ry * w - dy * h },
+                      { cx - rx * w + dx * h, cy - ry * w + dy * h }, { cx + rx * w + dx * h, cy + ry * w + dy * h } };
+    put_quad(g_t[T_ARROW], q, 1 / 64.0f, 41 / 64.0f, 21 / 64.0f, 1.0f, ca | 0x803141);
+}
 EXPORT void mmn_dot_kinds(int on, DWORD monsters, DWORD npcs, DWORD players) {
     g_orbs = on; g_kind_rgb[0] = monsters & 0xffffff; g_kind_rgb[1] = npcs & 0xffffff; g_kind_rgb[2] = players & 0xffffff;
 }
@@ -805,6 +830,21 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
             q[0] = (nx + dx * p->c + dy * p->s) * g_okx; q[1] = (ny - dx * p->s + dy * p->c) * g_oky;
             if (pass == 0) { DWORD *c = (DWORD *)(buf + o + 16); *c &= 0xff000000u; }   /* (black, as see-through as the dot) */
             if (g_marks_alpha < 0.999f && r->stride >= 20) { DWORD *c = (DWORD *)(buf + o + 16); *c = (*c & 0xffffff) | (DWORD)((*c >> 24) * g_marks_alpha + 0.5f) << 24; }
+        }
+        /* (my arrow as the map screen's: its facing from the plugin's arrow, which points up in its picture) */
+        if (!dot[i] && g_game_arrow && r->stride >= 28 && g_t[T_MARKER] && g_t[T_ARROW]) {
+            if (pass == 0) continue;
+            float vmin = 1e9f, vmax = -1e9f, tx = 0, ty = 0, bx = 0, by = 0; int nt = 0, nb = 0;
+            for (UINT o = 0; o < r->bytes; o += r->stride) { float v = ((float *)(buf + o))[6]; vmin = fminf(vmin, v); vmax = fmaxf(vmax, v); }
+            for (UINT o = 0; o < r->bytes; o += r->stride) {
+                float *q = (float *)(buf + o);
+                if (q[6] < (vmin + vmax) / 2) { tx += q[0]; ty += q[1]; nt++; } else { bx += q[0]; by += q[1]; nb++; }
+            }
+            float dx = nt && nb ? tx / nt - bx / nb : 0, dy = nt && nb ? ty / nt - by / nb : -1, dl = sqrtf(dx * dx + dy * dy);
+            if (dl < 1e-4f) { dx = 0; dy = -1; dl = 1; }
+            marks_flush(); last = NULL; last_kind = -2;
+            draw_player(nx * g_okx, ny * g_oky, dx / dl, dy / dl, ((*(const DWORD *)(f->v + r->off + 16)) >> 24) / 255.0f * g_marks_alpha);
+            continue;
         }
         int quad = r->pt == D3DPT_TRIANGLESTRIP && r->count == 2;
         /* (a dot as the game's orb: its texture over the whole quad, white under it (black for its outline)) */

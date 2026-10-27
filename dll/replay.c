@@ -2,7 +2,7 @@
  * saved beside it in tex\) made again on a 4K back buffer through minimapnative, and saved as a BMP: the game's
  * screen as minimapnative would draw it, without the game. Optionally hdui is installed first, as in game.
  *   replay.exe capture.txt out.bmp <minimapnative.dll|-> [options]
- * orbs=<monsters' RGB>,<NPCs'>,<players'> (hex): the dots as the game's map orbs
+ * orbs=<monsters' RGB>,<NPCs'>,<players'> (hex): the dots as the game's map orbs; gamearrow: my arrow as its map screen's
  * hdui:      hdui=<dll>,<sheet>,<glyphs>,<textures> (installed first, as loaded in order), hduiafter (after: hdui
  *            reloaded), restack (minimapnative back above it), reload (minimapnative unloaded and loaded again),
  *            churn=<n> (n times: a hook put over minimapnative's DrawPrimitiveUP, minimapnative unloaded, that hook
@@ -287,6 +287,8 @@ int main(int argc, char **argv) {
                 void (*camf)(float) = (void *)GetProcAddress(m, "mmn_test_camera");
                 for (int b = 4; b < argc; b++) if (!strncmp(argv[b], "camera=", 7) && camf) camf((float)atof(argv[b] + 7));   /* (its facing, degrees) */
             }
+            void (*paf)(int) = (void *)GetProcAddress(m, "mmn_player_arrow");
+            if (paf && !strcmp(argv[a], "gamearrow")) paf(1);   /* my arrow as the game's map screen's */
             void (*kindf)(int, DWORD, DWORD, DWORD) = (void *)GetProcAddress(m, "mmn_dot_kinds");
             unsigned km, kn, kp; if (kindf && sscanf(argv[a], "orbs=%x,%x,%x", &km, &kn, &kp) == 3) kindf(1, km, kn, kp);   /* the game's orbs for the dots */
             void (*moonf)(int, int, int) = (void *)GetProcAddress(m, "mmn_moon");

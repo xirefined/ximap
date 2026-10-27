@@ -160,7 +160,9 @@ dots, their outline and its arrow have their own sizes.
 
 The dots are the game's own map-screen orbs (on by default, "The game's map dots" in `/mmn`, Map): red for
 monsters, green for NPCs, blue for players (`markred`, `markgree`, `markblue`, read from the game's files, so hdui
-draws them in HD); which dot is which is told by the colour the plugin gives each. The small map stays as it is. Its zoom is its own, kept for
+draws them in HD); which dot is which is told by the colour the plugin gives each. Your own marker can be the plugin's arrow
+or the game's map screen's ("My arrow" in `/mmn`, Map): its red orb (`marker`) with the tracking arrow on its edge
+pointing as you face, on both maps. The small map stays as it is. Its zoom is its own, kept for
 each zone (until set, half the small map's); the mouse wheel over it changes it. While it is open the plugin draws at the
 zoom of the two that shows more, and each map is cropped and scaled from that. Its key is not seen by the game, except
 while the chat line is open (a button never is).

@@ -3,21 +3,21 @@
  * (ROM\119\51, or another language's copy) the title letters (menu2fon), the round buttons (buttonto), the menu
  * font (font), the menu cursor (anc: its arrow, six frames), the compass's tracking arrow (btwait: six frames) and
  * its letters (news: N E / W S) and dial (compass), the days' orbs (colorbal), and the map screen's markers (markred,
- * markgree, markblue: its monsters', NPCs' and players' orbs). Each is found by its name in the DAT's chunks, so a game update that moves them still works. The DXT
+ * markgree, markblue: its monsters', NPCs' and players' orbs; marker: its orbs, the player's red one among them). Each is found by its name in the DAT's chunks, so a game update that moves them still works. The DXT
  * blocks are kept as they are in the file: the same bytes the game uploads (and hdui's pack knows them by).
  *
  * A DAT is a list of chunks: 16 bytes (a 4-byte name, then a dword: the type in its low 7 bits, the size in 16-byte
  * units above them), then the chunk. A texture chunk (type 0x20): a flag (0xA1: DXT), an 8-byte category, an 8-byte
  * name, a BITMAPINFOHEADER, the fourcc (reversed), its size and pitch, then the blocks. */
 
-enum { DP_BG, DP_LINE, DP_CORNER, DP_SIDE, DP_TITLE, DP_ROUND, DP_FONT, DP_CURSOR, DP_ARROW, DP_NEWS, DP_DIAL, DP_DAYS, DP_MRED, DP_MGREEN, DP_MBLUE, DP_N };
-static const char *const DP_NAME[DP_N] = { "newtex", "hfr1", "corner", "vfr1", "menu2fon", "buttonto", "font", "anc", "btwait", "news", "compass", "colorbal", "markred", "markgree", "markblue" };
+enum { DP_BG, DP_LINE, DP_CORNER, DP_SIDE, DP_TITLE, DP_ROUND, DP_FONT, DP_CURSOR, DP_ARROW, DP_NEWS, DP_DIAL, DP_DAYS, DP_MRED, DP_MGREEN, DP_MBLUE, DP_MARKER, DP_N };
+static const char *const DP_NAME[DP_N] = { "newtex", "hfr1", "corner", "vfr1", "menu2fon", "buttonto", "font", "anc", "btwait", "news", "compass", "colorbal", "markred", "markgree", "markblue", "marker" };
 static const struct { int w, h, dxt; } DP_SIZE[DP_N] = { { 128, 128, 1 }, { 32, 32, 1 }, { 32, 32, 1 }, { 32, 32, 1 },
-                                                          { 256, 256, 3 }, { 64, 64, 1 }, { 256, 256, 3 }, { 64, 64, 3 }, { 64, 64, 3 }, { 32, 32, 3 }, { 32, 32, 3 }, { 64, 64, 1 }, { 8, 8, 3 }, { 8, 8, 3 }, { 8, 8, 3 } };
+                                                          { 256, 256, 3 }, { 64, 64, 1 }, { 256, 256, 3 }, { 64, 64, 3 }, { 64, 64, 3 }, { 32, 32, 3 }, { 32, 32, 3 }, { 64, 64, 1 }, { 8, 8, 3 }, { 8, 8, 3 }, { 8, 8, 3 }, { 64, 64, 1 } };
 #define DAT_TYPES 8
 typedef struct { uint8_t *blocks; uint64_t hash; } datpiece_t;
 static datpiece_t g_win_dat[DAT_TYPES][4];      /* each window type's background, line, corner, side */
-#define DAT_SHEETS 11
+#define DAT_SHEETS 12
 static datpiece_t g_sheet_dat[DAT_SHEETS];      /* title letters, round buttons, menu font, menu cursor, tracking arrow, compass letters, compass dial, days' orbs, the map's markers */
 static unsigned g_dat_mask; static int g_dat_sheets, g_dat_read;   /* what was read; read at all */
 
@@ -74,7 +74,7 @@ static void dat_free(void) {
 }
 static void textures_release(void);
 /* the game's folder (where ROM is): reads every piece; a mask of what was found (bits 0-31: type t's piece i at
- * t * 4 + i), and the sheets in *sheets (bits 0-10) */
+ * t * 4 + i), and the sheets in *sheets (bits 0-11) */
 static char g_dat_from[MAX_PATH];             /* (the folder they were read from) */
 EXPORT unsigned mmn_dat_load(const char *ffxi, int *sheets) {
     /* (the same folder again, the addon reloaded: what was read, and the textures made from it, kept: the DLL stays
@@ -92,7 +92,7 @@ EXPORT unsigned mmn_dat_load(const char *ffxi, int *sheets) {
     }
     /* the menu sheets: the Western set, then the other languages' copies of it */
     static const char *const SETS[] = { "119\\51", "176\\75", "178\\14", "91\\15" };
-    static const int SH[DAT_SHEETS] = { DP_TITLE, DP_ROUND, DP_FONT, DP_CURSOR, DP_ARROW, DP_NEWS, DP_DIAL, DP_DAYS, DP_MRED, DP_MGREEN, DP_MBLUE };
+    static const int SH[DAT_SHEETS] = { DP_TITLE, DP_ROUND, DP_FONT, DP_CURSOR, DP_ARROW, DP_NEWS, DP_DIAL, DP_DAYS, DP_MRED, DP_MGREEN, DP_MBLUE, DP_MARKER };
     for (int s = 0; s < 4; s++) {
         int want[DAT_SHEETS], need = 0;
         for (int i = 0; i < DAT_SHEETS; i++) { want[i] = g_sheet_dat[i].blocks ? -1 : SH[i]; need += want[i] >= 0; }

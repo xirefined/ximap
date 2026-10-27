@@ -227,6 +227,10 @@ local function tab_map(env, s, plugin)
     head('Dots');
     ch, v = check("The game's map dots##mmn_gamedots", s.game_dots ~= false, "Monsters, NPCs and players as the game's map screen shows them: its red, green and blue orbs (in HD with hdui). Which is which by the colours below. Off: the plugin's own dots, in those colours.");
     if (ch) then s.game_dots = v; env.save(); end
+    imgui.TextDisabled('My arrow');
+    local pa = radios('mmn_parrow_', s.player_arrow or 'plugin', { { 'plugin', "The Minimap plugin's" }, { 'game', "The game's map screen's" } },
+        "Your marker on both maps: the plugin's arrow, or the game's map screen's (a red orb, an arrow on its edge pointing as you face; in HD with hdui).");
+    if (pa ~= nil) then s.player_arrow = pa; env.save(); end
     ch, v = fslider('Dot size##mmn_dotk', s.dot_size or 1, 0.5, 3, '%.2f', 'Monsters, NPCs and players on the map. 1: the plugin\'s size.');
     if (ch) then s.dot_size = v; env.save(); end
     ch, v = fslider('Dot outline##mmn_dotol', s.dot_outline or 0, 0, 3, '%.2f', 'A dark ring round each dot, so it stands out on any part of the map. 0: none.');

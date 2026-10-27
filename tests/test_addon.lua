@@ -69,7 +69,8 @@ local cfg = {}
 ffi.load = function () return {
     mmn_install = function () return 0 end, mmn_uninstall = function () return 1 end,
     mmn_config = function (on, pad, alpha, title) cfg = { on = on, pad = pad, alpha = alpha, title = ffi.string(title) } end,
-    mmn_dat_load = function (dir, sh) sh[0] = 0x7ff; return 0xffffffff end,
+    mmn_dat_load = function (dir, sh) sh[0] = 0xfff; return 0xffffffff end,
+    mmn_player_arrow = function (g) parrow_sent = g end,
     mmn_dot_kinds = function (on, m, n, p) kinds_sent = { on, m, n, p } end,
     mmn_compass = function (on, l, t) cfg.compass = { on, l, t } end,
     mmn_label = function (on) cfg.label = on end,
@@ -346,6 +347,7 @@ do                                               -- the big map: /mmn big, open 
         ctl.menu_stand_in = nil
     end
     check('the dots as the game\'s orbs, which is which by the plugin\'s colours', kinds_sent and kinds_sent[1] == 1 and kinds_sent[2] == 0xff0000)
+    check("my arrow the plugin's by default", parrow_sent == 0)
     pad(4, 1); pad(4, 0); events.d3d_present()
     check('... Start again: closed', big_sent[1] == 0)
     events.command({ command = '/mmn', blocked = false }); package.loaded['mmn_ui'].capture = true

@@ -30,7 +30,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.19.1';
+addon.version   = '0.19.2';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -63,6 +63,7 @@ ffi.cdef[[
     void mmn_zone_wrap(int on);
     void mmn_marks(float dot, float outline, float arrow);
     void mmn_dot_kinds(int on, uint32_t monsters, uint32_t npcs, uint32_t players);
+    void mmn_player_arrow(int game);
     void mmn_effect_restart(void);
     void mmn_view_zoom(float kz);
     void mmn_zooms(float zs, float zb, float zp);
@@ -129,6 +130,7 @@ local defaults = T{
     dot_outline = 0,                          -- ... a dark outline round each (interface units, 0 none)
     arrow_size = 1,                           -- my arrow (1: the plugin's size)
     game_dots = true,                         -- the dots as the game's map screen draws them: its red, green and blue orbs
+    player_arrow = 'plugin',                  -- my arrow: the 'plugin''s, or the 'game''s map screen's (a red orb, an arrow)
     shift_drag = false,                       -- the map moved by Shift + drag, the settings window closed
     big_opacity = 0.85,                       -- the big map (/mmn big, or its key): how see-through
     big_zoom = T{},                           -- ... its zoom in each zone, apart from the small map's
@@ -342,7 +344,7 @@ local function status_lines()
     if (lib == nil) then return { 'minimapnative is not running.' }; end
     if (not s.on) then out[#out + 1] = 'Off: the Minimap plugin draws its map itself.'; end
     if (not plugin.loaded()) then out[#out + 1] = 'The Minimap plugin is not loaded.'; end
-    if (st.dat ~= 0xffffffff or st.sheets ~= 0x7ff) then
+    if (st.dat ~= 0xffffffff or st.sheets ~= 0xfff) then
         out[#out + 1] = ('Some of the game\'s window pieces could not be read from its files in %s\\ROM (window pieces %08x, sheets %x): the window is not drawn without them.'):fmt(st.ffxi or '?', st.dat or 0, st.sheets or 0);
     end
     out[#out + 1] = st.map and ('The map is in the game\'s interface (%dx%d interface units, %d x %d on screen).'):fmt(st.cw, st.ch, st.bw, st.bh)
@@ -552,6 +554,7 @@ present = function ()
         dot_kinds = { at = os.clock(), rgb('monsters', 255, 0, 0), rgb('npcs', 0, 255, 0), rgb('players', 0, 0, 255) };
     end
     lib.mmn_dot_kinds(s.game_dots ~= false and 1 or 0, dot_kinds[1], dot_kinds[2], dot_kinds[3]);
+    lib.mmn_player_arrow(s.player_arrow == 'game' and 1 or 0);
     local mp, mw = moon_phase();
     lib.mmn_moon(s.label_moon and 1 or 0, mp, mw and 1 or 0);
     lib.mmn_label(s.replace_compass and 3 or ((s.label_time and 1 or 0) + (s.label_place and 2 or 0)));   -- (the compass's line: in the window, its only place)
