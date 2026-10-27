@@ -176,6 +176,14 @@ def main():
         r = subprocess.run([os.path.join(DLLDIR, 'replay.exe'), cap, os.path.join(OUT, 'h.bmp'), dll, 'replace', HD, 'hduiafter', 'restack'], capture_output=True, text=True, timeout=180, cwd=DLLDIR)
         check('hdui loaded after, minimapnative back above it: the line under the compass read', 'the line under the compass: ""' not in r.stdout)
 
+    # replacing the compass, the compass not drawn (a menu over it): the small map gone with it, the big map still shown
+    nc = os.path.join(CAPTURES, '20261025_212403', 'capture.txt')
+    if os.path.exists(nc):
+        A = run(dll, nc, ['replace', 'bigview=320,90,380,1,0.9'], 'nobig')
+        B = run(dll, nc, ['replace'], 'nobig0')
+        check('replacing the compass, no compass drawn: the big map shown all the same (its band at its left edge)',
+              A and B and A['shown'] == 0 and pixel(A, 316, 280) != pixel(B, 316, 280), A and B and str((pixel(A, 316, 280), pixel(B, 316, 280))))
+
     # the big map opening: the plugin takes its new zoom frames after it is told; the small map's zoom held till then
     r = subprocess.run([os.path.join(DLLDIR, 'replay.exe'), cap, os.path.join(OUT, 'z.bmp'), dll, 'zoomlag'], capture_output=True, text=True, timeout=180, cwd=DLLDIR)
     check('zoom told, not yet taken: the small map unchanged (no flicker), then both as asked once taken',

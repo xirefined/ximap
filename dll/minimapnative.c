@@ -1326,6 +1326,7 @@ EXPORT void mmn_track_name(const char *name) { snprintf(g_name, sizeof g_name, "
 
 /* our draws in the canvas: the window, the map in it, the window's lines and title over its edge */
 static void draw_ours_(void);
+static int g_hr_only;                        /* (draw_ours: the big map's data only) */
 static void draw_ours(void) { LONGLONG t0 = g_prof ? pf_now() : 0; draw_ours_(); if (t0) g_pf_ours += pf_now() - t0; }
 static void draw_ours_(void) {
     const frame_t *f = &g_fr[g_cur ^ 1];
@@ -1354,6 +1355,8 @@ static void draw_ours_(void) {
     p.c = cosf(turn); p.s = sinf(turn);
     p.rr = fminf(fmaxf(g_radius, 0), fminf(p.hx, p.hy));
     g_mp_at = g_presents; g_mp[0] = 1; g_mp[1] = maff(&m, 0, p.pcx, p.pcy); g_mp[2] = maff(&m, 1, p.pcx, p.pcy); g_mp[3] = (double)(uintptr_t)mr->st.tex[0];
+    /* (the big map's data only, the small map not drawn: replacing the compass, with no compass this frame) */
+    if (g_hr_only) { g_hr.on = 1; g_hr.f = f; g_hr.mr = mr; g_hr.mv = mv; g_hr.m = m; g_hr.p = p; g_hr.sx = sx; g_hr.sy = sy; g_hr.d = 0; g_alpha = keep_alpha; return; }
     g_self++;
     states_t keep; states_get(&keep);
     const recipe_t *rc = recipe();
@@ -1531,6 +1534,8 @@ static void rep_end(void) {
 static HRESULT hk_SetRenderTarget_(int inst, IDirect3DDevice8 *self, IDirect3DSurface8 *rt, IDirect3DSurface8 *z) {
     PASS(SetRT_t, H_SETRT, self, rt, z);
     if (!g_self && !g_rt_bb && g_cmp_run && g_dial_seen) rep_end();   /* (the canvas left with the compass its last) */
+    /* (replacing the compass, none drawn: the big map shown all the same, the small one not) */
+    if (!g_self && !g_rt_bb && g_drawn && g_replace && g_big.on && !g_rep_drawn && !g_hr.on) { g_hr_only = 1; draw_ours(); g_hr_only = 0; }
     HRESULT hr = NEXT(SetRT_t, H_SETRT, self, rt, z);
     if (!g_self && rt) {
         /* the back buffer is never replaced, and while a hook above is still setting it, it may yet answer with the
