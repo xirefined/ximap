@@ -1655,6 +1655,14 @@ static void draw_ours_(void) {
     if (g_replace && compass_anchor(&ax, &ay)) {   /* (in the compass's place: the whole window moved there) */
         float dx = ax - X0, dy = floorf(ay - Y1);
         X0 += dx; X1 += dx; lx0 += dx; lx1 += dx; Y0 += dy; Y1 += dy; p.cx += dx; p.cy += dy;
+        /* (a window of the game's over its place (the battle's commands, the cursor on the chat log): the game shows its
+         * small compass beside it, but this window, larger, drawn where the compass is in the game's order, would be
+         * over that window: not shown while one is there (last frame's windows; the chat log below it is not one) */
+        const int o = g_cur ^ 1;
+        for (int i = 0; i < g_nwins[o]; i++) {
+            const float *w = g_wins[o][i];
+            if (w[0] < X1 - 2 && w[2] > X0 + 2 && w[1] < Y1 - 2 && w[3] > Y0 + 2) { g_alpha = 0; break; }
+        }
     }
     g_placed[0] = p.cx - p.hx; g_placed[1] = p.cy - p.hy; g_placed[2] = 2 * p.hx; g_placed[3] = 2 * p.hy;
     g_winrect[0] = X0; g_winrect[1] = Y0; g_winrect[2] = X1; g_winrect[3] = Y1;
