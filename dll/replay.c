@@ -3,7 +3,9 @@
  * screen as minimapnative would draw it, without the game. Optionally hdui is installed first, as in game.
  *   replay.exe capture.txt out.bmp <minimapnative.dll|-> [options]
  * hdui:      hdui=<dll>,<sheet>,<glyphs>,<textures> (installed first, as loaded in order), hduiafter (after: hdui
- *            reloaded), restack (minimapnative back above it), reload (minimapnative unloaded and loaded again)
+ *            reloaded), restack (minimapnative back above it), reload (minimapnative unloaded and loaded again),
+ *            churn=<n> (n times: a hook put over minimapnative's DrawPrimitiveUP, minimapnative unloaded, that hook
+ *            gone, loaded again), churnstay=<n> (the same, the hook over it staying: one more each time)
  * the files: dat=<the game's folder>, type=<1..8> with nofind (that window type, not the capture's)
  * the look:  pad=, title=<word|->, alpha=<0..1>, x= y= size= height= (canvas texels), pads=<l>,<t>,<r>,<b>,<under> (-1: pad's), radius=, border=<AARRGGBB>, bw=,
  *            vignette=<0..1>, frame=<0..1> (the window's opacity), text=<0.4..2>, nobuttons,
@@ -139,6 +141,42 @@ static int install_hdui(IDirect3DDevice8 *dev, int argc, char **argv) {
     return 0;
 }
 
+/* (churn: other hooks over ours, passing calls on) */
+typedef HRESULT(__stdcall *fDPUP_t)(IDirect3DDevice8 *, D3DPRIMITIVETYPE, UINT, const void *, UINT);
+static void *g_fake_next[32];
+static HRESULT __stdcall fake_0(IDirect3DDevice8 *d, D3DPRIMITIVETYPE p, UINT c, const void *v, UINT st) { return ((fDPUP_t)g_fake_next[0])(d, p, c, v, st); }
+static HRESULT __stdcall fake_1(IDirect3DDevice8 *d, D3DPRIMITIVETYPE p, UINT c, const void *v, UINT st) { return ((fDPUP_t)g_fake_next[1])(d, p, c, v, st); }
+static HRESULT __stdcall fake_2(IDirect3DDevice8 *d, D3DPRIMITIVETYPE p, UINT c, const void *v, UINT st) { return ((fDPUP_t)g_fake_next[2])(d, p, c, v, st); }
+static HRESULT __stdcall fake_3(IDirect3DDevice8 *d, D3DPRIMITIVETYPE p, UINT c, const void *v, UINT st) { return ((fDPUP_t)g_fake_next[3])(d, p, c, v, st); }
+static HRESULT __stdcall fake_4(IDirect3DDevice8 *d, D3DPRIMITIVETYPE p, UINT c, const void *v, UINT st) { return ((fDPUP_t)g_fake_next[4])(d, p, c, v, st); }
+static HRESULT __stdcall fake_5(IDirect3DDevice8 *d, D3DPRIMITIVETYPE p, UINT c, const void *v, UINT st) { return ((fDPUP_t)g_fake_next[5])(d, p, c, v, st); }
+static HRESULT __stdcall fake_6(IDirect3DDevice8 *d, D3DPRIMITIVETYPE p, UINT c, const void *v, UINT st) { return ((fDPUP_t)g_fake_next[6])(d, p, c, v, st); }
+static HRESULT __stdcall fake_7(IDirect3DDevice8 *d, D3DPRIMITIVETYPE p, UINT c, const void *v, UINT st) { return ((fDPUP_t)g_fake_next[7])(d, p, c, v, st); }
+static HRESULT __stdcall fake_8(IDirect3DDevice8 *d, D3DPRIMITIVETYPE p, UINT c, const void *v, UINT st) { return ((fDPUP_t)g_fake_next[8])(d, p, c, v, st); }
+static HRESULT __stdcall fake_9(IDirect3DDevice8 *d, D3DPRIMITIVETYPE p, UINT c, const void *v, UINT st) { return ((fDPUP_t)g_fake_next[9])(d, p, c, v, st); }
+static HRESULT __stdcall fake_10(IDirect3DDevice8 *d, D3DPRIMITIVETYPE p, UINT c, const void *v, UINT st) { return ((fDPUP_t)g_fake_next[10])(d, p, c, v, st); }
+static HRESULT __stdcall fake_11(IDirect3DDevice8 *d, D3DPRIMITIVETYPE p, UINT c, const void *v, UINT st) { return ((fDPUP_t)g_fake_next[11])(d, p, c, v, st); }
+static HRESULT __stdcall fake_12(IDirect3DDevice8 *d, D3DPRIMITIVETYPE p, UINT c, const void *v, UINT st) { return ((fDPUP_t)g_fake_next[12])(d, p, c, v, st); }
+static HRESULT __stdcall fake_13(IDirect3DDevice8 *d, D3DPRIMITIVETYPE p, UINT c, const void *v, UINT st) { return ((fDPUP_t)g_fake_next[13])(d, p, c, v, st); }
+static HRESULT __stdcall fake_14(IDirect3DDevice8 *d, D3DPRIMITIVETYPE p, UINT c, const void *v, UINT st) { return ((fDPUP_t)g_fake_next[14])(d, p, c, v, st); }
+static HRESULT __stdcall fake_15(IDirect3DDevice8 *d, D3DPRIMITIVETYPE p, UINT c, const void *v, UINT st) { return ((fDPUP_t)g_fake_next[15])(d, p, c, v, st); }
+static HRESULT __stdcall fake_16(IDirect3DDevice8 *d, D3DPRIMITIVETYPE p, UINT c, const void *v, UINT st) { return ((fDPUP_t)g_fake_next[16])(d, p, c, v, st); }
+static HRESULT __stdcall fake_17(IDirect3DDevice8 *d, D3DPRIMITIVETYPE p, UINT c, const void *v, UINT st) { return ((fDPUP_t)g_fake_next[17])(d, p, c, v, st); }
+static HRESULT __stdcall fake_18(IDirect3DDevice8 *d, D3DPRIMITIVETYPE p, UINT c, const void *v, UINT st) { return ((fDPUP_t)g_fake_next[18])(d, p, c, v, st); }
+static HRESULT __stdcall fake_19(IDirect3DDevice8 *d, D3DPRIMITIVETYPE p, UINT c, const void *v, UINT st) { return ((fDPUP_t)g_fake_next[19])(d, p, c, v, st); }
+static HRESULT __stdcall fake_20(IDirect3DDevice8 *d, D3DPRIMITIVETYPE p, UINT c, const void *v, UINT st) { return ((fDPUP_t)g_fake_next[20])(d, p, c, v, st); }
+static HRESULT __stdcall fake_21(IDirect3DDevice8 *d, D3DPRIMITIVETYPE p, UINT c, const void *v, UINT st) { return ((fDPUP_t)g_fake_next[21])(d, p, c, v, st); }
+static HRESULT __stdcall fake_22(IDirect3DDevice8 *d, D3DPRIMITIVETYPE p, UINT c, const void *v, UINT st) { return ((fDPUP_t)g_fake_next[22])(d, p, c, v, st); }
+static HRESULT __stdcall fake_23(IDirect3DDevice8 *d, D3DPRIMITIVETYPE p, UINT c, const void *v, UINT st) { return ((fDPUP_t)g_fake_next[23])(d, p, c, v, st); }
+static HRESULT __stdcall fake_24(IDirect3DDevice8 *d, D3DPRIMITIVETYPE p, UINT c, const void *v, UINT st) { return ((fDPUP_t)g_fake_next[24])(d, p, c, v, st); }
+static HRESULT __stdcall fake_25(IDirect3DDevice8 *d, D3DPRIMITIVETYPE p, UINT c, const void *v, UINT st) { return ((fDPUP_t)g_fake_next[25])(d, p, c, v, st); }
+static HRESULT __stdcall fake_26(IDirect3DDevice8 *d, D3DPRIMITIVETYPE p, UINT c, const void *v, UINT st) { return ((fDPUP_t)g_fake_next[26])(d, p, c, v, st); }
+static HRESULT __stdcall fake_27(IDirect3DDevice8 *d, D3DPRIMITIVETYPE p, UINT c, const void *v, UINT st) { return ((fDPUP_t)g_fake_next[27])(d, p, c, v, st); }
+static HRESULT __stdcall fake_28(IDirect3DDevice8 *d, D3DPRIMITIVETYPE p, UINT c, const void *v, UINT st) { return ((fDPUP_t)g_fake_next[28])(d, p, c, v, st); }
+static HRESULT __stdcall fake_29(IDirect3DDevice8 *d, D3DPRIMITIVETYPE p, UINT c, const void *v, UINT st) { return ((fDPUP_t)g_fake_next[29])(d, p, c, v, st); }
+static HRESULT __stdcall fake_30(IDirect3DDevice8 *d, D3DPRIMITIVETYPE p, UINT c, const void *v, UINT st) { return ((fDPUP_t)g_fake_next[30])(d, p, c, v, st); }
+static HRESULT __stdcall fake_31(IDirect3DDevice8 *d, D3DPRIMITIVETYPE p, UINT c, const void *v, UINT st) { return ((fDPUP_t)g_fake_next[31])(d, p, c, v, st); }
+static void *g_fake[32] = { fake_0, fake_1, fake_2, fake_3, fake_4, fake_5, fake_6, fake_7, fake_8, fake_9, fake_10, fake_11, fake_12, fake_13, fake_14, fake_15, fake_16, fake_17, fake_18, fake_19, fake_20, fake_21, fake_22, fake_23, fake_24, fake_25, fake_26, fake_27, fake_28, fake_29, fake_30, fake_31 };
 int main(int argc, char **argv) {
     if (argc < 4) { printf("usage: replay capture.txt out.bmp <minimapnative.dll|-> [options] (the options: at the top of replay.c)\n"); return 2; }
     FILE *f = fopen(argv[1], "rb");
@@ -283,6 +321,27 @@ int main(int argc, char **argv) {
         for (int b = 4; b < argc; b++) if (!strncmp(argv[b], "dat=", 4)) ffxi = argv[b] + 4;
         datload(ffxi, NULL);
         printf("reloaded: uninstall %d (0: stays passing through), install %d\n", u, i);
+    }
+    /* "churn=<n>" / "churnstay=<n>": reloads with a hook over ours, gone again or staying (it passes calls on) */
+    for (int a = 4; a < argc; a++) { int n = 0, stay = 0;
+        if (sscanf(argv[a], "churn=%d", &n) != 1 && (stay = sscanf(argv[a], "churnstay=%d", &n) == 1) == 0) continue;
+        HMODULE m = LoadLibraryA(argv[3]);
+        int (*uninstall)(void) = (void *)GetProcAddress(m, "mmn_uninstall");
+        int (*install)(void *) = (void *)GetProcAddress(m, "mmn_install");
+        void (*hops)(int *) = (void *)GetProcAddress(m, "mmn_hops");
+        void **vt = *(void ***)dev; DWORD old;
+        int slot = offsetof(IDirect3DDevice8Vtbl, DrawPrimitiveUP) / sizeof(void *);
+        int u = 0, i = 0;
+        for (int k = 0; k < n; k++) {
+            if (k >= 32) break;
+            g_fake_next[k] = vt[slot];
+            VirtualProtect(&vt[slot], 4, PAGE_EXECUTE_READWRITE, &old); vt[slot] = g_fake[k]; VirtualProtect(&vt[slot], 4, old, &old);
+            u += uninstall() == 0;
+            if (!stay) { VirtualProtect(&vt[slot], 4, PAGE_EXECUTE_READWRITE, &old); vt[slot] = g_fake_next[k]; VirtualProtect(&vt[slot], 4, old, &old); }
+            i += install(dev) != 0;
+        }
+        int hc[2] = { -1, -1 }; if (hops) hops(hc);
+        printf("CHURN %d%s: left hops %d times, install failed %d, ours in the chains %d, of them hops %d\n", n, stay ? " (the hooks stay)" : "", u, i, hc[0], hc[1]);
     }
     IDirect3DSurface8 *bb = NULL, *zs = NULL;
     IDirect3DDevice8_GetRenderTarget(dev, &bb); IDirect3DDevice8_GetDepthStencilSurface(dev, &zs);

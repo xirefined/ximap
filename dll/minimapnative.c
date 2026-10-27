@@ -19,8 +19,10 @@
  * canvas' resolution.
  *
  * Chaining: each slot keeps the pointer that was in it (another hook, or d3d8's own) and calls it, once, at install.
- * Uninstall puts it back only while the slot still points here; otherwise this stays in that chain, passing straight
- * through. Our own draws go through the device's vtable (the top of the chain) like any other call, and pass our
+ * Uninstall puts it back only while the slot still points here; otherwise this stays in that chain as a hop: its
+ * function's first bytes become a jump straight to the next (no work of ours a call). A hop of ours that is on top
+ * again (what was over it gone) is taken out whenever we install or uninstall, and a newly loaded copy asks the older
+ * copies still loaded to take theirs out the same way (mmn_unwind), so reloads do not pile up in the draw path. Our own draws go through the device's vtable (the top of the chain) like any other call, and pass our
  * hooks by g_self; what the game set is asked of the device the same way (game_rt, game_tex0). So whatever is hooked
  * above or below (hdui, in either order) sees the same, and the load order does not matter.
  * The drawing's state lives on the game's render thread; the sound hooks run on the game's sound threads, and what they
@@ -50,8 +52,8 @@ typedef HRESULT(__stdcall *SetXf_t)(IDirect3DDevice8 *, D3DTRANSFORMSTATETYPE, c
 
 enum { H_RESET, H_PRESENT, H_SETRT, H_ENDSCENE, H_DPUP, H_SETXF, NH };
 static int g_vi[NH];                         /* each hook's vtable index */
-static void *g_hookfn[NH][8];               /* each slot's hook, one function per instance */
-#define MAXI 8
+#define MAXI 32                              /* (instances a slot: hops left under other hooks take one each) */
+static void *g_hookfn[NH][MAXI];            /* each slot's hook, one function per instance */
 static void *g_stack[NH][MAXI];              /* per slot: the next pointer of each instance written into it */
 static int g_top[NH];
 static void **g_vtbl;
@@ -1598,6 +1600,42 @@ static HRESULT hk_EndScene_(int inst, IDirect3DDevice8 *self) {
  * passing calls through. A few times at most, so two hooks that each want the top do not take turns forever. */
 static int g_cover_frames, g_restacks;
 static void put(int h, void *fn);
+/* hops: an instance of ours left in a chain with something over it is made a jump to its next (5 bytes over its
+ * function's start, put back when it is taken out); g_hop_due: made so at the next frame (restack runs inside the
+ * instance it buries) */
+static uint8_t g_orig[NH][MAXI][5];
+static char g_hop[NH][MAXI], g_hop_due[NH];
+static void hop_make(int h, int n) {
+    if (g_hop[h][n]) return;
+    uint8_t *c = g_hookfn[h][n]; DWORD old;
+    if (!VirtualProtect(c, 5, PAGE_EXECUTE_READWRITE, &old)) return;
+    memcpy(g_orig[h][n], c, 5);
+    int32_t rel = (int32_t)((uint8_t *)g_stack[h][n] - (c + 5));
+    c[0] = 0xE9; memcpy(c + 1, &rel, 4);
+    VirtualProtect(c, 5, old, &old); FlushInstructionCache(GetCurrentProcess(), c, 5);
+    g_hop[h][n] = 1;
+}
+static void hop_undo(int h, int n) {
+    if (!g_hop[h][n]) return;
+    uint8_t *c = g_hookfn[h][n]; DWORD old;
+    if (!VirtualProtect(c, 5, PAGE_EXECUTE_READWRITE, &old)) return;
+    memcpy(c, g_orig[h][n], 5);
+    VirtualProtect(c, 5, old, &old); FlushInstructionCache(GetCurrentProcess(), c, 5);
+    g_hop[h][n] = 0;
+}
+/* our instances on top of their slots, not working (uninstalled, or hops): taken out, each slot back to its next;
+ * then what is left (something over it) made hops. Returns how many instances are still in chains */
+static int unwind(void) {
+    int left = 0;
+    for (int h = 0; h < NH; h++) {
+        while (g_top[h] > 0 && g_vtbl[g_vi[h]] == g_hookfn[h][g_top[h] - 1] && (!g_active || g_hop[h][g_top[h] - 1])) {
+            g_top[h]--; put(h, g_stack[h][g_top[h]]); hop_undo(h, g_top[h]);
+        }
+        for (int n = 0; n < g_top[h] - (g_active ? 1 : 0); n++) hop_make(h, n);
+        left += g_top[h];
+    }
+    return left;
+}
 static void restack(void) {
     int covered = 0;
     for (int h = 0; h < NH; h++) covered |= g_vtbl[g_vi[h]] != g_hookfn[h][g_top[h] - 1];
@@ -1607,6 +1645,7 @@ static void restack(void) {
     for (int h = 0; h < NH; h++)
         if (g_vtbl[g_vi[h]] != g_hookfn[h][g_top[h] - 1] && g_top[h] < MAXI) {
             g_stack[h][g_top[h]] = g_vtbl[g_vi[h]]; put(h, g_hookfn[h][g_top[h]]); g_top[h]++;
+            g_hop_due[h] = 1;                    /* (the one below is a hop now: made one after this call is out of it) */
         }
 }
 EXPORT int mmn_restacks(void) { return g_restacks; }
@@ -1614,6 +1653,7 @@ EXPORT int mmn_restacks(void) { return g_restacks; }
 EXPORT void mmn_test_restack(void) { g_cover_frames = 1000; }
 static HRESULT hk_Present_(int inst, IDirect3DDevice8 *self, const RECT *a, const RECT *b, HWND w, const RGNDATA *r) {
     PASS(Present_t, H_PRESENT, self, a, b, w, r);
+    for (int h = 0; h < NH; h++) if (g_hop_due[h]) { g_hop_due[h] = 0; for (int n = 0; n < g_top[h] - 1; n++) if (h != H_PRESENT || n != inst) hop_make(h, n); }
     if (g_prof) {                                /* (the frame's: ours since the last Present, the worst kept) */
         LONGLONG o = g_pf_total - g_pf_next; if (o - g_pf_mark > g_pf_max) g_pf_max = o - g_pf_mark; g_pf_mark = o; g_pf_frames++;
     }
@@ -1648,13 +1688,36 @@ static HRESULT hk_Reset_(int inst, IDirect3DDevice8 *self, D3DPRESENT_PARAMETERS
 
 /* the hooks' instances: hk_<name>_<n> is instance n */
 #define INST(n)     static HRESULT __stdcall hk_SetRenderTarget_##n(IDirect3DDevice8 *d, IDirect3DSurface8 *rt, IDirect3DSurface8 *z) { PF_IN; HRESULT r_ = hk_SetRenderTarget_(n, d, rt, z); PF_OUT; return r_; }     static HRESULT __stdcall hk_DrawPrimitiveUP_##n(IDirect3DDevice8 *d, D3DPRIMITIVETYPE pt, UINT c, const void *v, UINT st) { PF_IN; HRESULT r_ = hk_DrawPrimitiveUP_(n, d, pt, c, v, st); PF_OUT; return r_; }     static HRESULT __stdcall hk_SetTransform_##n(IDirect3DDevice8 *d, D3DTRANSFORMSTATETYPE st, const D3DMATRIX *m) { PF_IN; HRESULT r_ = hk_SetTransform_(n, d, st, m); PF_OUT; return r_; }     static HRESULT __stdcall hk_EndScene_##n(IDirect3DDevice8 *d) { PF_IN; HRESULT r_ = hk_EndScene_(n, d); PF_OUT; return r_; }     static HRESULT __stdcall hk_Present_##n(IDirect3DDevice8 *d, const RECT *a, const RECT *b, HWND w, const RGNDATA *r) { PF_IN; HRESULT r_ = hk_Present_(n, d, a, b, w, r); PF_OUT; return r_; }     static HRESULT __stdcall hk_Reset_##n(IDirect3DDevice8 *d, D3DPRESENT_PARAMETERS *pp) { PF_IN; HRESULT r_ = hk_Reset_(n, d, pp); PF_OUT; return r_; }
-INST(0) INST(1) INST(2) INST(3) INST(4) INST(5) INST(6) INST(7)
-#define FILL(h, name) do { g_hookfn[h][0] = name##_0; g_hookfn[h][1] = name##_1; g_hookfn[h][2] = name##_2; g_hookfn[h][3] = name##_3;     g_hookfn[h][4] = name##_4; g_hookfn[h][5] = name##_5; g_hookfn[h][6] = name##_6; g_hookfn[h][7] = name##_7; } while (0)
+INST(0) INST(1) INST(2) INST(3) INST(4) INST(5) INST(6) INST(7) INST(8) INST(9) INST(10) INST(11) INST(12) INST(13) INST(14) INST(15)
+INST(16) INST(17) INST(18) INST(19) INST(20) INST(21) INST(22) INST(23) INST(24) INST(25) INST(26) INST(27) INST(28) INST(29) INST(30) INST(31)
+#define FILL(h, name) do { void *f_[MAXI] = { name##_0, name##_1, name##_2, name##_3, name##_4, name##_5, name##_6, name##_7, name##_8, name##_9, name##_10, name##_11, name##_12, name##_13, name##_14, name##_15, name##_16, name##_17, name##_18, name##_19, name##_20, name##_21, name##_22, name##_23, name##_24, name##_25, name##_26, name##_27, name##_28, name##_29, name##_30, name##_31 }; memcpy(g_hookfn[h], f_, sizeof f_); } while (0)
 
 /* --- install ---------------------------------------------------------------------------------------------------- */
 static void put(int h, void *fn) {
     DWORD old; void **p = &g_vtbl[g_vi[h]];
     VirtualProtect(p, sizeof *p, PAGE_EXECUTE_READWRITE, &old); *p = fn; VirtualProtect(p, sizeof *p, old, &old);
+}
+/* asked by a newer copy (another minimapnative DLL loaded later): our hops out where they are on top; how many are left */
+/* (for tests) out[0]: our instances in the chains, out[1]: of them hops (jumps) */
+EXPORT void mmn_hops(int *out) {
+    out[0] = out[1] = 0;
+    for (int h = 0; h < NH; h++) { out[0] += g_top[h]; for (int n = 0; n < g_top[h]; n++) out[1] += g_hop[h][n]; }
+}
+EXPORT int mmn_unwind(void) { return g_vtbl && !g_active ? unwind() : 0; }
+/* the other minimapnative DLLs still loaded (older versions, pinned): each asked to take its hops out */
+static void unwind_others(void) {
+    BOOL(WINAPI *en)(HANDLE, HMODULE *, DWORD, LPDWORD) = (void *)GetProcAddress(GetModuleHandleA("kernel32.dll"), "K32EnumProcessModules");
+    HMODULE mods[1024], self = NULL; DWORD need = 0;
+    GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)unwind_others, &self);
+    if (!en || !en(GetCurrentProcess(), mods, sizeof mods, &need)) return;
+    for (DWORD i = 0; i < need / sizeof(HMODULE) && i < 1024; i++) {
+        if (mods[i] == self) continue;
+        char path[MAX_PATH]; if (!GetModuleFileNameA(mods[i], path, sizeof path)) continue;
+        const char *b = strrchr(path, '\\'); b = b ? b + 1 : path;
+        if (_strnicmp(b, "minimapnative", 13)) continue;
+        int (*uw)(void) = (void *)GetProcAddress(mods[i], "mmn_unwind");
+        if (uw) uw();
+    }
 }
 EXPORT int mmn_install(void *dev) {
     if (!dev) return 1;
@@ -1669,6 +1732,8 @@ EXPORT int mmn_install(void *dev) {
     g_vi[H_SETXF] = VSLOT(SetTransform);
     FILL(H_RESET, hk_Reset); FILL(H_PRESENT, hk_Present); FILL(H_SETRT, hk_SetRenderTarget); FILL(H_ENDSCENE, hk_EndScene);
     FILL(H_DPUP, hk_DrawPrimitiveUP); FILL(H_SETXF, hk_SetTransform);
+    unwind_others();                             /* (older copies' hops, and ours, out of the chains where they can be) */
+    unwind();
     for (int h = 0; h < NH; h++) if (g_top[h] >= MAXI) return 2;
     for (int h = 0; h < NH; h++) { g_stack[h][g_top[h]] = g_vtbl[g_vi[h]]; put(h, g_hookfn[h][g_top[h]]); g_top[h]++; }
     g_fr[0].map_rec = g_fr[1].map_rec = -1;
@@ -1683,11 +1748,8 @@ EXPORT int mmn_uninstall(void) {
     if (!g_active) return 1;
     sound_hook(0); sound_forget();
     g_active = 0;
-    int clean = 1;
-    for (int h = 0; h < NH; h++) {
-        if (g_vtbl[g_vi[h]] == g_hookfn[h][g_top[h] - 1]) { g_top[h]--; put(h, g_stack[h][g_top[h]]); }
-        else clean = 0;
-    }
+    for (int h = 0; h < NH; h++) g_hop_due[h] = 0;
+    int clean = unwind() == 0;
     release_all(); g_hr.on = g_hr.after = 0;
     /* (the textures and what was read from the game's files kept: the DLL stays loaded, and they are used again) */
     if (g_vtex) { IDirect3DTexture8_Release(g_vtex); g_vtex = NULL; }

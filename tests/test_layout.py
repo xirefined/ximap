@@ -176,6 +176,14 @@ def main():
         r = subprocess.run([os.path.join(DLLDIR, 'replay.exe'), cap, os.path.join(OUT, 'h.bmp'), dll, 'replace', HD, 'hduiafter', 'restack'], capture_output=True, text=True, timeout=180, cwd=DLLDIR)
         check('hdui loaded after, minimapnative back above it: the line under the compass read', 'the line under the compass: ""' not in r.stdout)
 
+    # reloads with another hook over ours: none of ours left in the draw path once that hook is gone; while it stays,
+    # one hop each (a jump to the next), and the map still drawn through them
+    for opt, want in (('churn=30', (6, 0)), ('churnstay=20', (26, 20))):
+        r = subprocess.run([os.path.join(DLLDIR, 'replay.exe'), cap, os.path.join(OUT, 'c.bmp'), dll, opt], capture_output=True, text=True, timeout=180, cwd=DLLDIR)
+        m = re.search(r'install failed (\d+), ours in the chains (\d+), of them hops (\d+)', r.stdout)
+        check('%s: every install worked, %d of ours in the chains, %d of them hops; the map drawn' % (opt, want[0], want[1]),
+              m and int(m.group(1)) == 0 and (int(m.group(2)), int(m.group(3))) == want and 'shown 1' in r.stdout, m and m.group(0))
+
     # every capture with the map and the compass: replacing it, the window drawn in its place (its run of draws can be
     # broken by another draw between the dial's quads, which once left the window hidden)
     if len(sys.argv) <= 2:

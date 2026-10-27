@@ -58,12 +58,12 @@ static void note_click_(IDirectSoundBuffer *b, LONG v, const DSBCAPS *pc) {
     if (focus != g_ui_focus) { g_ui_focus = focus; sound_release(); }   /* (our copies made again with the game's focus) */
 }
 static HRESULT __stdcall sw_Play(IDirectSoundBuffer *b, DWORD r, DWORD p, DWORD fl) {
-    if (!g_self) note_click(b, 1);                        /* (the game's plays: not our buttons') */
+    if (g_active && !g_self) note_click(b, 1);            /* (the game's plays: not our buttons'; uninstalled, nothing) */
     return g_dsb_play(b, r, p, fl);
 }
 static HRESULT __stdcall sw_SetVolume(IDirectSoundBuffer *b, LONG v) {
     HRESULT hr = g_dsb_vol(b, v);
-    if (!g_self && SUCCEEDED(hr)) note_click(b, v);       /* (the game's sound-effect volume changed) */
+    if (g_active && !g_self && SUCCEEDED(hr)) note_click(b, v);   /* (the game's sound-effect volume changed) */
     return hr;
 }
 static void patch(void **slot, void *fn) {

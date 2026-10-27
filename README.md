@@ -42,8 +42,10 @@ afterwards, straight onto the screen. minimapnative's DLL (`dll\minimapnative.c`
    with a 128x128 texture, its pixels (in whatever format the game keeps it) are compared with the eight types'
    backgrounds read from the files. The texture is only read, never copied. Until the game draws a window, it is
    type 1.
-5. It hooks the device once, when it loads, and puts the hooks back when it unloads (or, if something hooked the
-   device after it, stays in that chain passing calls through). What the game has set (its canvas, its textures) it
+5. It hooks the device once, when it loads, and takes the hooks out when it unloads. If something hooked the device
+   after it, that hook still calls it, so it stays in that chain as a hop: a single jump straight to the next, no work
+   of its own. Its hops come out as soon as nothing is over them (when it loads again, or when a newer copy loads and
+   asks the older ones, 0.18.5 on), so reloads do not pile up in the draw path. What the game has set (its canvas, its textures) it
    asks of the device, not of the call that reached it, and it draws through the device like any other caller: so it
    works the same whether hdui (or anything else) is hooked above or below it, and the order the addons load in does
    not matter.

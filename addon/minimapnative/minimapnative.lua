@@ -30,7 +30,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.18.4';
+addon.version   = '0.18.5';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -443,7 +443,7 @@ end);
 ashita.events.register('unload', 'mmn_unload', function ()
     if (lib == nil) then return; end
     if (lib.mmn_uninstall() == 0) then
-        say('minimapnative is off. Another addon hooked the game\'s graphics after it, so it stays in place doing nothing until it is loaded again.');
+        say('minimapnative is off. Another addon hooked the game\'s graphics after it, so a jump to the next hook stays in its place (no work of its own) until that addon is gone or minimapnative loads again.');
     end
     lib = nil;
     -- the plugin's own opacities back (minimapnative may have faded it out), and its map where it was put (replacing
