@@ -71,6 +71,8 @@ ffi.load = function () return {
     mmn_config = function (on, pad, alpha, title) cfg = { on = on, pad = pad, alpha = alpha, title = ffi.string(title) } end,
     mmn_dat_load = function (dir, sh) sh[0] = 0xfff; return 0xffffffff end,
     mmn_player_arrow = function (g) parrow_sent = g end,
+    mmn_weather = function (on) weather_sent = on end, mmn_weather_now = function () return -1 end,
+    mmn_label_forget = function () label_forgets = (label_forgets or 0) + 1 end,
     mmn_hd_pack = function (p) hdpack_sent = p end, mmn_hd_read = function () return 0 end,
     mmn_dot_kinds = function (on, m, n, p) kinds_sent = { on, m, n, p } end,
     mmn_compass = function (on, l, t) cfg.compass = { on, l, t } end,

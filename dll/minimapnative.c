@@ -180,6 +180,7 @@ static const int SH_DP[DAT_SHEETS] = { DP_TITLE, DP_ROUND, DP_FONT, DP_CURSOR, D
  * HDR2 a kind (int32), then the HD width, height, levels (0x100: one level of DXT5 blocks) and each level's BGRA
  * rows or blocks). The marker sheets, the orbs and the tracking arrow; the same layout, larger */
 static IDirect3DTexture8 *g_hdt[DAT_SHEETS];
+static IDirect3DTexture8 *g_elt[8];          /* the weather's icons (ours, from the DAT) */
 static char g_hdpack[MAX_PATH]; static int g_hd_read;
 EXPORT void mmn_hd_pack(const char *path) {
     if (path && !strcmp(path, g_hdpack) && g_hd_read) return;
@@ -298,6 +299,7 @@ static void use_type(int type) {
 }
 static void textures_release(void) {
     hd_release(); g_hd_read = 0;
+    for (int i = 0; i < 8; i++) if (g_elt[i]) { IDirect3DTexture8_Release(g_elt[i]); g_elt[i] = NULL; }
     for (int t = 0; t < DAT_TYPES; t++) for (int i = 0; i < 4; i++) if (g_wt[t][i]) { IDirect3DTexture8_Release(g_wt[t][i]); g_wt[t][i] = NULL; }
     for (int i = 0; i < DAT_SHEETS; i++) if (g_st[i]) { IDirect3DTexture8_Release(g_st[i]); g_st[i] = NULL; }
     for (int i = 0; i < NT; i++) g_t[i] = NULL;
@@ -318,6 +320,7 @@ static void textures_make(void) {
     for (int a = 0; a < 2; a++) if (g_sheet_dat[3 + a].blocks && (g_anpx[a] = malloc(64 * 64 * 4)) != NULL)
         dxt_decode(g_sheet_dat[3 + a].blocks, 64, 64, 3, g_anpx[a]);
     if (g_sheet_dat[6].blocks && (g_dialpx = malloc(32 * 32 * 4)) != NULL) dxt_decode(g_sheet_dat[6].blocks, 32, 32, 3, g_dialpx);
+    for (int i = 0; i < 8; i++) g_elt[i] = make_tex(&g_el_dat[i], DP_EL0 + i);
     g_made = 1; g_hd_read = 0;   /* (hdui's HD pictures read again for the new ones) */
     use_type(g_type);
 }
@@ -407,6 +410,15 @@ static int tex_kind(IDirect3DBaseTexture8 *b) {
         kind = -1;
         D3DSURFACE_DESC d;
         if (IDirect3DBaseTexture8_GetType(b) == D3DRTYPE_TEXTURE && SUCCEEDED(IDirect3DTexture8_GetLevelDesc((IDirect3DTexture8 *)b, 0, &d)) &&
+            d.Width == 16 && d.Height == 16 && d.Format == D3DFMT_DXT3) {   /* (a weather icon: its blocks the DAT's) */
+            D3DLOCKED_RECT lr;
+            if (SUCCEEDED(IDirect3DTexture8_LockRect((IDirect3DTexture8 *)b, 0, &lr, NULL, D3DLOCK_READONLY))) {
+                uint8_t bl[256];
+                for (int r = 0; r < 4; r++) memcpy(bl + r * 64, (const uint8_t *)lr.pBits + r * lr.Pitch, 64);
+                IDirect3DTexture8_UnlockRect((IDirect3DTexture8 *)b, 0);
+                for (int i = 0; i < 8; i++) if (g_el_dat[i].blocks && !memcmp(bl, g_el_dat[i].blocks, 256)) kind = 110 + i;
+            }
+        } else if (IDirect3DBaseTexture8_GetType(b) == D3DRTYPE_TEXTURE && SUCCEEDED(IDirect3DTexture8_GetLevelDesc((IDirect3DTexture8 *)b, 0, &d)) &&
             d.Width == d.Height && (d.Width == 128 || d.Width == 64 || d.Width == 32)) {
             uint32_t *px = malloc(d.Width * d.Width * 4);
             if (px && tex_pixels((IDirect3DTexture8 *)b, d.Format, d.Width, px)) {
@@ -1225,6 +1237,13 @@ enum { NDQ = 8 };
 static float g_dial_cum[NDQ], g_full_at[NDQ]; static int g_dial_nq;
 static struct { float x; char c; } g_lch[48]; static int g_nlch;   /* this frame's glyphs below the dial */
 static int g_lorb = -1;                      /* this frame's orb (its cell: row * 4 + column), or -1 */
+/* the weather: its icon as the game draws it in its compass's run (0-7: fire, ice, wind, earth, thunder, water, light,
+ * dark; -1 none), this frame's and the line's; shown left of the zone's name (g_wx_on) */
+static int g_wx_frame = -1, g_weather = -1, g_wx_on = 1;
+EXPORT void mmn_weather(int on) { g_wx_on = on; }
+EXPORT int mmn_weather_now(void) { return g_weather; }
+/* (zoning: the line last read is another zone's; forgotten, so the window shows no old place, time or weather) */
+EXPORT void mmn_label_forget(void);
 static char g_ltext[48]; static int g_ldays = -1;   /* last frame's line, and its orb */
 static char g_lread[48]; static DWORD g_lread_at;   /* the line as last read from the compass, and when */
 static int g_ltest;                          /* (the replay tool set the line) */
@@ -1314,7 +1333,7 @@ static void label_frame(void) {
             int t = (h * 60 + m + (int)((GetTickCount() - g_lread_at) / 2400)) % 1440;
             snprintf(g_ltext, sizeof g_ltext, "%d:%02d%s", t / 60, t % 60, g_lread + n);
         }
-        g_nlch = 0; g_lorb = -1; g_dial_seen = 0;
+        g_nlch = 0; g_lorb = -1; g_dial_seen = 0; g_wx_frame = -1;
         return;
     }
     for (int i = 1; i < g_nlch; i++) for (int j = i; j > 0 && g_lch[j - 1].x > g_lch[j].x; j--) { float x = g_lch[j].x; char c = g_lch[j].c; g_lch[j] = g_lch[j - 1]; g_lch[j - 1].x = x; g_lch[j - 1].c = c; }
@@ -1325,7 +1344,7 @@ static void label_frame(void) {
     if (close) close[1] = 0;
     n = (int)strlen(g_ltext);
     while (n > 0 && g_ltext[n - 1] == ' ') g_ltext[--n] = 0;
-    g_ldays = g_lorb;
+    g_ldays = g_lorb; g_weather = g_wx_frame; g_wx_frame = -1;
     if (g_ltext[0]) { snprintf(g_lread, sizeof g_lread, "%s", g_ltext); g_lread_at = GetTickCount(); }
     g_nlch = 0; g_lorb = -1; g_dial_seen = 0;
 }
@@ -1361,6 +1380,7 @@ static void draw_moon(float x, float y, float s, float pct, int wax) {
     strip(v, 2 * N + 2);
 }
 EXPORT void mmn_zone_name(const char *s) { snprintf(g_zname, sizeof g_zname, "%s", s ? s : ""); }
+EXPORT void mmn_label_forget(void) { g_lread[0] = 0; g_ltext[0] = 0; g_ldays = -1; g_weather = -1; g_wx_frame = -1; }
 static float g_zpad = -1;                    /* the room above the zone's name and below it (-1: the window's padding) */
 EXPORT void mmn_zone_pad(float p) { g_zpad = p; }
 static int g_zwrap;                          /* the zone's name wrapped (at its spaces, or after a dash) when too long */
@@ -1425,6 +1445,8 @@ EXPORT void mmn_text_size(float k) { g_text_k = k < 0.4f ? 0.4f : k > 2 ? 2 : k;
 EXPORT int mmn_label_read(char *out, int n) { if (out && n > 0) snprintf(out, n, "%s", g_ltext); return g_ldays; }
 /* (for the replay tool) a line as if read from the game's */
 EXPORT void mmn_test_label(const char *text, int orb) { snprintf(g_ltext, sizeof g_ltext, "%s", text ? text : ""); g_ldays = orb; g_ltest = 1; }
+/* (for replay: the weather as if read) */
+EXPORT void mmn_test_weather(int w) { g_weather = w; g_ltest = 1; }
 /* the tracked target's name ('' or NULL: none) */
 EXPORT void mmn_track_name(const char *name) { snprintf(g_name, sizeof g_name, "%s", name ? name : ""); }
 
@@ -1506,9 +1528,12 @@ static void draw_ours_(void) {
     float labrow = lab && lown ? ceilf(NAME_ROOM * tl) : 0, namerow = name ? ceilf(NAME_ROOM * tn) : 0;
     /* the zone's name above the map, in a row of its own: its padding (or the window's) above its text and below it
      * (at least 7 with a title, whose letters reach that far below the window's top) */
-    int zon = g_zname[0] && g_t[T_FONT] && win;
+    int wx = g_wx_on && g_weather >= 0 && g_weather < 8 && g_elt[g_weather] && win;   /* (the weather's icon, left of the name) */
+    int zon = (g_zname[0] || wx) && g_t[T_FONT] && win;
+    float wxs = wx ? ceilf(11 * tn) : 0, wxw = wx ? wxs + ceilf(3 * tn) : 0;   /* (its size: the text's height; then a gap) */
     char zl[ZLINES][64]; int zn = 0;
-    if (zon) { if (g_zwrap) zn = wrap_lines(g_zname, (X1 - 8) - (X0 + 8), tn, zl); else { snprintf(zl[0], 64, "%s", g_zname); zn = 1; } }
+    if (zon && g_zname[0]) { if (g_zwrap) zn = wrap_lines(g_zname, (X1 - 8) - (X0 + 8 + wxw), tn, zl); else { snprintf(zl[0], 64, "%s", g_zname); zn = 1; } }
+    else if (zon) { zl[0][0] = 0; zn = 1; }
     float zstep = ceilf(12 * tn);                /* (from one of its lines to the next) */
     float zp = fmaxf(g_zpad >= 0 ? g_zpad : pad_of(PAD_T), g_title[0] && g_t[T_TITLE] ? 7 : 2), zrow = zon ? 2 * zp + ceilf(11 * tn) + (zn - 1) * zstep - pad_of(PAD_T) : 0;
     Y0 -= zrow;
@@ -1592,7 +1617,13 @@ static void draw_ours_(void) {
         }
     }
     if (name) draw_text(X0 + 8, floorf(Y1 - bm - 11 * tn) + 0.5f, g_name, X1 - 8, 0xc0808080, tn);
-    for (int i = 0; zon && i < zn; i++) draw_text(X0 + 8, floorf(Y0 + zp + i * zstep) + 0.5f, zl[i], X1 - 8, 0xc0808080, tn);
+    if (zon && wx) {                             /* (the weather's icon, as the game's: its 16-texel picture, the text's height) */
+        float iy = floorf(Y0 + zp) + 0.5f;
+        ui_states(0); IDirect3DDevice8_SetTexture(g_dev, 0, (IDirect3DBaseTexture8 *)g_elt[g_weather]);
+        IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
+        quad(X0 + 8, iy, X0 + 8 + wxs, iy + wxs, 0, 0, 1, 1, 0x80808080, 0x80808080, 0x80808080, 0x80808080);
+    }
+    for (int i = 0; zon && i < zn; i++) if (zl[i][0]) draw_text(X0 + 8 + wxw, floorf(Y0 + zp + i * zstep) + 0.5f, zl[i], X1 - 8, 0xc0808080, tn);
     draw_btn_cursor();
     states_set(&keep); states_release(&keep);
     g_alpha = keep_alpha;
@@ -1706,6 +1737,7 @@ static HRESULT hk_DrawPrimitiveUP_(int inst, IDirect3DDevice8 *self, D3DPRIMITIV
         if (k >= 100 && k < 102 && stride == sizeof(vtx_t)) anim_note(k - 100, (const vtx_t *)v);   /* (its cursor or arrow: the frame it shows) */
         if (k >= 0 && k < DAT_TYPES && stride == sizeof(vtx_t)) note_window((const vtx_t *)v);   /* (a window of the game's) */
         if (k == 102) g_cmp_run = g_replace;                             /* (the compass's run starts) */
+        if (k >= 110 && k < 118 && g_dial_seen) g_wx_frame = k - 110;   /* (the weather's icon, in its run) */
         if (k == 102 && stride == sizeof(vtx_t)) {                       /* (the compass's dial: where it is) */
             const vtx_t *q = v;                                          /* (a tilted disc that turns: its middle stays) */
             if (!g_dial_seen) { g_dial[0] = g_dial[1] = g_dial[2] = 0; g_dial_area = 0; g_dial_alpha = 255; g_dial_seen = 1; g_dial_nq = 0; }

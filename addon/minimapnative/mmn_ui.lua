@@ -155,6 +155,8 @@ local function tab_contents(env, s)
     head('Above the map');
     ch, v = check('Zone name##mmn_zname', s.zone_name, 'The zone\'s name, in a row above the map.');
     if (ch) then s.zone_name = v; env.save(); end
+    ch, v = check('Weather##mmn_weather', s.label_weather ~= false, "The weather's icon, as the game's compass shows it, left of the zone's name (in that row even with the name off). None in clear weather.");
+    if (ch) then s.label_weather = v; env.save(); end
     if (s.zone_name) then
         imgui.Indent();
         ch, v = check('Wrap a long name##mmn_zwrap', s.zone_wrap, 'Too long for the window: on up to three lines, broken at its spaces or after a dash. Off (or one long word): cut with "...".');

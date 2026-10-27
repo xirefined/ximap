@@ -10,15 +10,19 @@
  * units above them), then the chunk. A texture chunk (type 0x20): a flag (0xA1: DXT), an 8-byte category, an 8-byte
  * name, a BITMAPINFOHEADER, the fourcc (reversed), its size and pitch, then the blocks. */
 
-enum { DP_BG, DP_LINE, DP_CORNER, DP_SIDE, DP_TITLE, DP_ROUND, DP_FONT, DP_CURSOR, DP_ARROW, DP_NEWS, DP_DIAL, DP_DAYS, DP_MRED, DP_MGREEN, DP_MBLUE, DP_MARKER, DP_N };
-static const char *const DP_NAME[DP_N] = { "newtex", "hfr1", "corner", "vfr1", "menu2fon", "buttonto", "font", "anc", "btwait", "news", "compass", "colorbal", "markred", "markgree", "markblue", "marker" };
+enum { DP_BG, DP_LINE, DP_CORNER, DP_SIDE, DP_TITLE, DP_ROUND, DP_FONT, DP_CURSOR, DP_ARROW, DP_NEWS, DP_DIAL, DP_DAYS, DP_MRED, DP_MGREEN, DP_MBLUE, DP_MARKER,
+       DP_EL0, DP_N = DP_EL0 + 8 };
+static const char *const DP_NAME[DP_N] = { "newtex", "hfr1", "corner", "vfr1", "menu2fon", "buttonto", "font", "anc", "btwait", "news", "compass", "colorbal", "markred", "markgree", "markblue", "marker",
+                                             "elfire", "elice", "elwind", "elearth", "elthunde", "elwater", "elholy", "eldark" };
 static const struct { int w, h, dxt; } DP_SIZE[DP_N] = { { 128, 128, 1 }, { 32, 32, 1 }, { 32, 32, 1 }, { 32, 32, 1 },
-                                                          { 256, 256, 3 }, { 64, 64, 1 }, { 256, 256, 3 }, { 64, 64, 3 }, { 64, 64, 3 }, { 32, 32, 3 }, { 32, 32, 3 }, { 64, 64, 1 }, { 8, 8, 3 }, { 8, 8, 3 }, { 8, 8, 3 }, { 64, 64, 1 } };
+                                                          { 256, 256, 3 }, { 64, 64, 1 }, { 256, 256, 3 }, { 64, 64, 3 }, { 64, 64, 3 }, { 32, 32, 3 }, { 32, 32, 3 }, { 64, 64, 1 }, { 8, 8, 3 }, { 8, 8, 3 }, { 8, 8, 3 }, { 64, 64, 1 },
+                                                          { 16, 16, 3 }, { 16, 16, 3 }, { 16, 16, 3 }, { 16, 16, 3 }, { 16, 16, 3 }, { 16, 16, 3 }, { 16, 16, 3 }, { 16, 16, 3 } };
 #define DAT_TYPES 8
 typedef struct { uint8_t *blocks; uint64_t hash; } datpiece_t;
 static datpiece_t g_win_dat[DAT_TYPES][4];      /* each window type's background, line, corner, side */
 #define DAT_SHEETS 12
-static datpiece_t g_sheet_dat[DAT_SHEETS];      /* title letters, round buttons, menu font, menu cursor, tracking arrow, compass letters, compass dial, days' orbs, the map's markers */
+static datpiece_t g_sheet_dat[DAT_SHEETS];
+static datpiece_t g_el_dat[8];                /* the weather's icons (the elements': fire, ice, wind, earth, thunder, water, light, dark) */      /* title letters, round buttons, menu font, menu cursor, tracking arrow, compass letters, compass dial, days' orbs, the map's markers */
 static unsigned g_dat_mask; static int g_dat_sheets, g_dat_read;   /* what was read; read at all */
 
 static uint64_t dat_fnv(const uint8_t *p, DWORD n) { uint64_t h = 1469598103934665603ULL; for (DWORD i = 0; i < n; i++) { h ^= p[i]; h *= 1099511628211ULL; } return h; }
@@ -70,6 +74,7 @@ static int dat_find(const char *path, const int *want, int nwant, datpiece_t *ou
 static void dat_free(void) {
     for (int t = 0; t < DAT_TYPES; t++) for (int i = 0; i < 4; i++) { free(g_win_dat[t][i].blocks); g_win_dat[t][i].blocks = NULL; }
     for (int i = 0; i < DAT_SHEETS; i++) { free(g_sheet_dat[i].blocks); g_sheet_dat[i].blocks = NULL; }
+    for (int i = 0; i < 8; i++) { free(g_el_dat[i].blocks); g_el_dat[i].blocks = NULL; }
     g_dat_mask = 0; g_dat_sheets = 0; g_dat_read = 0;
 }
 static void textures_release(void);
@@ -99,6 +104,13 @@ EXPORT unsigned mmn_dat_load(const char *ffxi, int *sheets) {
         if (!need) break;
         snprintf(path, sizeof path, "%s\\ROM\\%s.DAT", ffxi, SETS[s]);
         dat_find(path, want, DAT_SHEETS, g_sheet_dat);
+    }
+    for (int s = 0; s < 4; s++) {                /* (the weather's icons, from the same sets) */
+        int want[8], need = 0;
+        for (int i = 0; i < 8; i++) { want[i] = g_el_dat[i].blocks ? -1 : DP_EL0 + i; need += want[i] >= 0; }
+        if (!need) break;
+        snprintf(path, sizeof path, "%s\\ROM\\%s.DAT", ffxi, SETS[s]);
+        dat_find(path, want, 8, g_el_dat);
     }
     int sm = 0;
     for (int i = 0; i < DAT_SHEETS; i++) if (g_sheet_dat[i].blocks) sm |= 1 << i;

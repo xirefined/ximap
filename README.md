@@ -111,7 +111,10 @@ buttons it takes a row of its own). The window is a row taller only while there 
 name, if you want it (`/mmn zone on | off`, or "Zone name" in `/mmn`, Contents): in a row of its own, with its own
 padding above it and below it (its "Padding" there, or `/mmn zonepad <n>`; until set, the window's padding; at least 7
 with a title). Too long for the window it is cut with "...", or, if you like ("Wrap a long name", `/mmn zonewrap on |
-off`), on up to three lines broken at its spaces or after a dash (one word too long is still cut).
+off`), on up to three lines broken at its spaces or after a dash (one word too long is still cut). Left of it, the
+weather's icon when the game's compass shows one ("Weather", `/mmn`, Contents; the game's own element icons, read from
+its files and recognised as the game draws them under its compass). Zoning, the old zone's place, time and weather are
+forgotten, not shown in the new zone until the game's compass shows them again.
 
 Replacing the game's compass (`/mmn compass replace | keep`, or "Replace the game's compass" in `/mmn`, Window): the
 compass and the line under it are not drawn, and the map's window takes their place, docked as the game docks

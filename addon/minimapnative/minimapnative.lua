@@ -30,7 +30,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.19.5';
+addon.version   = '0.19.6';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -65,6 +65,9 @@ ffi.cdef[[
     void mmn_dot_kinds(int on, uint32_t monsters, uint32_t npcs, uint32_t players);
     void mmn_player_arrow(int game);
     void mmn_hd_pack(const char* path);
+    void mmn_weather(int on);
+    int mmn_weather_now(void);
+    void mmn_label_forget(void);
     int mmn_hd_read(void);
     void mmn_effect_restart(void);
     void mmn_view_zoom(float kz);
@@ -128,6 +131,7 @@ local defaults = T{
     zone_name = false,                        -- the zone's name above the map, in the window
     zone_pad = -1,                            -- ... the room above it and below it (-1: the window's padding)
     zone_wrap = false,                        -- ... wrapped at its spaces (or after a dash) when too long, else cut
+    label_weather = true,                     -- the weather's icon (as the game's compass shows it), left of the zone's name
     dot_size = 1,                             -- the map's dots (1: the plugin's size)
     dot_outline = 0,                          -- ... a dark outline round each (interface units, 0 none)
     arrow_size = 1,                           -- my arrow (1: the plugin's size)
@@ -479,6 +483,7 @@ ashita.events.register('packet_in', 'mmn_packet_in', function (e)
     track.packet_in(e);
     if (e.id == control.ZONE_OUT) then
         if (control.zone_out(s, zone, plugin.read_ini)) then save(); end
+        if (lib ~= nil) then lib.mmn_label_forget(); end   -- (the old zone's place, time and weather not shown in the new one)
     elseif (e.id == control.ZONE_IN) then
         zone = struct.unpack('H', e.data, 0x30 + 1);
         control.zone_in(s, zone, plugin.command);
@@ -559,6 +564,7 @@ present = function ()
     end
     lib.mmn_dot_kinds(s.game_dots ~= false and 1 or 0, dot_kinds[1], dot_kinds[2], dot_kinds[3]);
     lib.mmn_player_arrow(s.player_arrow == 'game' and 1 or 0);
+    lib.mmn_weather(s.label_weather ~= false and 1 or 0);
     local mp, mw = moon_phase();
     lib.mmn_moon(s.label_moon and 1 or 0, mp, mw and 1 or 0);
     lib.mmn_label(s.replace_compass and 3 or ((s.label_time and 1 or 0) + (s.label_place and 2 or 0)));   -- (the compass's line: in the window, its only place)

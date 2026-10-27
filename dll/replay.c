@@ -287,6 +287,8 @@ int main(int argc, char **argv) {
                 void (*camf)(float) = (void *)GetProcAddress(m, "mmn_test_camera");
                 for (int b = 4; b < argc; b++) if (!strncmp(argv[b], "camera=", 7) && camf) camf((float)atof(argv[b] + 7));   /* (its facing, degrees) */
             }
+            void (*wxf)(int) = (void *)GetProcAddress(m, "mmn_test_weather"); int wxn;
+            if (wxf && sscanf(argv[a], "weather=%d", &wxn) == 1) wxf(wxn);   /* the weather's icon as if read (0-7) */
             void (*hdpf)(const char *) = (void *)GetProcAddress(m, "mmn_hd_pack");
             if (hdpf && !strncmp(argv[a], "hdpack=", 7)) hdpf(argv[a] + 7);   /* hdui's pack, for the HD markers on the screen */
             void (*paf)(int) = (void *)GetProcAddress(m, "mmn_player_arrow");
