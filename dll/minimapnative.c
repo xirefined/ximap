@@ -1607,7 +1607,10 @@ static void draw_ours_(void) {
             float u = (lorb % 4) * 16 / 64.0f, v = (lorb / 4) * 16 / 64.0f, e = 1 / 64.0f;
             ui_states(0); IDirect3DDevice8_SetTexture(g_dev, 0, tex_hd(T_DAYS));   /* (hdui's HD balls, if its pack has them) */
             IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
-            quad(lx, ly + tl, lx + 10 * tl, ly + 11 * tl, u, v + e, u + 14 * e, v + 15 * e, 0x61808080, 0x61808080, 0x61808080, 0x61808080);
+            /* (hdui draws the time in its own font, its digits reaching 0.4 lower than the game's: the ball as much lower,
+             * centred on them; measured, hdui 0.12.27) */
+            float bo = g_hs_ok && g_hsc.live ? 0.4f * tl : 0;
+            quad(lx, ly + tl + bo, lx + 10 * tl, ly + 11 * tl + bo, u, v + e, u + 14 * e, v + 15 * e, 0x61808080, 0x61808080, 0x61808080, 0x61808080);
             lx += 12 * tl;
         }
         /* the time after the orb; the place in the middle of what is left (up to the buttons, or the window's edge) */
