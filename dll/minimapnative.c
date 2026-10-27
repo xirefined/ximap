@@ -838,8 +838,11 @@ static void draw_player(float X, float Y, float dx, float dy, float a, float len
     ui_states(0);
     IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
     float o[4][2] = { { X - S, Y - S }, { X + S, Y - S }, { X - S, Y + S }, { X + S, Y + S } };
-    /* (its cell inset a third of a texel: filtered, the next cell's edge showed as a line beside it) */
-    put_quad(tex_hd(T_MARKER), o, 32.33f / 64, 16.33f / 64, 47.67f / 64, 31.67f / 64, ca | 0x808080);
+    /* (its cell inset half a texel of the picture drawn: filtered, the next cell's edge showed as a line beside it;
+     * no more, or the ball's edge is cut) */
+    IDirect3DBaseTexture8 *mt = tex_hd(T_MARKER); D3DSURFACE_DESC md; float in = 0.5f / 64;
+    if (mt && IDirect3DBaseTexture8_GetType(mt) == D3DRTYPE_TEXTURE && SUCCEEDED(IDirect3DTexture8_GetLevelDesc((IDirect3DTexture8 *)mt, 0, &md)) && md.Width) in = 0.5f / md.Width;
+    put_quad(mt, o, 32 / 64.0f + in, 16 / 64.0f + in, 48 / 64.0f - in, 32 / 64.0f - in, ca | 0x808080);
     float cx = X + dx * 10.5f * k, cy = Y + dy * 10.5f * k;   /* (the arrow points down in its sheet: down is my facing) */
     float q[4][2] = { { cx - rx * w - dx * h, cy - ry * w - dy * h }, { cx + rx * w - dx * h, cy + ry * w - dy * h },
                       { cx - rx * w + dx * h, cy - ry * w + dy * h }, { cx + rx * w + dx * h, cy + ry * w + dy * h } };
