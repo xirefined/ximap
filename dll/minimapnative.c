@@ -173,6 +173,65 @@ static void read_bb(void) {
 enum { T_BG, T_LINE, T_CORNER, T_SIDE, T_TITLE, T_ROUND, T_FONT, T_CURSOR, T_ARROW, T_NEWS, T_DIAL, T_DAYS, T_MRED, T_MGREEN, T_MBLUE, T_MARKER, NT };
 static IDirect3DBaseTexture8 *g_t[NT];       /* drawn with now: the window type's four, then the sheets (not held here) */
 static IDirect3DTexture8 *g_wt[DAT_TYPES][4], *g_st[DAT_SHEETS];   /* made from the DAT (ours) */
+static const int SH_DP[DAT_SHEETS] = { DP_TITLE, DP_ROUND, DP_FONT, DP_CURSOR, DP_ARROW, DP_NEWS, DP_DIAL, DP_DAYS, DP_MRED, DP_MGREEN, DP_MBLUE, DP_MARKER };
+/* hdui's HD pictures of the sheets drawn on the screen, outside the game's canvas, where hdui does not swap them in
+ * (it looks only at the canvas): read from its pack (hdui_textures.bin: 'HDR1' or 'HDR2', u32 count; each entry the
+ * game's texture's width, height, format and FNV-1a hash of its level 0 (the DAT's blocks: our datpiece hash), in
+ * HDR2 a kind (int32), then the HD width, height, levels (0x100: one level of DXT5 blocks) and each level's BGRA
+ * rows or blocks). The marker sheets, the orbs and the tracking arrow; the same layout, larger */
+static IDirect3DTexture8 *g_hdt[DAT_SHEETS];
+static char g_hdpack[MAX_PATH]; static int g_hd_read;
+EXPORT void mmn_hd_pack(const char *path) {
+    if (path && !strcmp(path, g_hdpack) && g_hd_read) return;
+    snprintf(g_hdpack, sizeof g_hdpack, "%s", path ? path : ""); g_hd_read = 0;   /* (read at the next frame) */
+}
+static void hd_release(void) { for (int i = 0; i < DAT_SHEETS; i++) if (g_hdt[i]) { IDirect3DTexture8_Release(g_hdt[i]); g_hdt[i] = NULL; } }
+static void hd_load(void) {
+    if (g_hd_read) return;
+    g_hd_read = 1; hd_release();
+    static const int WANT[] = { 4, 8, 9, 10, 11 };   /* (sheets: tracking arrow, the three orbs, the markers) */
+    FILE *f = g_hdpack[0] ? fopen(g_hdpack, "rb") : NULL;
+    if (!f) return;
+    char magic[4]; uint32_t n;
+    if (fread(magic, 1, 4, f) != 4 || (memcmp(magic, "HDR1", 4) && memcmp(magic, "HDR2", 4)) || fread(&n, 4, 1, f) != 1 || n > 100000) { fclose(f); return; }
+    int v2 = !memcmp(magic, "HDR2", 4);
+    for (uint32_t e = 0; e < n; e++) {
+        uint32_t a[3], b[3]; uint64_t h; int32_t kind = -1;
+        if (fread(a, 4, 3, f) != 3 || fread(&h, 8, 1, f) != 1 || (v2 && fread(&kind, 4, 1, f) != 1) || fread(b, 4, 3, f) != 3) break;
+        int dxt = (b[2] & 0x100) != 0, lv = dxt ? 1 : (int)b[2];
+        if (!b[0] || !b[1] || b[0] > 8192 || b[1] > 8192 || lv < 1 || lv > 14) break;
+        long bytes = 0;
+        for (int l = 0; l < lv; l++) { uint32_t lw = b[0] >> l ? b[0] >> l : 1, lh = b[1] >> l ? b[1] >> l : 1; bytes += dxt ? (long)(lw / 4) * (lh / 4) * 16 : (long)lw * lh * 4; }
+        int s = -1;
+        (void)kind;                              /* (an entry's faded copy or extra comes after it: the first is the one) */
+        for (unsigned k = 0; k < sizeof WANT / sizeof *WANT; k++) {
+            int i = WANT[k]; const datpiece_t *p = &g_sheet_dat[i];
+            DWORD fmt = DP_SIZE[SH_DP[i]].dxt == 1 ? 0x31545844u : 0x33545844u;
+            if (p->blocks && !g_hdt[i] && p->hash == h && a[0] == (uint32_t)DP_SIZE[SH_DP[i]].w && a[1] == (uint32_t)DP_SIZE[SH_DP[i]].h && a[2] == fmt) s = i;
+        }
+        if (s < 0) { if (fseek(f, bytes, SEEK_CUR)) break; continue; }
+        IDirect3DTexture8 *t = NULL;
+        if (FAILED(IDirect3DDevice8_CreateTexture(g_dev, b[0], b[1], lv, 0, dxt ? D3DFMT_DXT5 : D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &t))) break;
+        int ok = 1;
+        for (int l = 0; l < lv && ok; l++) {
+            uint32_t lw = b[0] >> l ? b[0] >> l : 1, lh = b[1] >> l ? b[1] >> l : 1;
+            D3DLOCKED_RECT lr; if (FAILED(IDirect3DTexture8_LockRect(t, l, &lr, NULL, 0))) { ok = 0; break; }
+            if (dxt) { for (uint32_t y = 0; y < lh / 4; y++) ok &= fread((uint8_t *)lr.pBits + y * lr.Pitch, 16, lw / 4, f) == lw / 4; }
+            else for (uint32_t y = 0; y < lh; y++) ok &= fread((uint8_t *)lr.pBits + y * lr.Pitch, 4, lw, f) == lw;
+            IDirect3DTexture8_UnlockRect(t, l);
+        }
+        if (!ok) { IDirect3DTexture8_Release(t); break; }
+        g_hdt[s] = t;
+    }
+    fclose(f);
+}
+/* a sheet's picture to draw on the screen: hdui's HD one if its pack has it, else ours (T_ index) */
+static IDirect3DBaseTexture8 *tex_hd(int ti) {
+    int i = ti - T_TITLE;
+    return i >= 0 && i < DAT_SHEETS && g_hdt[i] ? (IDirect3DBaseTexture8 *)g_hdt[i] : g_t[ti];
+}
+/* (for the tests) how many of hdui's HD pictures were read: bits by sheet */
+EXPORT int mmn_hd_read(void) { int m = 0; for (int i = 0; i < DAT_SHEETS; i++) if (g_hdt[i]) m |= 1 << i; return m; }
 static int g_type;                           /* the window type drawn (0..7: types 1..8) */
 static int g_made;                           /* the textures are made (or were tried) */
 static uint32_t *g_bgpx[DAT_TYPES];          /* the eight backgrounds, decoded (A8R8G8B8) */
@@ -238,6 +297,7 @@ static void use_type(int type) {
     for (int i = 0; i < DAT_SHEETS; i++) g_t[T_TITLE + i] = (IDirect3DBaseTexture8 *)g_st[i];
 }
 static void textures_release(void) {
+    hd_release(); g_hd_read = 0;
     for (int t = 0; t < DAT_TYPES; t++) for (int i = 0; i < 4; i++) if (g_wt[t][i]) { IDirect3DTexture8_Release(g_wt[t][i]); g_wt[t][i] = NULL; }
     for (int i = 0; i < DAT_SHEETS; i++) if (g_st[i]) { IDirect3DTexture8_Release(g_st[i]); g_st[i] = NULL; }
     for (int i = 0; i < NT; i++) g_t[i] = NULL;
@@ -248,7 +308,8 @@ static void textures_release(void) {
 }
 /* (from the first frame after the DAT is read: the device is ready then) */
 static void textures_make(void) {
-    if (g_made || !g_dat_read) return;
+    if (g_made) { if (!g_hd_read) hd_load(); return; }
+    if (!g_dat_read) return;
     static const int WIN[4] = { DP_BG, DP_LINE, DP_CORNER, DP_SIDE }, SH[DAT_SHEETS] = { DP_TITLE, DP_ROUND, DP_FONT, DP_CURSOR, DP_ARROW, DP_NEWS, DP_DIAL, DP_DAYS, DP_MRED, DP_MGREEN, DP_MBLUE, DP_MARKER };
     for (int t = 0; t < DAT_TYPES; t++) for (int i = 0; i < 4; i++) g_wt[t][i] = make_tex(&g_win_dat[t][i], WIN[i]);
     for (int i = 0; i < DAT_SHEETS; i++) g_st[i] = make_tex(&g_sheet_dat[i], SH[i]);
@@ -257,7 +318,7 @@ static void textures_make(void) {
     for (int a = 0; a < 2; a++) if (g_sheet_dat[3 + a].blocks && (g_anpx[a] = malloc(64 * 64 * 4)) != NULL)
         dxt_decode(g_sheet_dat[3 + a].blocks, 64, 64, 3, g_anpx[a]);
     if (g_sheet_dat[6].blocks && (g_dialpx = malloc(32 * 32 * 4)) != NULL) dxt_decode(g_sheet_dat[6].blocks, 32, 32, 3, g_dialpx);
-    g_made = 1;
+    g_made = 1; g_hd_read = 0;   /* (hdui's HD pictures read again for the new ones) */
     use_type(g_type);
 }
 /* the window type drawn (1..8), until the game draws a window of its own (the replay tool) */
@@ -768,18 +829,19 @@ static void put_quad(IDirect3DBaseTexture8 *t, const float xy[4][2], float u0, f
     IDirect3DDevice8_DrawPrimitiveUP(g_dev, D3DPT_TRIANGLESTRIP, 2, q, sizeof(vtx_t));
 }
 static void ui_states(int add);
-/* at (X, Y) on the screen (pixels), facing (dx, dy) (a unit vector, the screen's), a: its opacity */
-static void draw_player(float X, float Y, float dx, float dy, float a) {
-    float k = g_arrow_k * g_okx, S = 15.4f * k / 2, w = 10 * k / 2, h = 11.5f * k / 2, rx = dy, ry = -dx;
+/* at (X, Y) on the screen (pixels), facing (dx, dy) (a unit vector, the screen's), a: its opacity; len: the plugin's
+ * arrow's length there (pixels), which the whole marker (the orb's back to the arrow's tip: 23.4 units) is as long as */
+static void draw_player(float X, float Y, float dx, float dy, float a, float len) {
+    float k = len / 23.45f, S = 15.4f * k / 2, w = 10 * k / 2, h = 11.5f * k / 2, rx = dy, ry = -dx;
     DWORD ca = (DWORD)(a * 0x66 + 0.5f) << 24;
     ui_states(0);
     IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
     float o[4][2] = { { X - S, Y - S }, { X + S, Y - S }, { X - S, Y + S }, { X + S, Y + S } };
-    put_quad(g_t[T_MARKER], o, 32 / 64.0f, 16 / 64.0f, 48 / 64.0f, 32 / 64.0f, ca | 0x808080);
+    put_quad(tex_hd(T_MARKER), o, 32 / 64.0f, 16 / 64.0f, 48 / 64.0f, 32 / 64.0f, ca | 0x808080);
     float cx = X + dx * 10 * k, cy = Y + dy * 10 * k;   /* (the arrow points down in its sheet: down is my facing) */
     float q[4][2] = { { cx - rx * w - dx * h, cy - ry * w - dy * h }, { cx + rx * w - dx * h, cy + ry * w - dy * h },
                       { cx - rx * w + dx * h, cy - ry * w + dy * h }, { cx + rx * w + dx * h, cy + ry * w + dy * h } };
-    put_quad(g_t[T_ARROW], q, 1 / 64.0f, 41 / 64.0f, 21 / 64.0f, 1.0f, ca | 0x803141);
+    put_quad(tex_hd(T_ARROW), q, 1 / 64.0f, 41 / 64.0f, 21 / 64.0f, 1.0f, ca | 0x803141);
 }
 EXPORT void mmn_dot_kinds(int on, DWORD monsters, DWORD npcs, DWORD players) {
     g_orbs = on; g_kind_rgb[0] = monsters & 0xffffff; g_kind_rgb[1] = npcs & 0xffffff; g_kind_rgb[2] = players & 0xffffff;
@@ -842,8 +904,9 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
             }
             float dx = nt && nb ? tx / nt - bx / nb : 0, dy = nt && nb ? ty / nt - by / nb : -1, dl = sqrtf(dx * dx + dy * dy);
             if (dl < 1e-4f) { dx = 0; dy = -1; dl = 1; }
+            float len = dl > 1 ? dl : 22 * g_arrow_k * g_okx;   /* (from its back to its tip: the picture's height) */
             marks_flush(); last = NULL; last_kind = -2;
-            draw_player(nx * g_okx, ny * g_oky, dx / dl, dy / dl, ((*(const DWORD *)(f->v + r->off + 16)) >> 24) / 255.0f * g_marks_alpha);
+            draw_player(nx * g_okx, ny * g_oky, dx / dl, dy / dl, ((*(const DWORD *)(f->v + r->off + 16)) >> 24) / 255.0f * g_marks_alpha, len);
             continue;
         }
         int quad = r->pt == D3DPT_TRIANGLESTRIP && r->count == 2;
@@ -865,7 +928,7 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
             if (kind >= 0) {                     /* (the orb's colours and shape, times the vertex's: the plugin's own dots take
                                                     their colour from the vertex alone) */
                 IDirect3DDevice8 *d = g_dev;
-                IDirect3DDevice8_SetTexture(d, 0, g_t[T_MRED + kind]);
+                IDirect3DDevice8_SetTexture(d, 0, tex_hd(T_MRED + kind));
                 IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_COLOROP, D3DTOP_MODULATE);
                 IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
                 IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_COLORARG2, D3DTA_DIFFUSE);

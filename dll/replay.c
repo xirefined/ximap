@@ -287,6 +287,8 @@ int main(int argc, char **argv) {
                 void (*camf)(float) = (void *)GetProcAddress(m, "mmn_test_camera");
                 for (int b = 4; b < argc; b++) if (!strncmp(argv[b], "camera=", 7) && camf) camf((float)atof(argv[b] + 7));   /* (its facing, degrees) */
             }
+            void (*hdpf)(const char *) = (void *)GetProcAddress(m, "mmn_hd_pack");
+            if (hdpf && !strncmp(argv[a], "hdpack=", 7)) hdpf(argv[a] + 7);   /* hdui's pack, for the HD markers on the screen */
             void (*paf)(int) = (void *)GetProcAddress(m, "mmn_player_arrow");
             if (paf && !strcmp(argv[a], "gamearrow")) paf(1);   /* my arrow as the game's map screen's */
             void (*kindf)(int, DWORD, DWORD, DWORD) = (void *)GetProcAddress(m, "mmn_dot_kinds");
@@ -554,6 +556,8 @@ int main(int argc, char **argv) {
                s[16], s[17], s[18], s[19], pl[0], pl[1], pl[2], br[0] / kx, br[1] / ky, br[6] / kx, br[7] / ky, (int)br[8], s[10], pl[3]);
         int (*lread)(char *, int) = (void *)GetProcAddress(GetModuleHandleA(argv[3]), "mmn_label_read");
         if (lread) { char lt[64]; int orb = lread(lt, sizeof lt); printf("the line under the compass: \"%s\", orb %d\n", lt, orb); }
+        int (*hdr)(void) = (void *)GetProcAddress(GetModuleHandleA(argv[3]), "mmn_hd_read");
+        if (hdr) printf("HDREAD %x\n", hdr());
         if (mapptf) { double mp[4] = { 0 }; mapptf(mp, 4); printf("MAPPOINT %d %.5f %.5f\n", (int)mp[0], mp[1], mp[2]); }
     }
     return save_bmp(bb, argv[2]);

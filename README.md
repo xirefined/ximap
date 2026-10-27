@@ -162,7 +162,10 @@ The dots are the game's own map-screen orbs (on by default, "The game's map dots
 monsters, green for NPCs, blue for players (`markred`, `markgree`, `markblue`, read from the game's files, so hdui
 draws them in HD); which dot is which is told by the colour the plugin gives each. Your own marker can be the plugin's arrow
 or the game's map screen's ("My arrow" in `/mmn`, Map): its red orb (`marker`) with the tracking arrow on its edge
-pointing as you face, on both maps. The small map stays as it is. Its zoom is its own, kept for
+pointing as you face, on both maps. It is as long as the plugin's arrow, so "My arrow size" sizes it too. hdui draws its HD art only in
+the game's interface canvas, and the maps are drawn on the screen: minimapnative reads hdui's HD pictures of the orbs
+and markers from hdui's own pack (`addons\hdui\hdui_textures.bin`, by the same hash hdui keys them by) and draws
+those, when hdui has them. The small map stays as it is. Its zoom is its own, kept for
 each zone (until set, half the small map's); the mouse wheel over it changes it. While it is open the plugin draws at the
 zoom of the two that shows more, and each map is cropped and scaled from that. Its key is not seen by the game, except
 while the chat line is open (a button never is).

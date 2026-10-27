@@ -71,6 +71,7 @@ ffi.load = function () return {
     mmn_config = function (on, pad, alpha, title) cfg = { on = on, pad = pad, alpha = alpha, title = ffi.string(title) } end,
     mmn_dat_load = function (dir, sh) sh[0] = 0xfff; return 0xffffffff end,
     mmn_player_arrow = function (g) parrow_sent = g end,
+    mmn_hd_pack = function (p) hdpack_sent = p end, mmn_hd_read = function () return 0 end,
     mmn_dot_kinds = function (on, m, n, p) kinds_sent = { on, m, n, p } end,
     mmn_compass = function (on, l, t) cfg.compass = { on, l, t } end,
     mmn_label = function (on) cfg.label = on end,

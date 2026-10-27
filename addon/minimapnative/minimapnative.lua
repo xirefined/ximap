@@ -30,7 +30,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.19.2';
+addon.version   = '0.19.3';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -64,6 +64,8 @@ ffi.cdef[[
     void mmn_marks(float dot, float outline, float arrow);
     void mmn_dot_kinds(int on, uint32_t monsters, uint32_t npcs, uint32_t players);
     void mmn_player_arrow(int game);
+    void mmn_hd_pack(const char* path);
+    int mmn_hd_read(void);
     void mmn_effect_restart(void);
     void mmn_view_zoom(float kz);
     void mmn_zooms(float zs, float zb, float zp);
@@ -443,6 +445,8 @@ ashita.events.register('load', 'mmn_load', function ()
     st.ffxi = game_dir();
     local sh = ffi.new('int[1]');
     st.dat = lib.mmn_dat_load(st.ffxi, sh); st.sheets = sh[0];
+    -- (hdui's HD pictures of the map's orbs, markers and arrow, for drawing them on the screen, where hdui does not)
+    lib.mmn_hd_pack((AshitaCore:GetInstallPath():gsub('[\\/]$', '')) .. '\\addons\\hdui\\hdui_textures.bin');
     make_sounds();
     -- the game's sound-effect volume: read from its click as it plays it (and kept, for before it plays one)
     if (s.sound_vol <= 0) then lib.mmn_sound_volume(s.sound_vol); end
