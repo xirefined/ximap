@@ -30,7 +30,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.18.1';
+addon.version   = '0.18.2';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = '';
 
@@ -63,6 +63,8 @@ ffi.cdef[[
     void mmn_zone_wrap(int on);
     void mmn_marks(float dot, float outline, float arrow);
     void mmn_effect_restart(void);
+    void mmn_view_zoom(float kz);
+    void mmn_big(int on, float x, float y, float size, float kz, float alpha, float radius);
     void mmn_moon(int on, int pct, int waxing);
     void mmn_prof(int on);
     int mmn_effect_length(void);
@@ -121,7 +123,10 @@ local defaults = T{
     dot_size = 1,                             -- the map's dots (1: the plugin's size)
     dot_outline = 0,                          -- ... a dark outline round each (interface units, 0 none)
     arrow_size = 1,                           -- my arrow (1: the plugin's size)
-    shift_drag = false,                       -- the map moved by Shift + drag, the settings window closed                        -- ... wrapped at its spaces (or after a dash) when too long, else cut
+    shift_drag = false,                       -- the map moved by Shift + drag, the settings window closed
+    big_opacity = 0.85,                       -- the big map (/mmn big, or its key): how see-through
+    big_zoom = T{},                           -- ... its zoom in each zone, apart from the small map's
+    big_key = 0,                              -- ... the key that opens and closes it (a virtual-key code; 0: none)                        -- ... wrapped at its spaces (or after a dash) when too long, else cut
     text_size = 1,                            -- the window's text (time, place, zone, tracked name): 1 the game's own size
     compass = true,                           -- the compass's N E S W on the map's edge
     compass_north = false,                    -- ... only its N
@@ -201,21 +206,38 @@ local function hex_color(h)
 end
 
 local replace_snap;                              -- (below: the game's Window Effect is read there)
--- the big map (/mmn big, a prototype): a large square in the screen's middle, shown whatever the rules, until /mmn big
--- again (or a new zone); nil when it is not open. zoom: the zone's, put back when it closes
-local big = nil;
--- where the map goes (canvas texels): x, y, width, height (0: square); the big map's, or the settings'
+-- the big map (/mmn big, or its key): a large square in the screen's middle over everything, see-through, no window,
+-- its own zoom; the small map stays where it is. Open or not
+local big = false;
+-- where the small map goes (canvas texels): x, y, width, height (0: square)
 local function layout_box()
-    if (big ~= nil and st.cw > 0) then
-        local S = math.floor(math.min(st.cw, st.ch) * 0.7);
-        return math.floor((st.cw - S) / 2), math.floor((st.ch - S) / 2), S, 0;
-    end
     return s.x, s.y, s.size, s.square == false and (s.height or s.size) or 0;
+end
+-- the big map's square (canvas texels): x, y, size
+local function big_box()
+    local S = math.floor(math.min(st.cw, st.ch) * 0.7);
+    return math.floor((st.cw - S) / 2), math.floor((st.ch - S) / 2), S;
+end
+-- the two maps' zooms in this zone, and the plugin's: the one of the two that shows the most while the big map is open
+local sent_zoom = nil;
+local function zooms()
+    local zs = tonumber(zone and s.zoom[tostring(zone)]) or tonumber(s.default_zoom) or 1;
+    local zb = tonumber(zone and s.big_zoom[tostring(zone)]) or zs / 2;
+    return zs, zb, big and math.min(zs, zb) or zs;
+end
+local function sync_zoom()
+    local zs, zb, zp = zooms();
+    if (sent_zoom == nil or math.abs(sent_zoom - zp) > 0.004) then plugin.command(('/minimap zoom %.2f'):fmt(zp)); sent_zoom = zp; end
+    lib.mmn_view_zoom(zp / zs);
+    if (big and st.cw > 0) then
+        local bx, by, bs = big_box();
+        lib.mmn_big(1, bx, by, bs, zp / zb, s.big_opacity or 0.85, 6);
+    else lib.mmn_big(0, 0, 0, 0, 1, 1, 0); end
 end
 local function apply_config(alpha)
     if (lib == nil) then return; end
     lib.mmn_config(s.on and 1 or 0, s.pad, alpha, s.title);
-    lib.mmn_replace((s.replace_compass and big == nil) and 1 or 0, replace_snap() and 1 or 0);
+    lib.mmn_replace(s.replace_compass and 1 or 0, replace_snap() and 1 or 0);
     lib.mmn_window_alpha(s.window_opacity or 1);
     local bx, by, bw, bh = layout_box();
     lib.mmn_layout(bx >= 0 and bx or 0, by >= 0 and by or 0, (bx >= 0 and by >= 0) and bw or 0);
@@ -248,7 +270,7 @@ local function place()
     local bx, by, bw, bh = layout_box();
     local scale = math.max(bw, bh) * kk / plugin.MASK;
     local px, py = math.floor(bx * kk + 0.5), math.floor(by * kk + 0.5);
-    if (s.replace_compass and big == nil) then  -- (where the DLL put it, in the compass's place)
+    if (s.replace_compass) then                 -- (where the DLL put it, in the compass's place)
         local o = ffi.new('double[3]'); lib.mmn_placed(o, 3);
         if (o[2] > 0) then px, py = math.floor(o[0] * kk + 0.5), math.floor(o[1] * kk + 0.5); end
     end
@@ -431,8 +453,8 @@ ashita.events.register('packet_in', 'mmn_packet_in', function (e)
         if (control.zone_out(s, zone, plugin.read_ini)) then save(); end
     elseif (e.id == control.ZONE_IN) then
         zone = struct.unpack('H', e.data, 0x30 + 1);
-        big = nil;                               -- (the big map closes in a new zone)
         control.zone_in(s, zone, plugin.command);
+        sent_zoom = nil;                         -- (the plugin's zoom sent again, as the maps want it here)
     end
 end);
 
@@ -463,7 +485,7 @@ present = function ()
     -- (the compass replaced: shown as the game shows its compass, never in a cutscene, whatever the rules)
     local m = motion();
     local by = nil;
-    if (s.replace_compass and big == nil) then  -- (fading: as much as the compass shows; else the DLL decides, in the same
+    if (s.replace_compass) then                 -- (fading: as much as the compass shows; else the DLL decides, in the same
         by = control.in_event() and 0 or lib.mmn_compass_seen();   -- frame as the compass, and the map is not faded here)
         if (m ~= 'fade') then by = control.in_event() and 0 or 1; end
     end
@@ -472,7 +494,9 @@ present = function ()
     local effect = m == 'game';
     local hold = effect and lib.mmn_effect_step() > 0.001;
     -- (shown while the settings window is open, whatever the rules: it shows what is being set)
-    local fade = control.update(s, (ui.open[1] and not s.replace_compass) or big ~= nil, m ~= 'fade' or s.replace_compass, by, hold);
+    -- (the big map open: the plugin's map kept drawn, the small map still as its rules say, by the window's fade)
+    local fade = control.update(s, ui.open[1] and not s.replace_compass, m ~= 'fade' or s.replace_compass, by, hold or big);
+    sync_zoom();
     lib.mmn_effect(effect and 1 or 0, fade > 0.5 and 1 or 0);
     apply_config((effect and hold) and 1 or fade);
     map_shown = s.on and st.map and fade > 0.01;
@@ -562,11 +586,30 @@ local function drag_mouse(e)
     return true;
 end
 
+-- the big map's key: pressed, the big map opens or closes (the game does not see it), not while typing in the chat
+-- line; ui.capture: the next key pressed becomes it
+local function typing() local ok, v = pcall(function () return AshitaCore:GetChatManager():IsInputOpen(); end); return ok and v ~= nil and v ~= 0 and v ~= false; end
+ashita.events.register('key', 'mmn_key', function (e)
+    if (s == nil) then return; end
+    local down = bit.band(e.lparam or 0, 0x80000000) == 0;
+    if (ui.capture and ui.open[1]) then
+        if (down) then s.big_key = (e.wparam == 0x1B) and 0 or e.wparam; save(); ui.capture = false; end   -- (Escape: none)
+        e.blocked = true; return;
+    end
+    if ((s.big_key or 0) == 0 or e.wparam ~= s.big_key or typing()) then return; end
+    if (down and bit.band(e.lparam or 0, 0x40000000) == 0) then big = not big; end   -- (not again while held)
+    e.blocked = true;
+end);
+
 ashita.events.register('mouse', 'mmn_mouse', function (e)
     if (lib == nil or s == nil) then return; end
     if (drag_mouse(e)) then e.blocked = true; return; end
     local env = { s = s, zone = zone, ini = plugin.read_ini, command = plugin.command, save = save, sound = sound };
-    if (e.message == 0x020A) then                -- (WM_MOUSEWHEEL: over the map, its zoom)
+    if (e.message == 0x020A) then                -- (WM_MOUSEWHEEL: over the big map, its zoom; over the small one, its)
+        if (big and st.cw > 0) then
+            local bx, by, bs = big_box(); local kk = k();
+            if (buttons.wheel(e, env, { x = bx * kk, y = by * kk, w = bs * kk, h = bs * kk, r = 6 * kk }, 'big_zoom', (select(2, zooms())))) then e.blocked = true; return; end
+        end
         if (buttons.wheel(e, env, map_rect())) then e.blocked = true; end
         return;
     end
@@ -598,14 +641,7 @@ ashita.events.register('command', 'mmn_command', function (e)
         lib.mmn_prof(1); perf = { t0 = os.clock(), lua = 0, max = 0, n = 0 };
         say('Measuring for ten seconds: play as usual (open menus, move about).');
     elseif (c == 'zone' and (v == 'on' or v == 'off')) then s.zone_name = v == 'on'; save();
-    elseif (c == 'big' and lib ~= nil) then   -- (a prototype: the big map, open or closed)
-        if (big == nil) then
-            big = { zoom = zone and s.zoom[tostring(zone)] };
-        else
-            if (zone ~= nil and big.zoom ~= nil) then s.zoom[tostring(zone)] = big.zoom; plugin.command(('/minimap zoom %.2f'):fmt(tonumber(big.zoom) or 1)); save(); end
-            big = nil;
-        end
-        lib.mmn_effect_restart();
+    elseif (c == 'big' and lib ~= nil) then big = not big;   -- (the big map, open or closed)
     elseif (c == 'shiftdrag' and (v == 'on' or v == 'off')) then s.shift_drag = v == 'on'; save();
     elseif (c == 'zonewrap' and (v == 'on' or v == 'off')) then s.zone_wrap = v == 'on'; save();
     elseif (c == 'zonepad' and tonumber(v)) then s.zone_pad = math.max(-1, math.min(40, tonumber(v))); save();

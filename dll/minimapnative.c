@@ -655,8 +655,10 @@ static void map_vertex(mvtx_t *o, float x, float y, const maff_t *m, const place
     *o = (mvtx_t){ x * g_okx, y * g_oky, 0, 1, c, maff(m, 0, px, py), maff(m, 1, px, py), 0.5f, 0.5f };   /* (the mask's white middle) */
 }
 static DWORD with_alpha(DWORD c, float a) { DWORD x = (DWORD)((c >> 24) * a + 0.5f); return (x > 255 ? 255 : x) << 24 | (c & 0xffffff); }
+static float g_map_alpha = -1, g_marks_alpha = 1;   /* (the big map's opacity over the plugin's: -1, 1 as the plugin's) */
 static void draw_map(const rec_t *r, const uint8_t *v, const maff_t *m, const place_t *p) {
     DWORD c = ((const mvtx_t *)v)->c;
+    if (g_map_alpha >= 0) c = (c & 0xffffff) | (DWORD)(g_map_alpha * 255 + 0.5f) << 24;
     float o[NOUT][2], e[NOUT][2];
     outline(p->cx, p->cy, p->hx, p->hy, p->rr, 0, o);
     outline(p->cx, p->cy, p->hx, p->hy, p->rr, -0.75f, e);             /* (a soft edge, three quarters of a texel) */
@@ -779,6 +781,7 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
             float *q = (float *)(buf + o), dx = (q[0] - mx) * k, dy = (q[1] - my) * k;
             q[0] = (nx + dx * p->c + dy * p->s) * g_okx; q[1] = (ny - dx * p->s + dy * p->c) * g_oky;
             if (pass == 0) { DWORD *c = (DWORD *)(buf + o + 16); *c &= 0xff000000u; }   /* (black, as see-through as the dot) */
+            if (g_marks_alpha < 0.999f && r->stride >= 20) { DWORD *c = (DWORD *)(buf + o + 16); *c = (*c & 0xffffff) | (DWORD)((*c >> 24) * g_marks_alpha + 0.5f) << 24; }
         }
         int quad = r->pt == D3DPT_TRIANGLESTRIP && r->count == 2;
         int same = last && !memcmp(&r->st, last, sizeof *last);
@@ -890,7 +893,18 @@ EXPORT int mmn_map_point(double *out, int n) {
  * set back to 0 there, and just before the game copies the canvas onto the screen, drawn again on the screen at full
  * resolution. Where a game window covers it, the canvas has alpha again and the window is copied over it; the
  * window around the map stays the game's. (If the copy were drawn without that test, it covers this: as before.) */
-static struct { int on, after; const frame_t *f; const rec_t *mr; const uint8_t *mv; maff_t m; place_t p; float sx, sy, d; } g_hr;
+static struct { int on, after; const frame_t *f; const rec_t *mr; const uint8_t *mv; maff_t m; place_t p; float sx, sy, d, psize; } g_hr;
+/* the small map's zoom against the plugin's (the plugin's zoom over its own: below 1, it shows less than the plugin
+ * draws): the plugin draws at the zoom that shows the most of the two maps, while the big one is open */
+static float g_kz = 1;
+EXPORT void mmn_view_zoom(float kz) { g_kz = kz > 0.01f ? kz : 1; }
+/* the big map (on): a square on the screen over everything, drawn after the game's interface, no window: its place
+ * and size (canvas texels), its zoom against the plugin's, its opacity, its corners */
+static struct { int on; float x, y, size, kz, alpha, radius; } g_big;
+EXPORT void mmn_big(int on, float x, float y, float size, float kz, float alpha, float radius) {
+    g_big.on = on; g_big.x = x; g_big.y = y; g_big.size = size; g_big.kz = kz > 0.01f ? kz : 1;
+    g_big.alpha = alpha < 0 ? 0 : alpha > 1 ? 1 : alpha; g_big.radius = radius < 0 ? 0 : radius;
+}
 static void clear_alpha(const place_t *p, float d) {
     float o[NOUT][2];
     outline(p->cx, p->cy, p->hx, p->hy, p->rr, d, o);
@@ -912,11 +926,13 @@ static void draw_sharp(void) {
     states_t keep; states_get(&keep);
     g_okx = g_hr.sx; g_oky = g_hr.sy;
     float a = g_alpha; g_alpha = g_hr.d;          /* (the map's fade, as in the canvas) */
+    if (g_big.on) { g_map_alpha = g_alpha; g_marks_alpha = g_alpha; }
     draw_map(g_hr.mr, g_hr.mv, &g_hr.m, &g_hr.p);
     if (g_vignette > 0.004f) vignette(&g_hr.p);
     if ((g_border >> 24) && g_border_w > 0) { flat_states(); border(&g_hr.p); }
     draw_marks(g_hr.f, g_hr.sx, g_hr.sy, &g_hr.p);
     draw_track(&g_hr.m, &g_hr.p, 0);
+    g_map_alpha = -1; g_marks_alpha = 1;
     g_okx = g_oky = 1; g_alpha = a;
     states_set(&keep); states_release(&keep);
     g_self--;
@@ -931,6 +947,17 @@ static void draw_after(void) {
     g_okx = g_hr.sx; g_oky = g_hr.sy;
     float a = g_alpha; g_alpha = g_hr.d;
     draw_track(&g_hr.m, &g_hr.p, 1);
+    if (g_big.on && g_big.size > 1 && g_hr.mr) {   /* (the big map: over everything, the same map at its own size and zoom) */
+        place_t b = g_hr.p;
+        float h = g_big.size / 2;
+        b.cx = g_big.x + h; b.cy = g_big.y + h; b.hx = b.hy = h; b.rr = fminf(g_big.radius, h);
+        b.k = g_hr.psize / g_big.size * g_big.kz;
+        g_alpha = g_big.alpha; g_map_alpha = g_big.alpha; g_marks_alpha = g_big.alpha;
+        draw_map(g_hr.mr, g_hr.mv, &g_hr.m, &b);
+        draw_marks(g_hr.f, g_hr.sx, g_hr.sy, &b);
+        draw_track(&g_hr.m, &b, 0); draw_track(&g_hr.m, &b, 1);
+        g_map_alpha = -1; g_marks_alpha = 1;
+    }
     g_okx = g_oky = 1; g_alpha = a;
     states_set(&keep); states_release(&keep);
     g_self--;
@@ -1173,7 +1200,8 @@ static void draw_ours_(void) {
     /* (a rectangle: the plugin told the larger side, its square, so it draws all the rectangle shows) */
     float size = g_lsize > 0 ? g_lsize : psize, height = g_lsize > 0 && g_lheight > 0 ? g_lheight : size;
     p.cx = g_lsize > 0 ? g_lx + size / 2 : p.pcx; p.cy = g_lsize > 0 ? g_ly + height / 2 : p.pcy;
-    p.hx = size / 2; p.hy = height / 2; p.k = psize / fmaxf(size, height);
+    p.hx = size / 2; p.hy = height / 2; p.k = psize / fmaxf(size, height) * g_kz;   /* (g_kz: its zoom against the plugin's) */
+    g_hr.psize = psize;
     /* the window as visible as the map: whoever fades the map (the addon's rules, the plugin, another addon), the
      * window fades with it */
     float keep_alpha = g_alpha;
@@ -1267,11 +1295,14 @@ static void draw_ours_(void) {
     g_alpha = a_all * g_win_k;
     if (win && g_win_k > 0.004f) window_square(rc, X0, Y0, X1, Y1);
     g_alpha = a_all;
+    /* (the big map open: the plugin's map is kept at full for it; the small map's as see-through as its window) */
+    if (g_big.on) { g_map_alpha = g_alpha; g_marks_alpha = g_alpha; }
     draw_map(mr, mv, &m, &p);
     /* (the vignette: only on the screen, with the sharp map; in the canvas it would be cleared with the map anyway) */
     if ((g_border >> 24) && g_border_w > 0) { flat_states(); border(&p); }
     draw_marks(f, sx, sy, &p);
     draw_track(&m, &p, 0);
+    g_map_alpha = -1; g_marks_alpha = 1;
     /* the map's place in the canvas cleared to alpha 0 (to the border's outer edge when it is opaque), for the sharp
      * map drawn on the screen before the canvas is copied over it */
     clear_alpha(&p, (g_border >> 24) == 0xff && g_border_w > 0 ? -g_border_w : 0);

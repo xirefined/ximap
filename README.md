@@ -133,7 +133,7 @@ Commands: `/mmn`, `/mmn status`, `/mmn on | off`, `/mmn size <n>`, `/mmn pad <n>
 `/mmn title <word> | none`, `/mmn radius <n>`, `/mmn vignette <0..1>`, `/mmn border <RRGGBB | AARRGGBB | off>`,
 `/mmn turn north | me | camera`, `/mmn buttons on | off`, `/mmn compass on | north | off`, `/mmn time on | off`,
 `/mmn place on | off`, `/mmn zone on | off`, `/mmn compass replace | keep`, `/mmn effect game | fade | instant`,
-`/mmn frame <0..1>`, `/mmn text <0.4..2>` (the window's text, time, place, zone and tracked name, smaller or larger
+`/mmn frame <0..1>`, `/mmn big`, `/mmn text <0.4..2>` (the window's text, time, place, zone and tracked name, smaller or larger
 than the game's own), `/mmn zonepad <n> | -1`, `/mmn perf` (for ten seconds, minimapnative's time a
 frame: the DLL's, less the game's below it, and the addon's).
 Sizes are in the game's interface units (a 95-unit map is about 360 pixels at 4K). The map is square, or with "Square
@@ -145,6 +145,13 @@ The map's size is minimapnative's: a larger map shows the same part of the map l
 it). The plugin is still told the size and place (`/minimap scale`, `/minimap pos`). The mouse wheel over the map itself
 (its shape, rounded corners and all; not the rest of the window) zooms a step by the plugin's zoom step ("Zoom step" in
 `/mmn`, Map), remembered for the zone like the buttons' zoom, and the game does not see it.
+
+The big map (`/mmn big`, or its key, set under "Big map" in `/mmn`, Map; none until set): a large square, 70% of the
+screen's shorter side, in its middle, drawn after the game's interface so it is over everything, with no window and
+see-through by its "Opacity", so you can play on under it. The small map stays as it is. Its zoom is its own, kept for
+each zone (until set, half the small map's); the mouse wheel over it changes it. While it is open the plugin draws at the
+zoom of the two that shows more, and each map is cropped and scaled from that. Its key is not seen by the game, except
+while the chat line is open.
 
 ## Testing without the game
 

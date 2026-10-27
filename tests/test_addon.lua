@@ -82,6 +82,8 @@ ffi.load = function () return {
     mmn_marks = function (d, o, a) cfg.marks = { d, o, a } end,
     mmn_effect_restart = function () effect_restarts = (effect_restarts or 0) + 1 end,
     mmn_moon = function (on, p, w) cfg.moon = { on, p, w } end,
+    mmn_view_zoom = function (k) kz_sent = k end,
+    mmn_big = function (on, x, y, sz, kz, a, r) big_sent = { on, x, y, sz, kz, a } end,
     mmn_prof = function (on) prof_on = on end,
     mmn_effect_length = function () return 25 end,
     mmn_effect_info = function (o, n) o[0] = 50; o[1] = 1; o[2] = 1; o[3] = 1; o[4] = 1; if n > 5 then o[5] = 2; o[6] = 240; o[7] = 50; o[8] = 50; o[9] = 1234 end return 10 end,
@@ -174,7 +176,7 @@ local down = { message = 0x201, x = 125, y = 205, blocked = false }; events.mous
 check('pressing plus is the button\'s (the game does not see it)', down.blocked == true)
 events.d3d_present()
 check('plus shown pressed', cfg.buttons[3] == 1)
-local up = { message = 0x202, x = 125, y = 205, blocked = false }; events.mouse(up)
+local up = { message = 0x202, x = 125, y = 205, blocked = false }; events.mouse(up); events.d3d_present()   -- (the zoom sent in the frame)
 local zc = commands[#commands]
 check('the click is the game\'s own', played and played[2] == 1)
 check('plus zooms in a step, for the zone', up.blocked and #commands == before + 1 and zc:match('^/minimap zoom') ~= nil)
@@ -203,7 +205,7 @@ end
 -- the mouse wheel over the map (placed at 15, 300, 107 canvas texels: on screen 57..464, 1140..1547)
 do
     local n0, played0 = #commands, played
-    local w = { message = 0x20A, x = 260, y = 1344, delta = 120, blocked = false }; events.mouse(w)
+    local w = { message = 0x20A, x = 260, y = 1344, delta = 120, blocked = false }; events.mouse(w); events.d3d_present()
     check('the wheel over the map: a zoom step in, quietly, the game not seeing it', w.blocked and #commands == n0 + 1 and commands[#commands]:match('^/minimap zoom') and played == played0)
     local off = { message = 0x20A, x = 600, y = 1344, delta = 120, blocked = false }; events.mouse(off)
     check('the wheel off the map: the game\'s', off.blocked == false)
@@ -230,7 +232,7 @@ check('right: on the plus, the game does not see it', r.blocked and rr.blocked a
 before = #commands
 local a = pad(12, 1); events.d3d_present()
 check('A down: the plus pressed, the game does not see it', a.blocked and cfg.buttons[3] == 1)
-local ar = pad(12, 0)
+local ar = pad(12, 0); events.d3d_present()
 check('A up: zoomed in a step', ar.blocked and #commands == before + 1 and commands[#commands]:match('^/minimap zoom') ~= nil)
 local y2 = pad(15, 1); pad(15, 0); events.d3d_present()
 check('Y with the game\'s cursor nowhere: the game\'s (on to the chat log)', y2.blocked == false and cfg.buttons[2] == -1)
@@ -312,13 +314,16 @@ do                                               -- the moon's phase: full at th
     check('the moon: 100% at its cycle\'s start', p == 100 and w == false)
 end
 events.command({ command = '/mmn moon off', blocked = false }); events.d3d_present()
-do                                               -- the big map (a prototype): /mmn big, open and closed
+do                                               -- the big map: /mmn big, open and closed; the small map stays
     local was = cfg.layout and cfg.layout[3]
     events.command({ command = '/mmn big', blocked = false }); events.d3d_present()
-    check('/mmn big: a large square in the middle (70% of 568: 397), opened again', cfg.layout and cfg.layout[3] == 397 and cfg.layout[1] == 306 and cfg.layout[2] == 85 and effect_restarts == 1,
-          cfg.layout and table.concat(cfg.layout, ','))
+    check('/mmn big: a large square in the middle (70% of 568: 397) over everything, the small map where it was',
+          big_sent and big_sent[1] == 1 and big_sent[4] == 397 and big_sent[2] == 306 and big_sent[3] == 85 and cfg.layout[3] == was)
+    local zc = nil; for _, c in ipairs(commands) do if c:match('^/minimap zoom') then zc = c end end
+    check('... its own zoom (half the small map\'s at first): the plugin at the one showing more, the small map at its own',
+          big_sent[5] == 1 and math.abs(kz_sent - 0.5) < 1e-6 and zc ~= nil)
     events.command({ command = '/mmn big', blocked = false }); events.d3d_present()
-    check('/mmn big again: as it was', cfg.layout and cfg.layout[3] == was and effect_restarts == 2)
+    check('/mmn big again: closed, the small map\'s zoom the plugin\'s', big_sent[1] == 0 and kz_sent == 1)
 end
 do                                               -- a rectangle: the height apart, the plugin told the larger side
     events.command({ command = '/mmn size 100', blocked = false }); events.command({ command = '/mmn height 160', blocked = false }); events.d3d_present()

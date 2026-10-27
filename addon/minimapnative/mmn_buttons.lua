@@ -39,24 +39,26 @@ function buttons.update(lib, s, visible, focus)
 end
 
 -- the zoom one step out (0) or in (1), for this zone, by the plugin's wheel step (the buttons and the wheel alike);
--- env: s, zone, ini (the plugin's settings), command, save, sound. quiet: no click (the mouse wheel)
-local function zoom(env, i, quiet)
+-- env: s, zone, ini (the plugin's settings), save, sound. quiet: no click (the mouse wheel). which: the zooms kept
+-- ('zoom', the small map's; 'big_zoom', the big map's), from (its zoom now, when the zone has none kept yet). The
+-- addon sends the plugin its zoom each frame, as the maps want it
+local function zoom(env, i, quiet, which, from)
     local s = env.s;
     local t = env.ini();
     local step = (t and t.main and tonumber(t.main.zoom_step)) or s.zoom_step;
-    local z = (env.zone and s.zoom[tostring(env.zone)]) or (t and t.main and tonumber(t.main.zoom)) or s.default_zoom or 1;
+    which = which or 'zoom';
+    local z = (env.zone and s[which][tostring(env.zone)]) or from or (t and t.main and tonumber(t.main.zoom)) or s.default_zoom or 1;
     z = tonumber(z) or 1;
     z = math.max(0.1, math.min(6, z + (i == 1 and step or -step)));
     z = math.floor(z * 100 + 0.5) / 100;
-    env.command(('/minimap zoom %.2f'):fmt(z));
-    if (env.zone ~= nil) then s.zoom[tostring(env.zone)] = z; env.save(); end
+    if (env.zone ~= nil) then s[which][tostring(env.zone)] = z; env.save(); end
     if (not quiet) then env.sound('click'); end
 end
 
 -- the mouse wheel over the map itself (its rounded shape, not the rest of the window): a zoom step in or out, by the
 -- plugin's own wheel step, the game not seeing it; map: x, y, size, corner radius (screen pixels), or nil when it is
 -- not shown (x, y, w, h). Returns true when it was the map's
-function buttons.wheel(e, env, map)
+function buttons.wheel(e, env, map, which, from)
     if (map == nil or (e.delta or 0) == 0) then return false; end
     local hx, hy = map.w / 2, map.h / 2;
     local cx, cy = map.x + hx, map.y + hy;
@@ -65,7 +67,7 @@ function buttons.wheel(e, env, map)
     local r = math.min(math.max(map.r, 0), hx, hy);
     local dx, dy = math.max(ax - (hx - r), 0), math.max(ay - (hy - r), 0);
     if (dx * dx + dy * dy > r * r) then return false; end   -- (outside a rounded corner)
-    zoom(env, e.delta > 0 and 1 or 0, true);
+    zoom(env, e.delta > 0 and 1 or 0, true, which, from);
     return true;
 end
 

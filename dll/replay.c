@@ -12,7 +12,7 @@
  *            label=<text>,<orb> (_ for spaces), name=<text>, track=<du>,<dv>, replace, compass=<x>,<y>,
  * timing:    bench=<n> (the frame played n times), prof (minimapnative's own time a frame, from the third)
  * hdui:      hduistate=<n>,<steps a tick> (hdui's shared state, live and timing the Window Effect)
- *            marks=<dots' size>,<outline>,<arrow's size>, moon=<0..100>,<waxing>, effect=<step>,<opening> (the Window Effect held at a step), zone=<text> (the zone's name above the map), zonepad=, zonewrap
+ *            marks=<dots' size>,<outline>,<arrow's size>, moon=<0..100>,<waxing>, bigview=<x>,<y>,<size>,<zoom ratio>,<opacity>, effect=<step>,<opening> (the Window Effect held at a step), zone=<text> (the zone's name above the map), zonepad=, zonewrap
  * The frame is played three times (the map is held from one frame and drawn in the next); the third is saved. A line
  * "LAYOUT window ... map ... buttons ..." reports where things went (tests\test_layout.py reads it). */
 #define COBJMACROS
@@ -228,6 +228,8 @@ int main(int argc, char **argv) {
             }
             void (*zpad)(float) = (void *)GetProcAddress(m, "mmn_zone_pad");
             if (!strncmp(argv[a], "zonepad=", 8) && zpad) zpad((float)atof(argv[a] + 8));   /* the zone's name's padding */
+            void (*bigf)(int, float, float, float, float, float, float) = (void *)GetProcAddress(m, "mmn_big");
+            float bv[5]; if (bigf && sscanf(argv[a], "bigview=%f,%f,%f,%f,%f", &bv[0], &bv[1], &bv[2], &bv[3], &bv[4]) == 5) bigf(1, bv[0], bv[1], bv[2], bv[3], bv[4], 8);
             void (*moonf)(int, int, int) = (void *)GetProcAddress(m, "mmn_moon");
             int mp, mw; if (moonf && sscanf(argv[a], "moon=%d,%d", &mp, &mw) == 2) moonf(1, mp, mw);   /* the moon: how full, waxing */
             void (*marks)(float, float, float) = (void *)GetProcAddress(m, "mmn_marks");
