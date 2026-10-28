@@ -1,5 +1,5 @@
 """Writes dll/typecol.h: each window type's vertex colours and blending for every piece of its window, measured from
-the game's own windows. Input: recipes learned from captures (window.bin as minimapnative 0.8 wrote it when replaying
+the game's own windows. Input: recipes learned from captures (window.bin as ximap 0.8 wrote it when replaying
 a capture, see the README's "Measuring a window type"), one per type: typecol.py <type>=<window.bin> [...]. Types not
 given keep what is already in typecol.h (type 1's when not measured). Only numbers are written (no pictures).
 The geometry (texture rectangles) and the blending's kind are checked to be what the DLL draws with; a type that

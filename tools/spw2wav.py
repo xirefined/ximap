@@ -1,5 +1,5 @@
 """The game's sound effects (sound\\win\\se\\*\\*.spw, "SeWave") as WAV files: for finding which one a sound is, and
-for the hover minimapnative's buttons play (the game's own sound, decoded on this PC, never shipped).
+for the hover ximap's buttons play (the game's own sound, decoded on this PC, never shipped).
 SeWave: a 0x30-byte header (format at 0x0C: 0 ADPCM, 1 16-bit PCM; blocks at 0x14; channels at 0x2A), then the
 sound. ADPCM: 9-byte blocks of 16 samples, a header byte (filter in its high nibble, shift in its low) and 8 bytes of
 4-bit samples, low nibble first, predicted from the two before (the PlayStation's filters); stereo: blocks

@@ -1,12 +1,12 @@
 /* replay: a captured game frame (hdui's "/hdui capture": every device call of one frame, and the textures it bound,
- * saved beside it in tex\) made again on a 4K back buffer through minimapnative, and saved as a BMP: the game's
- * screen as minimapnative would draw it, without the game. Optionally hdui is installed first, as in game.
- *   replay.exe capture.txt out.bmp <minimapnative.dll|-> [options]
+ * saved beside it in tex\) made again on a 4K back buffer through ximap, and saved as a BMP: the game's
+ * screen as ximap would draw it, without the game. Optionally hdui is installed first, as in game.
+ *   replay.exe capture.txt out.bmp <ximap.dll|-> [options]
  * orbs=<monsters' RGB>,<NPCs'>,<players'> (hex): the dots as the game's map orbs; gamearrow: my arrow as its map screen's
  * zoning=<cx>,<cy>: as just after a zone change (the compass last seen there, the zoning's hide on)
  * hdui:      hdui=<dll>,<sheet>,<glyphs>,<textures> (installed first, as loaded in order), hduiafter (after: hdui
- *            reloaded), restack (minimapnative back above it), reload (minimapnative unloaded and loaded again),
- *            churn=<n> (n times: a hook put over minimapnative's DrawPrimitiveUP, minimapnative unloaded, that hook
+ *            reloaded), restack (ximap back above it), reload (ximap unloaded and loaded again),
+ *            churn=<n> (n times: a hook put over ximap's DrawPrimitiveUP, ximap unloaded, that hook
  *            gone, loaded again), churnstay=<n> (the same, the hook over it staying: one more each time),
  *            churnproto=<n> (staying, and speaking the shared protocol: ours leaves the chains under them)
  * the files: dat=<the game's folder>, type=<1..8> with nofind (that window type, not the capture's)
@@ -15,7 +15,7 @@
  *            nolabel, camera (the map turned to the camera), turn=<degrees> (the plugin's map turned)
  * the state: forcemap (the plugin's draws opaque), squaremask, hover=<0|1>, press=<0|1>, cursor=<0|1>,
  *            label=<text>,<orb> (_ for spaces), name=<text>, track=<du>,<dv>, replace, compass=<x>,<y>,
- * timing:    bench=<n> (the frame played n times), prof (minimapnative's own time a frame, from the third)
+ * timing:    bench=<n> (the frame played n times), prof (ximap's own time a frame, from the third)
  * hdui:      hduistate=<n>,<steps a tick> (hdui's shared state, live and timing the Window Effect)
  *            marks=<dots' size>,<outline>,<arrow's size>, moon=<0..100>,<waxing>, bigview=<x>,<y>,<size>,<zoom ratio>,<opacity> (bigturn: with the camera), effect=<step>,<opening> (the Window Effect held at a step), zone=<text> (the zone's name above the map), zonepad=, zonewrap
  * The frame is played three times (the map is held from one frame and drawn in the next); the third is saved. A line
@@ -191,7 +191,7 @@ __declspec(dllexport) int xi_chain_relink(void *hook, void *next) {
     return 0;
 }
 int main(int argc, char **argv) {
-    if (argc < 4) { printf("usage: replay capture.txt out.bmp <minimapnative.dll|-> [options] (the options: at the top of replay.c)\n"); return 2; }
+    if (argc < 4) { printf("usage: replay capture.txt out.bmp <ximap.dll|-> [options] (the options: at the top of replay.c)\n"); return 2; }
     FILE *f = fopen(argv[1], "rb");
     if (!f) { printf("no capture\n"); return 2; }
     fseek(f, 0, SEEK_END); long size = ftell(f); fseek(f, 0, SEEK_SET);
@@ -213,8 +213,8 @@ int main(int argc, char **argv) {
     if (FAILED(hr)) { pp.AutoDepthStencilFormat = D3DFMT_D16; hr = IDirect3D8_CreateDevice(d3d, 0, D3DDEVTYPE_HAL, w, D3DCREATE_SOFTWARE_VERTEXPROCESSING, &pp, &dev); }
     if (FAILED(hr)) { printf("CreateDevice failed %#lx\n", hr); return 2; }
 
-    /* hdui first (as in game, where minimapnative loads after it); "hduiafter": after it, as when hdui is reloaded
-     * while minimapnative is loaded */
+    /* hdui first (as in game, where ximap loads after it); "hduiafter": after it, as when hdui is reloaded
+     * while ximap is loaded */
     int hdui_after = 0;
     for (int a = 4; a < argc; a++) if (!strcmp(argv[a], "hduiafter")) hdui_after = 1;
     if (!hdui_after && install_hdui(dev, argc, argv)) return 2;
@@ -224,7 +224,7 @@ int main(int argc, char **argv) {
         int (*install)(void *) = m ? (void *)GetProcAddress(m, "mmn_install") : NULL;
         void (*config)(int, float, float, const char *) = m ? (void *)GetProcAddress(m, "mmn_config") : NULL;
         status = m ? (void *)GetProcAddress(m, "mmn_status") : NULL;
-        if (!install || install(dev) != 0) { printf("minimapnative did not install\n"); return 2; }
+        if (!install || install(dev) != 0) { printf("ximap did not install\n"); return 2; }
         float pad = 8, alpha = 1; char title[32] = "Map";
         for (int a = 4; a < argc; a++) {
             char k[32], v[64];
@@ -331,12 +331,12 @@ int main(int argc, char **argv) {
         uint32_t *b = h ? MapViewOfFile(h, FILE_MAP_WRITE, 0, 0, 4096) : NULL;
         if (b) { b[0] = 1; b[1] = 52; b[2] = 2; b[3] = 1; b[4] = 1; float k = 1; memcpy(&b[5], &k, 4); b[6] = hs > 0; b[7] = hn; b[8] = hs; memcpy(&b[9], "test", 5); }
     } }
-    /* "restack": as if hdui had been above a while, so minimapnative goes above it again at the first frame's end */
+    /* "restack": as if hdui had been above a while, so ximap goes above it again at the first frame's end */
     for (int a = 4; a < argc; a++) if (!strcmp(argv[a], "restack") && strcmp(argv[3], "-")) {
         void (*trs)(void) = (void *)GetProcAddress(GetModuleHandleA(argv[3]), "mmn_test_restack");
         if (trs) trs();
     }
-    /* "reload": minimapnative unloaded and loaded again, as the addon does (after hdui with hduiafter: it stays in
+    /* "reload": ximap unloaded and loaded again, as the addon does (after hdui with hduiafter: it stays in
      * hdui's chain passing through, and installs once more on top) */
     for (int a = 4; a < argc; a++) if (!strcmp(argv[a], "reload") && strcmp(argv[3], "-")) {
         HMODULE m = LoadLibraryA(argv[3]);
@@ -446,7 +446,7 @@ int main(int argc, char **argv) {
         for (char *q = lt; *q; q++) if (*q == '_') *q = ' ';
         labelf(lt, orb);
     }
-    int passes = 3, prof = 0;                    /* bench=<n>: the frame played n times; prof: minimapnative's time on it */
+    int passes = 3, prof = 0;                    /* bench=<n>: the frame played n times; prof: ximap's time on it */
     for (int a = 4; a < argc; a++) { if (!strncmp(argv[a], "bench=", 6)) passes = atoi(argv[a] + 6); if (!strcmp(argv[a], "prof")) prof = 1; }
     if (passes < 3) passes = 3;
     void (*proff)(int) = strcmp(argv[3], "-") ? (void *)GetProcAddress(GetModuleHandleA(argv[3]), "mmn_prof") : NULL;

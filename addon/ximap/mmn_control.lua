@@ -1,7 +1,7 @@
 --[[
-* minimapnative - when the map shows, and its zoom in each zone: what the minimapcontrol addon (by onimitch, MIT
+* ximap - when the map shows, and its zoom in each zone: what the minimapcontrol addon (by onimitch, MIT
 * licence, see LICENSE-minimapcontrol.txt) does, folded in. The game's menu names, the memory patterns for the
-* game's state and the hiding rules are minimapcontrol's; the fight test is minimapnative's own (claims read from the
+* game's state and the hiding rules are minimapcontrol's; the fight test is ximap's own (claims read from the
 * entity list instead of from packets).
 --]]
 

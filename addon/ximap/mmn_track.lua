@@ -1,5 +1,5 @@
 --[[
-* minimapnative - the tracked target (the game's Wide Scan track) on the map, as the compass shows it.
+* ximap - the tracked target (the game's Wide Scan track) on the map, as the compass shows it.
 *
 * The target: the game's track packets (incoming 0x0F5: its position X at 0x04, height at 0x08, Y at 0x0C, its index at
 * 0x12), and its live position from the entity list while it is near. Tracking ends with the game's cancel (outgoing

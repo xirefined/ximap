@@ -1,6 +1,6 @@
 /* The DAT reader against the game's own files: every window type's four pieces and the eight sheets are found, and
  * the pieces the game uploads (their hashes taken from the textures it binds) are the same bytes.
- * Run: test_dat.exe <minimapnative.dll> <the game's folder (where ROM is)>; prints each piece, exits 1 on a mismatch. */
+ * Run: test_dat.exe <ximap.dll> <the game's folder (where ROM is)>; prints each piece, exits 1 on a mismatch. */
 #include <windows.h>
 #include <stdio.h>
 #include <stdint.h>
@@ -11,7 +11,7 @@ static const char *const PIECE[4] = { "background", "line", "corner", "side" };
 static const char *const SHEET[8] = { "title letters", "round buttons", "menu font", "menu cursor", "tracking arrow", "compass letters", "compass dial", "days' orbs" };
 
 int main(int argc, char **argv) {
-    if (argc < 3) { printf("test_dat.exe <minimapnative.dll> <game folder>\n"); return 2; }
+    if (argc < 3) { printf("test_dat.exe <ximap.dll> <game folder>\n"); return 2; }
     HMODULE m = LoadLibraryA(argv[1]);
     if (!m) { printf("no %s\n", argv[1]); return 2; }
     unsigned (*load)(const char *, int *) = (void *)GetProcAddress(m, "mmn_dat_load");

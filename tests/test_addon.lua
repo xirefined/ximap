@@ -1,8 +1,8 @@
 -- The addon run under LuaJIT with a stand-in Ashita (no game, no DLL): load, frames, the settings window open,
 -- commands, zoning, unload. Catches mistakes that only show at run time. Run: luajit test_addon.lua (from tests\).
-package.path = '../addon/minimapnative/?.lua;' .. package.path
+package.path = '../addon/ximap/?.lua;' .. package.path
 local tmp = os.getenv('TMPDIR') or '/tmp'
-local install = tmp .. '/mmn_test_ashita'
+local install = tmp .. '/xm_test_ashita'
 os.execute(('rm -rf %s && mkdir -p %s/config/minimap %s/config/addons/minimapcontrol/Tester_1234'):format(install, install, install))
 local ini = io.open(install .. '/config/minimap/minimap.ini', 'w')
 ini:write('[main]\nx =1848.000000\ny =511.000000\nzoom =1.500000\nzoom_step =0.100000\n[theme]\nname =circle\n'); ini:close()
@@ -17,7 +17,7 @@ string.fmt = string.format
 function string.args(s) local t = {} for w in s:gmatch('%S+') do t[#t + 1] = w end return t end
 function string.trimex(s) return (s:gsub('^%s+', ''):gsub('%s+$', '')) end
 local events, commands, raised = {}, {}, 0
-addon = { path = '../addon/minimapnative' }
+addon = { path = '../addon/ximap' }
 played = nil
 ashita = {
     events = { register = function (ev, name, fn)   -- (every handler of an event called, as Ashita does)
@@ -148,10 +148,10 @@ status_room = nil
 local said = ''
 local real_print = print
 print = function (m) said = tostring(m); real_print(m) end
-local function said_usage() return said:find('/mmn size', 1, true) ~= nil end
+local function said_usage() return said:find('/xm size', 1, true) ~= nil end
 local function check(what, ok) if not ok then fails = fails + 1; print('FAIL ' .. what) else print('ok   ' .. what) end end
 
-dofile('../addon/minimapnative/minimapnative.lua')
+dofile('../addon/ximap/ximap.lua')
 events.load()
 check('minimapcontrol settings read', true)
 for _ = 1, 3 do events.d3d_present() end
@@ -161,26 +161,31 @@ check('the plugin told the map\'s size', scale)
 check('the plugin told where the map is', pos)
 check('config sent to the DLL', cfg.title == 'Map')
 check('a circle saved before 0.13: the corners rounded all the way (95 / 2)', cfg.style and cfg.style[1] == 47)
-events.command({ command = '/mmn', blocked = false })
+events.command({ command = '/xm', blocked = false })
 for _ = 1, 3 do events.d3d_present() end
 check('settings window drawn', imgui_calls > 20)
-events.command({ command = '/mmn shape circle', blocked = false }); events.d3d_present()
-check('no shapes any more: /mmn shape is not a command (the usage shown)', said_usage())
-events.command({ command = '/mmn title Area Map', blocked = false }); events.d3d_present()
+events.command({ command = '/xm shape circle', blocked = false }); events.d3d_present()
+check('no shapes any more: /xm shape is not a command (the usage shown)', said_usage())
+events.command({ command = '/xm title Area Map', blocked = false }); events.d3d_present()
 check('title with a space', cfg.title == 'Area Map')
-events.command({ command = '/mmn border c0a080', blocked = false }); events.command({ command = '/mmn vignette 0.5', blocked = false })
-events.command({ command = '/mmn radius 9', blocked = false }); events.d3d_present()
+events.command({ command = '/xm border c0a080', blocked = false }); events.command({ command = '/xm vignette 0.5', blocked = false })
+events.command({ command = '/xm radius 9', blocked = false }); events.d3d_present()
 check('border, vignette and radius sent', cfg.style and cfg.style[1] == 9 and cfg.style[2] == 0xFFC0A080 and cfg.style[4] == 0.5)
-check('the map placed by minimapnative', cfg.layout and cfg.layout[3] == 95)
-events.command({ command = '/mmn size 130', blocked = false }); events.d3d_present()
+check('the map placed by ximap', cfg.layout and cfg.layout[3] == 95)
+events.command({ command = '/xm size 130', blocked = false }); events.d3d_present()
 check('a new size is the map\'s at once', cfg.layout[3] == 130)
-events.command({ command = '/mmn turn camera', blocked = false }); events.d3d_present()
+events.command({ command = '/xm turn camera', blocked = false }); events.d3d_present()
 local rot0 = false
 for _, c in ipairs(commands) do if c == '/minimap rotatemap 0' then rot0 = true end end
 check('camera turn: the DLL turns it, the plugin keeps north up', cfg.turn == 1 and rot0)
-events.command({ command = '/mmn turn me', blocked = false }); events.d3d_present()
+events.command({ command = '/xm turn me', blocked = false }); events.d3d_present()
 check('turn with me: the plugin turns it', cfg.turn == 0 and commands[#commands] == '/minimap rotatemap 1')
-events.command({ command = '/mmn status', blocked = false })
+do   -- (its old names still answer, with a note)
+    local all = ''; local rp = print; print = function (m) all = all .. tostring(m) .. '\n' end
+    local e = { command = '/mmn status', blocked = false }; events.command(e); print = rp
+    check('/mmn (its old name): still answers, with a note', e.blocked and all:find('old name', 1, true) ~= nil)
+end
+events.command({ command = '/xm status', blocked = false })
 events.packet_in({ id = 0x00B }); events.packet_in({ id = 0x00A, data = '' })
 check("zoning out: the old line forgotten, the DLL told (the game's line kept hidden till the compass is back)", label_forgets == 1 and zoning_sent == 1)
 for _ = 1, 2 do events.d3d_present() end
@@ -200,14 +205,14 @@ local away = { message = 0x201, x = 500, y = 500, blocked = false }; events.mous
 check('a click elsewhere is the game\'s', away.blocked == false)
 do                                               -- Shift + drag on the map, the settings window closed
     local ui = package.loaded['mmn_ui']; local was = ui.open[1]; ui.open[1] = false
-    events.command({ command = '/mmn', blocked = false }); ui.open[1] = false
+    events.command({ command = '/xm', blocked = false }); ui.open[1] = false
     local plain = { message = 0x201, x = 260, y = 1344, blocked = false }; events.mouse(plain); events.mouse({ message = 0x202, x = 260, y = 1344, blocked = false })
     check('a press on the map, Shift up or the option off: the game\'s', plain.blocked == false)
     shift_stand_in = true
     local off = { message = 0x201, x = 260, y = 1344, blocked = false }; events.mouse(off)
     check('Shift down, the option off: the game\'s', off.blocked == false)
     events.mouse({ message = 0x202, x = 260, y = 1344, blocked = false })
-    events.command({ command = '/mmn shiftdrag on', blocked = false }); events.d3d_present()
+    events.command({ command = '/xm shiftdrag on', blocked = false }); events.d3d_present()
     local before = { cfg.layout[1], cfg.layout[2] }
     local down = { message = 0x201, x = 260, y = 1344, blocked = false }; events.mouse(down)
     local mv = { message = 0x200, x = 298, y = 1382, blocked = false }; events.mouse(mv)
@@ -224,12 +229,12 @@ do
     check('the wheel over the map: a zoom step in, quietly, the game not seeing it', w.blocked and #commands == n0 + 1 and commands[#commands]:match('^/minimap zoom') and played == played0)
     local off = { message = 0x20A, x = 600, y = 1344, delta = 120, blocked = false }; events.mouse(off)
     check('the wheel off the map: the game\'s', off.blocked == false)
-    events.command({ command = '/mmn radius 53', blocked = false }); events.d3d_present()
+    events.command({ command = '/xm radius 53', blocked = false }); events.d3d_present()
     local corner = { message = 0x20A, x = 62, y = 1145, delta = -120, blocked = false }; events.mouse(corner)
     check('the wheel in a rounded-off corner: the game\'s', corner.blocked == false)
     local edge = { message = 0x20A, x = 62, y = 1344, delta = -120, blocked = false }; events.mouse(edge)
     check('... at the round map\'s edge, inside it: the map\'s', edge.blocked == true)
-    events.command({ command = '/mmn radius 9', blocked = false }); events.d3d_present()
+    events.command({ command = '/xm radius 9', blocked = false }); events.d3d_present()
 end
 
 -- the controller: the zoom buttons a stop in the game's own Y cycle (the game's focus stood in for)
@@ -273,19 +278,19 @@ check('a target tracked before any Wide Scan list: its name from the zone\'s lis
 events.packet_out({ id = 0x0F6, data = '' }); events.d3d_present()
 check('the game\'s track cancelled: no marker', cfg.track[1] == 0)
 check('the compass letters on, at their own size', cfg.compass and cfg.compass[1] == 1 and cfg.compass[2] == 1 and cfg.compass[3] == 1)
-events.command({ command = '/mmn compass north', blocked = false }); events.d3d_present()
-check('/mmn compass north: only N', cfg.compass[1] == 2)
-events.command({ command = '/mmn compass off', blocked = false }); events.d3d_present()
-check('/mmn compass off', cfg.compass[1] == 0)
+events.command({ command = '/xm compass north', blocked = false }); events.d3d_present()
+check('/xm compass north: only N', cfg.compass[1] == 2)
+events.command({ command = '/xm compass off', blocked = false }); events.d3d_present()
+check('/xm compass off', cfg.compass[1] == 0)
 check('the day, time and place in the window by default', cfg.label == 3)
-events.command({ command = '/mmn time off', blocked = false }); events.d3d_present()
-check('/mmn time off: the place only', cfg.label == 2)
-events.command({ command = '/mmn place off', blocked = false }); events.d3d_present()
-check('/mmn place off: none', cfg.label == 0)
-events.command({ command = '/mmn frame 0', blocked = false }); events.d3d_present()
-check('/mmn frame 0: no window, the rest as it was', cfg.walpha == 0)
-events.command({ command = '/mmn text 0.8', blocked = false }); events.d3d_present()
-check('/mmn text 0.8', math.abs((cfg.textk or 0) - 0.8) < 1e-6)
+events.command({ command = '/xm time off', blocked = false }); events.d3d_present()
+check('/xm time off: the place only', cfg.label == 2)
+events.command({ command = '/xm place off', blocked = false }); events.d3d_present()
+check('/xm place off: none', cfg.label == 0)
+events.command({ command = '/xm frame 0', blocked = false }); events.d3d_present()
+check('/xm frame 0: no window, the rest as it was', cfg.walpha == 0)
+events.command({ command = '/xm text 0.8', blocked = false }); events.d3d_present()
+check('/xm text 0.8', math.abs((cfg.textk or 0) - 0.8) < 1e-6)
 game_sound_on = 0; played = nil
 events.mouse({ message = 0x201, x = 125, y = 205, blocked = false }); events.mouse({ message = 0x202, x = 125, y = 205, blocked = false })
 check('no sound when the game\'s sound is off', played == nil)
@@ -318,21 +323,21 @@ do
     check('... closed again: hidden again', cfg.alpha < 0.01)
     ctl.menu_stand_in = nil; settle()
 end
-events.command({ command = '/mmn text 5', blocked = false }); events.d3d_present()
-check('/mmn text 5: no larger than 2', cfg.textk == 2)
-events.command({ command = '/mmn moon on', blocked = false }); events.d3d_present()
-check('/mmn moon on: the moon sent, 0..100', cfg.moon and cfg.moon[1] == 1 and cfg.moon[2] >= 0 and cfg.moon[2] <= 100)
+events.command({ command = '/xm text 5', blocked = false }); events.d3d_present()
+check('/xm text 5: no larger than 2', cfg.textk == 2)
+events.command({ command = '/xm moon on', blocked = false }); events.d3d_present()
+check('/xm moon on: the moon sent, 0..100', cfg.moon and cfg.moon[1] == 1 and cfg.moon[2] >= 0 and cfg.moon[2] <= 100)
 do                                               -- the moon's phase: full at the cycle's start, new halfway (Vana'diel days)
     local real = os.time
     os.time = function () return 1009810800 + math.floor((46 * 1440) * 60 / 25) end   -- (day 46: (886 * 360 + 46 + 26) % 84 = 0)
     local p, w = moon_phase(); os.time = real
     check('the moon: 100% at its cycle\'s start', p == 100 and w == false)
 end
-events.command({ command = '/mmn moon off', blocked = false }); events.d3d_present()
-do                                               -- the big map: /mmn big, open and closed; the small map stays
+events.command({ command = '/xm moon off', blocked = false }); events.d3d_present()
+do                                               -- the big map: /xm big, open and closed; the small map stays
     local was = cfg.layout and cfg.layout[3]
-    events.command({ command = '/mmn big', blocked = false }); events.d3d_present()
-    check('/mmn big: a large square in the middle (70% of 568: 397) over everything, the small map where it was',
+    events.command({ command = '/xm big', blocked = false }); events.d3d_present()
+    check('/xm big: a large square in the middle (70% of 568: 397) over everything, the small map where it was',
           big_sent and big_sent[1] == 1 and big_sent[4] == 397 and big_sent[2] == 306 and big_sent[3] == 85 and cfg.layout[3] == was and grid_sent == 1 and bigturn_sent == 0 and bigstyle_sent and bigstyle_sent[1] == 1 and bigstyle_sent[2] == 1)
     check("... its own dots' and arrow's sizes sent (outlined by default)", bigmarks_sent and bigmarks_sent[1] == 1 and bigmarks_sent[2] == 1 and bigmarks_sent[3] == 1)
     local zc = nil; for _, c in ipairs(commands) do if c:match('^/minimap zoom') then zc = c end end
@@ -342,8 +347,8 @@ do                                               -- the big map: /mmn big, open 
     for _, c in ipairs(commands) do sc = tonumber(c:match('^/minimap scale ([%d.]+)')) or sc; ps = c:match('^/minimap pos (.+)') or ps end
     check('... the plugin drawing at the big map\'s size and place (not the small map\'s, enlarged)',
           sc and math.abs(sc - 397 * 3840 / 1010 / 200) < 1e-3 and ps == ('%d %d'):format(math.floor(306 * 3840 / 1010 + 0.5), math.floor(85 * 3840 / 1010 + 0.5)), ps)
-    events.command({ command = '/mmn big', blocked = false }); events.d3d_present()
-    check('/mmn big again: closed, the small map\'s zoom the plugin\'s', big_sent[1] == 0 and kz_sent == 1)
+    events.command({ command = '/xm big', blocked = false }); events.d3d_present()
+    check('/xm big again: closed, the small map\'s zoom the plugin\'s', big_sent[1] == 0 and kz_sent == 1)
     local sd = pad(4, 1); events.d3d_present()
     do                                           -- the wheel over the big map (open): its own zoom, a step at a time, no error
         local kk = 3840 / 1010
@@ -370,7 +375,7 @@ do                                               -- the big map: /mmn big, open 
     check("my arrow the plugin's by default", parrow_sent == 0)
     pad(4, 1); pad(4, 0); events.d3d_present()
     check('... Start again: closed', big_sent[1] == 0)
-    events.command({ command = '/mmn', blocked = false }); package.loaded['mmn_ui'].capture = true
+    events.command({ command = '/xm', blocked = false }); package.loaded['mmn_ui'].capture = true
     pad(14, 1); pad(14, 0)
     check('the button set by pressing it (X): X now, the key none', settings_obj.big_pad == 14 and settings_obj.big_key == 0 and not package.loaded['mmn_ui'].capture)
     local st = pad(4, 1); pad(4, 0)
@@ -380,66 +385,66 @@ do                                               -- the big map: /mmn big, open 
     settings_obj.big_bind = true; settings_obj.big_pad = 4; package.loaded['mmn_ui'].open[1] = false
 end
 do                                               -- a rectangle: the height apart, the plugin told the larger side
-    events.command({ command = '/mmn size 100', blocked = false }); events.command({ command = '/mmn height 160', blocked = false }); events.d3d_present()
+    events.command({ command = '/xm size 100', blocked = false }); events.command({ command = '/xm height 160', blocked = false }); events.d3d_present()
     local sc = nil; for _, c in ipairs(commands) do local v = c:match('^/minimap scale ([%d.]+)'); if v then sc = tonumber(v) end end
-    check('/mmn height 160: the DLL told it, the plugin\'s square the larger side', cfg.lheight == 160 and sc and math.abs(sc - 160 * 3840 / 1010 / 200) < 1e-3)
-    events.command({ command = '/mmn square', blocked = false }); events.d3d_present()
-    check('/mmn square: square again', cfg.lheight == 0)
-    events.command({ command = '/mmn size 95', blocked = false }); events.d3d_present()
+    check('/xm height 160: the DLL told it, the plugin\'s square the larger side', cfg.lheight == 160 and sc and math.abs(sc - 160 * 3840 / 1010 / 200) < 1e-3)
+    events.command({ command = '/xm square', blocked = false }); events.d3d_present()
+    check('/xm square: square again', cfg.lheight == 0)
+    events.command({ command = '/xm size 95', blocked = false }); events.d3d_present()
 end
-do                                               -- /mmn perf: ten seconds measured, then said
+do                                               -- /xm perf: ten seconds measured, then said
     local all = ''; local rp = print; print = function (m) all = all .. tostring(m) .. '\n' end
-    events.command({ command = '/mmn perf', blocked = false }); events.d3d_present()
+    events.command({ command = '/xm perf', blocked = false }); events.d3d_present()
     local t = os.clock(); while os.clock() - t < 10.05 do end; events.d3d_present()
     print = rp
-    check('/mmn perf: the DLL\'s and the addon\'s time a frame said, the profile off again', prof_on == 0 and all:find('the DLL 800 us a frame', 1, true) ~= nil and all:find('the addon', 1, true) ~= nil)
+    check('/xm perf: the DLL\'s and the addon\'s time a frame said, the profile off again', prof_on == 0 and all:find('the DLL 800 us a frame', 1, true) ~= nil and all:find('the addon', 1, true) ~= nil)
 end
-events.command({ command = '/mmn zone on', blocked = false }); events.d3d_present()
-check('/mmn zone on: the zone\'s name sent', zone_sent == 'Mhaura')
-events.command({ command = '/mmn zone off', blocked = false }); events.d3d_present()
-check('/mmn zone off: none', zone_sent == '')
+events.command({ command = '/xm zone on', blocked = false }); events.d3d_present()
+check('/xm zone on: the zone\'s name sent', zone_sent == 'Mhaura')
+events.command({ command = '/xm zone off', blocked = false }); events.d3d_present()
+check('/xm zone off: none', zone_sent == '')
 -- the game's Window Effect on (its config unread here: on): the window opens and closes as the game's do, in the DLL
 do
     local ctl, ui = package.loaded['mmn_control'], package.loaded['mmn_ui']
-    events.command({ command = '/mmn frame 1', blocked = false })   -- (left at 0 above: no window, no effect)
+    events.command({ command = '/xm frame 1', blocked = false })   -- (left at 0 above: no window, no effect)
     ui.open[1] = false; effect_step = 25; events.d3d_present()
     check('Window Effect: shown, the DLL told to open it', effect_sent and effect_sent[1] == 1 and effect_sent[2] == 1 and cfg.alpha == 1)
     ctl.menu_stand_in = 'inventor'; events.d3d_present()
     check('... a menu its rule hides: the DLL told to close it, the map kept while it does', effect_sent[2] == 0 and cfg.alpha == 1)
     effect_step = 0; events.d3d_present()
     check('... closed: hidden', effect_sent[2] == 0 and cfg.alpha == 0)
-    events.command({ command = '/mmn effect fade', blocked = false }); events.d3d_present()
-    check('/mmn effect fade: the DLL\'s effect off (the fade here)', effect_sent[1] == 0)
-    events.command({ command = '/mmn effect game', blocked = false }); events.command({ command = '/mmn frame 0', blocked = false }); events.d3d_present()
+    events.command({ command = '/xm effect fade', blocked = false }); events.d3d_present()
+    check('/xm effect fade: the DLL\'s effect off (the fade here)', effect_sent[1] == 0)
+    events.command({ command = '/xm effect game', blocked = false }); events.command({ command = '/xm frame 0', blocked = false }); events.d3d_present()
     check('the window\'s opacity 0: no effect (at once)', effect_sent[1] == 0)
-    events.command({ command = '/mmn frame 1', blocked = false }); ctl.menu_stand_in = nil; effect_step = 25; events.d3d_present()
+    events.command({ command = '/xm frame 1', blocked = false }); ctl.menu_stand_in = nil; effect_step = 25; events.d3d_present()
     local all = ''; local rp = print; print = function (m) all = all .. tostring(m) .. '\n' end
-    events.command({ command = '/mmn status', blocked = false }); print = rp
-    check('/mmn status: the last time it hid, and why', all:find('Last hidden', 1, true) ~= nil and all:find('by its rules', 1, true) ~= nil)
+    events.command({ command = '/xm status', blocked = false }); print = rp
+    check('/xm status: the last time it hid, and why', all:find('Last hidden', 1, true) ~= nil and all:find('by its rules', 1, true) ~= nil)
 end
-events.command({ command = '/mmn text 0.1', blocked = false }); events.d3d_present()
-check('/mmn text 0.1: no smaller than 0.4', math.abs(cfg.textk - 0.4) < 1e-6)
+events.command({ command = '/xm text 0.1', blocked = false }); events.d3d_present()
+check('/xm text 0.1: no smaller than 0.4', math.abs(cfg.textk - 0.4) < 1e-6)
 -- the compass replaced: the line in the window, placed and shown as the compass, whatever the rules
 compass_seen = 1.0
-events.command({ command = '/mmn compass replace', blocked = false })
-events.command({ command = '/mmn place off', blocked = false }); events.d3d_present()
+events.command({ command = '/xm compass replace', blocked = false })
+events.command({ command = '/xm place off', blocked = false }); events.d3d_present()
 check('replacing the compass: on, the whole line in the window', cfg.replace == 1 and cfg.label == 3)
 local pos = nil
 for _, c in ipairs(commands) do local x, y = c:match('^/minimap pos (%d+) (%d+)'); if x then pos = { tonumber(x), tonumber(y) } end end
 check('the plugin told the map is where the compass was', pos and pos[2] == math.floor(300 * 3840 / 1010 + 0.5))
-events.command({ command = '/mmn effect game', blocked = false }); events.d3d_present()
+events.command({ command = '/xm effect game', blocked = false }); events.d3d_present()
 check('replacing the compass, as the game\'s windows: the DLL\'s effect on, deciding with the compass', effect_sent[1] == 1 and cfg.snap == 1)
-events.command({ command = '/mmn effect instant', blocked = false }); compass_seen = 0.5; events.d3d_present()
+events.command({ command = '/xm effect instant', blocked = false }); compass_seen = 0.5; events.d3d_present()
 check('at once: the DLL decides with the compass, the map not faded here', cfg.snap == 1 and cfg.alpha == 1)
-events.command({ command = '/mmn effect fade', blocked = false }); events.d3d_present()
+events.command({ command = '/xm effect fade', blocked = false }); events.d3d_present()
 check('with the compass: half gone, half shown', math.abs(cfg.alpha - 0.5) < 1e-6)
 compass_seen = 1.0
 entity.GetStatus = function () return 1 end; events.d3d_present()   -- (engaged: the battle's commands in the compass's place)
 check('replacing the compass, in battle: hidden, the compass shown or not', cfg.alpha == 0)
 entity.GetStatus = nil; events.d3d_present()
 check('... out of battle: shown with the compass again', cfg.alpha == 1)
-events.command({ command = '/mmn compass keep', blocked = false }); events.d3d_present()
-check('/mmn compass keep', cfg.replace == 0)
+events.command({ command = '/xm compass keep', blocked = false }); events.d3d_present()
+check('/xm compass keep', cfg.replace == 0)
 events.unload()
 check('the status read with its room given', status_room == 16)
 check('unloaded', true)

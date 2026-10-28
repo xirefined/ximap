@@ -1,5 +1,5 @@
 --[[
-* minimapnative - Ashita's Minimap plugin (atom0s) drawn as part of FINAL FANTASY XI's own interface: the map sits
+* ximap - Ashita's Minimap plugin (atom0s) drawn as part of FINAL FANTASY XI's own interface: the map sits
 * in a window of the game's own kind (its background, silver lines and title letters), drawn into the game's
 * interface layer with the game's own textures, under every game window, in whichever window type the game is set to
 * (found from the game's own windows as it draws them, so it changes when the game's does). A larger map makes a
@@ -8,31 +8,31 @@
 * Also does what the minimapcontrol addon (onimitch, MIT) does: hides the map in menus, fights, cutscenes... and
 * remembers its zoom in each zone (use one or the other).
 *
-*   /mmn                       opens the settings window
-*   /mmn status                what minimapnative is doing
-*   /mmn size <n> | pad <n>    the map's size (its width) and the room around it, in the game's interface units
-*   /mmn height <n> | square   the map's height apart from its width, or square again
-*   /mmn title <word>          the window's title ("none" for none)
-*   /mmn radius <n> | vignette <0..1> | border <RRGGBB | off>   the map's corners, darkening and border
-*   /mmn turn north | me | camera   the map north up, turned with the character, or with the camera
-*   /mmn buttons on | off      the zoom buttons
-*   /mmn compass on | north | off   the compass's letters on the map's edge (or N alone)
-*   /mmn compass replace | keep     the window in the game's compass's place, instead of it, or not
-*   /mmn time on | off | place on | off | text <0.4..2>   the day and time, where you are, and the text's size
-*   /mmn zone on | off | zonepad <n>   the zone's name above the map, and the room around it (-1: the padding's)
-*   /mmn effect game | fade | instant   how it opens and closes (with the game's Window Effect on)
-*   /mmn frame <0..1>          the window's own opacity (0: no window, only what is in it)
-*   /mmn on | off              minimapnative on or off (off: the plugin draws its map itself again)
+*   /xm                       opens the settings window
+*   /xm status                what ximap is doing
+*   /xm size <n> | pad <n>    the map's size (its width) and the room around it, in the game's interface units
+*   /xm height <n> | square   the map's height apart from its width, or square again
+*   /xm title <word>          the window's title ("none" for none)
+*   /xm radius <n> | vignette <0..1> | border <RRGGBB | off>   the map's corners, darkening and border
+*   /xm turn north | me | camera   the map north up, turned with the character, or with the camera
+*   /xm buttons on | off      the zoom buttons
+*   /xm compass on | north | off   the compass's letters on the map's edge (or N alone)
+*   /xm compass replace | keep     the window in the game's compass's place, instead of it, or not
+*   /xm time on | off | place on | off | text <0.4..2>   the day and time, where you are, and the text's size
+*   /xm zone on | off | zonepad <n>   the zone's name above the map, and the room around it (-1: the padding's)
+*   /xm effect game | fade | instant   how it opens and closes (with the game's Window Effect on)
+*   /xm frame <0..1>          the window's own opacity (0: no window, only what is in it)
+*   /xm on | off              ximap on or off (off: the plugin draws its map itself again)
 *
-* Files: minimapnative-<version>.dll, mmn_*.lua. The window's pieces are read from the game's own files (its ROM
+* Files: ximap-<version>.dll, mmn_*.lua. The window's pieces are read from the game's own files (its ROM
 * folder, read-only) each time it loads; nothing is copied or written beside them.
 --]]
 
-addon.name      = 'minimapnative';
+addon.name      = 'ximap';
 addon.author    = 'petreman';
-addon.version   = '0.21.6';
+addon.version   = '0.22.0';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
-addon.link      = 'https://github.com/petreman/minimapnative';
+addon.link      = 'https://github.com/petreman/ximap';
 
 require 'common';
 local chat     = require 'chat';
@@ -143,7 +143,7 @@ local defaults = T{
     game_dots = true,                         -- the dots as the game's map screen draws them: its red, green and blue orbs
     player_arrow = 'plugin',                  -- my arrow: the 'plugin''s, or the 'game''s map screen's (a red orb, an arrow)
     shift_drag = false,                       -- the map moved by Shift + drag, the settings window closed
-    big_opacity = 0.85,                       -- the big map (/mmn big, or its key): how see-through
+    big_opacity = 0.85,                       -- the big map (/xm big, or its key): how see-through
     big_zoom = T{},                           -- ... its zoom in each zone, apart from the small map's
     big_grid = true,                          -- ... the map's squares (A-O, 1-15) in a band round it
     big_turn = 'north',                       -- ... 'north' up, or turned with the 'camera'
@@ -180,7 +180,7 @@ local defaults = T{
 local s = nil;
 local lib = nil;
 local dir = addon.path:gsub('[\\/]$', '');
-local dllname = ('minimapnative-%s.dll'):fmt(addon.version);
+local dllname = ('ximap-%s.dll'):fmt(addon.version);
 local zone = nil;
 -- the moon's phase from the time: how full (0..100) and waxing; Vana'diel time 25 times Earth's from 2002-01-01
 -- 00:00 JST (Vana'diel year 886), the moon a cycle of 84 Vana'diel days, full at its start
@@ -213,7 +213,7 @@ local function remove_old_dlls()
     for mi = 0, minor do
         for pa = 0, 199 do
             local v = ('%d.%d.%d'):fmt(major, mi, pa);
-            if (v ~= addon.version) then os.remove(('%s\\minimapnative-%s.dll'):fmt(dir, v)); end
+            if (v ~= addon.version) then os.remove(('%s\\ximap-%s.dll'):fmt(dir, v)); end
         end
     end
 end
@@ -235,7 +235,7 @@ local function hex_color(h)
 end
 
 local replace_snap;                              -- (below: the game's Window Effect is read there)
--- the big map (/mmn big, or its key): a large square in the screen's middle over everything, see-through, no window,
+-- the big map (/xm big, or its key): a large square in the screen's middle over everything, see-through, no window,
 -- its own zoom; the small map stays where it is. Open or not
 local big = false;
 -- where the small map goes (canvas texels): x, y, width, height (0: square)
@@ -356,7 +356,7 @@ end
 local hidden = {};                               -- (the last time it went: since, why, how long, when it came back)
 local function status_lines()
     local out = {};
-    if (lib == nil) then return { 'minimapnative is not running.' }; end
+    if (lib == nil) then return { 'ximap is not running.' }; end
     if (not s.on) then out[#out + 1] = 'Off: the Minimap plugin draws its map itself.'; end
     if (not plugin.loaded()) then out[#out + 1] = 'The Minimap plugin is not loaded.'; end
     if (st.dat ~= 0xffffffff or st.sheets ~= 0xfff) then
@@ -453,16 +453,19 @@ ashita.events.register('load', 'mmn_load', function ()
     end
     remove_old_dlls();
     local ok, l = pcall(ffi.load, dir .. '\\' .. dllname);
-    if (not ok) then warn(('minimapnative could not start: %s could not be loaded (%s).'):fmt(dllname, tostring(l))); return; end
+    if (not ok) then warn(('ximap could not start: %s could not be loaded (%s).'):fmt(dllname, tostring(l))); return; end
     local r = l.mmn_install(ffi.cast('void*', AshitaCore:GetDirect3DDevice()));
-    if (r ~= 0) then warn(('minimapnative could not start (error %d).'):fmt(r)); return; end
+    if (r ~= 0) then warn(('ximap could not start (error %d).'):fmt(r)); return; end
     lib = l;
     -- the window's pieces, from the game's own files (read-only)
     st.ffxi = game_dir();
     local sh = ffi.new('int[1]');
     st.dat = lib.mmn_dat_load(st.ffxi, sh); st.sheets = sh[0];
     -- (hdui's HD pictures of the map's orbs, markers and arrow, for drawing them on the screen, where hdui does not)
-    lib.mmn_hd_pack((AshitaCore:GetInstallPath():gsub('[\\/]$', '')) .. '\\addons\\hdui\\hdui_textures.bin');
+    local hd = AshitaCore:GetInstallPath():gsub('[\\/]$', '') .. '\\addons\\';   -- (xihdui's pictures; hdui was its old name)
+    for _, f in ipairs({ 'xihdui\\xihdui_textures.bin', 'xihdui\\hdui_textures.bin', 'hdui\\hdui_textures.bin' }) do
+        if (ashita.fs.exists(hd .. f)) then lib.mmn_hd_pack(hd .. f); break; end
+    end
     make_sounds();
     -- the game's sound-effect volume: read from its click as it plays it (and kept, for before it plays one)
     if (s.sound_vol <= 0) then lib.mmn_sound_volume(s.sound_vol); end
@@ -471,18 +474,18 @@ ashita.events.register('load', 'mmn_load', function ()
     if (zone ~= nil and zone ~= 0) then control.zone_in(s, zone, plugin.command); end
     local mc = false;
     pcall(function () mc = AddonManager ~= nil and AddonManager:IsLoaded('minimapcontrol'); end);
-    if (mc) then warn('minimapcontrol is loaded too: both would hide and show the map. Unload it (/addon unload minimapcontrol); minimapnative does what it did.'); end
-    say(('minimapnative %s is on. Type /mmn for its settings.'):fmt(addon.version));
+    if (mc) then warn('minimapcontrol is loaded too: both would hide and show the map. Unload it (/addon unload minimapcontrol); ximap does what it did.'); end
+    say(('ximap %s is on. Type /xm for its settings.'):fmt(addon.version));
 end);
 
 ashita.events.register('unload', 'mmn_unload', function ()
     if (lib == nil) then return; end
     if (lib.mmn_uninstall() == 0) then
-        say('minimapnative is off. Another addon hooked the game\'s graphics after it, so a jump to the next hook stays in its place (no work of its own) until that addon is gone or minimapnative loads again.');
+        say('ximap is off. Another addon hooked the game\'s graphics after it, so a jump to the next hook stays in its place (no work of its own) until that addon is gone or ximap loads again.');
     end
     lib = nil;
-    -- the plugin's own opacities back (minimapnative may have faded it out), and its map where it was put (replacing
-    -- the compass, minimapnative had moved it there)
+    -- the plugin's own opacities back (ximap may have faded it out), and its map where it was put (replacing
+    -- the compass, ximap had moved it there)
     local o = s.opacity;
     AshitaCore:GetPluginManager():RaiseEvent('minimap', struct.pack('Lffffff', 0x01, o.map, 0, o.arrow, o.monsters, o.npcs, o.players):totable());
     if (s.replace_compass and s.x >= 0 and s.y >= 0 and st.cw > 0) then
@@ -506,7 +509,7 @@ ashita.events.register('packet_in', 'mmn_packet_in', function (e)
 end);
 
 local map_shown = false;                         -- (the map is on screen: the zoom buttons are a stop for the controller)
--- /mmn perf: for ten seconds, the DLL's time a frame (its hooks, less the game's below them) and this addon's (its work
+-- /xm perf: for ten seconds, the DLL's time a frame (its hooks, less the game's below them) and this addon's (its work
 -- each frame), then reported
 local perf = nil;
 local qpc_t = ffi.new('int64_t[1]');
@@ -550,7 +553,7 @@ present = function ()
     lib.mmn_effect(effect and 1 or 0, fade > 0.5 and 1 or 0);
     apply_config((effect and hold) and 1 or fade);
     map_shown = s.on and st.map and fade > 0.01;
-    -- (why it last went, for /mmn status: what hid it, and for how long)
+    -- (why it last went, for /xm status: what hid it, and for how long)
     local ev = control.in_event();
     local fight = s.replace_compass and not ev and control.engaged();
     local up = s.replace_compass and (not ev and not fight and lib.mmn_compass_seen() > 0.5) or (not s.replace_compass and fade > 0.5);
@@ -691,8 +694,10 @@ end);
 
 ashita.events.register('command', 'mmn_command', function (e)
     local args = e.command:args();
-    if (#args == 0 or (args[1]:lower() ~= '/mmn' and args[1]:lower() ~= '/minimapnative')) then return; end
+    local cmd = #args > 0 and args[1]:lower() or '';
+    if (cmd ~= '/xm' and cmd ~= '/ximap' and cmd ~= '/mmn' and cmd ~= '/minimapnative') then return; end
     e.blocked = true;
+    if (cmd == '/mmn' or cmd == '/minimapnative') then say(('%s is an old name: ximap\'s commands are /ximap and /xm.'):fmt(cmd)); end
     local c, v = (args[2] or ''):lower(), args[3];
     if (c == '') then ui.open[1] = not ui.open[1];
     elseif (c == 'status') then for _, l in ipairs(status_lines()) do say(l); end
@@ -731,5 +736,5 @@ ashita.events.register('command', 'mmn_command', function (e)
     elseif (c == 'text' and tonumber(v)) then s.text_size = math.max(0.4, math.min(2, tonumber(v))); save();
     elseif (c == 'compass' and (v == 'on' or v == 'off' or v == 'north')) then s.compass = v ~= 'off'; s.compass_north = v == 'north'; save();
     elseif (c == 'title' and v ~= nil) then s.title = v == 'none' and '' or table.concat(args, ' ', 3):gsub('[^%a ]', ''); save();
-    else say('/mmn, /mmn status, /mmn on | off, /mmn size <n>, /mmn height <n> | square, /mmn pad <n>, /mmn title <word> | none, /mmn radius <n>, /mmn vignette <0..1>, /mmn border <RRGGBB> | off, /mmn turn north | me | camera, /mmn buttons on | off, /mmn compass on | north | off | replace | keep, /mmn frame <0..1>, /mmn text <0.4..2>, /mmn effect game | fade | instant, /mmn time on | off, /mmn place on | off, /mmn moon on | off, /mmn zone on | off, /mmn zonepad <n> | -1, /mmn zonewrap on | off, /mmn perf, /mmn big'); end
+    else say('/xm, /xm status, /xm on | off, /xm size <n>, /xm height <n> | square, /xm pad <n>, /xm title <word> | none, /xm radius <n>, /xm vignette <0..1>, /xm border <RRGGBB> | off, /xm turn north | me | camera, /xm buttons on | off, /xm compass on | north | off | replace | keep, /xm frame <0..1>, /xm text <0.4..2>, /xm effect game | fade | instant, /xm time on | off, /xm place on | off, /xm moon on | off, /xm zone on | off, /xm zonepad <n> | -1, /xm zonewrap on | off, /xm perf, /xm big'); end
 end);

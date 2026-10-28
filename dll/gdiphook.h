@@ -103,5 +103,5 @@ static void gdip_unhook(void) {
     for (int i = 0; i < GP_MAXB; i++) g_gp_bm[i].bm = NULL;   /* (our memory under live bitmaps kept, never freed) */
     g_gp_last = -1;
 }
-/* (for /mmn status and the tests) out[0]: patched, [1] pixels written here, [2] passed on */
+/* (for /xm status and the tests) out[0]: patched, [1] pixels written here, [2] passed on */
 EXPORT void mmn_gdip_stats(double *out) { out[0] = g_gp_slot[0] != NULL; out[1] = (double)g_gp_fast; out[2] = (double)g_gp_slow; }

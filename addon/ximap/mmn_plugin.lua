@@ -1,6 +1,6 @@
 --[[
-* minimapnative - the Minimap plugin (atom0s): its settings file, and the commands that change it.
-* The plugin keeps working out the map; minimapnative draws it, and tells the plugin where it is and how large
+* ximap - the Minimap plugin (atom0s): its settings file, and the commands that change it.
+* The plugin keeps working out the map; ximap draws it, and tells the plugin where it is and how large
 * (through its own commands) so its mouse wheel zoom covers it.
 --]]
 

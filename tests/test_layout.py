@@ -1,7 +1,7 @@
 """The DLL's window, laid out and drawn: in-game captures (hdui's /hdui capture, with the Minimap plugin's map in
 them) played through dll\\replay.exe with different options, and what it reports (the window's place, the map's,
 the buttons') and draws (pixels of the saved BMP) checked. Run: python tests\\test_layout.py [dll] [capture.txt]
-(defaults: the newest dll\\minimapnative-*.dll, and the newest capture in Ashita's hdui captures with the map).
+(defaults: the newest dll\\ximap-*.dll, and the newest capture in Ashita's hdui captures with the map).
 The captures' folder: MMN_CAPTURES, else MMN_ASHITA's addons\\hdui\\captures (the environment, or local.env beside
 README.md; not committed)."""
 import glob, os, re, shutil, struct, subprocess, sys, tempfile
@@ -18,14 +18,14 @@ def local_env():
 local_env()
 CAPTURES = os.environ.get('MMN_CAPTURES') or (os.path.join(os.environ['MMN_ASHITA'], 'addons', 'hdui', 'captures') if os.environ.get('MMN_ASHITA') else '')
 OUT = tempfile.mkdtemp(prefix='mmn_layout_')
-# the map placed by minimapnative, away from the canvas's edges (canvas texels), as the addon does
+# the map placed by ximap, away from the canvas's edges (canvas texels), as the addon does
 PLACE = ['x=400', 'y=150', 'size=107', 'pad=8', 'forcemap']
 LABEL = 'label=Firesday_12:34_(K-7),2'
 fails = 0
 
 def newest_dll():
     def ver(p): return tuple(int(x) for x in re.search(r'(\d+)\.(\d+)\.(\d+)\.dll$', p).groups())
-    return max(glob.glob(os.path.join(DLLDIR, 'minimapnative-*.dll')), key=ver)
+    return max(glob.glob(os.path.join(DLLDIR, 'ximap-*.dll')), key=ver)
 
 def run(dll, cap, opts, name='x'):
     bmp = os.path.join(OUT, name + '.bmp')
@@ -174,17 +174,17 @@ def main():
     check('replacing the compass: docked at the left margin (15.5)', rp and near(rp['win'][0], 15.5, 0.01), rp and str(rp['win']))
     check('replacing the compass: the same size as placed by hand', rp and near(rp['win'][2] - rp['win'][0], X1 - X0, 0.01) and near(rp['win'][3] - rp['win'][1], Y1 - Y0, 0.01))
 
-    # with hdui installed, before minimapnative (as loaded in order) and after it (hdui reloaded): its larger canvas
-    # scales the game's draws before they reach minimapnative, and its text replaces the game's
+    # with hdui installed, before ximap (as loaded in order) and after it (hdui reloaded): its larger canvas
+    # scales the game's draws before they reach ximap, and its text replaces the game's
     H = os.path.dirname(CAPTURES)
     hd = sorted(glob.glob(os.path.join(H, 'hdui-*.dll')), key=lambda p: tuple(int(x) for x in re.findall(r'\d+', os.path.basename(p))))
     if hd:
         HD = 'hdui=%s,%s,%s,%s' % (hd[-1], os.path.join(H, 'hdui_sheet.bin'), os.path.join(H, 'hdui_glyphs.bin'), os.path.join(H, 'hdui_textures.bin'))
-        for opts, what in (([HD], 'hdui loaded first'), ([HD, 'hduiafter'], 'hdui loaded after'), ([HD, 'hduiafter', 'restack'], 'hdui loaded after, minimapnative back above it')):
+        for opts, what in (([HD], 'hdui loaded first'), ([HD, 'hduiafter'], 'hdui loaded after'), ([HD, 'hduiafter', 'restack'], 'hdui loaded after, ximap back above it')):
             L = run(dll, cap, ['replace'] + opts)
             check('replacing the compass, %s: docked where it is without hdui' % what, L and L['win'] == rp0['win'], L and str(L['win']) + ' ' + str(rp0['win']))
         r = subprocess.run([os.path.join(DLLDIR, 'replay.exe'), cap, os.path.join(OUT, 'h.bmp'), dll, 'replace', HD, 'hduiafter', 'restack'], capture_output=True, text=True, timeout=180, cwd=DLLDIR)
-        check('hdui loaded after, minimapnative back above it: the line under the compass read', 'the line under the compass: ""' not in r.stdout)
+        check('hdui loaded after, ximap back above it: the line under the compass read', 'the line under the compass: ""' not in r.stdout)
 
     # replacing the compass, the compass not drawn (a menu over it): the small map gone with it, the big map still shown
     nc = os.path.join(CAPTURES, '20261025_212403', 'capture.txt')

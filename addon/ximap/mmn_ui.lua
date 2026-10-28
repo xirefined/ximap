@@ -1,5 +1,5 @@
 --[[
-* minimapnative - the settings window (/mmn), in tabs: Window (its place, size, padding, look), Contents (what is in
+* ximap - the settings window (/xm), in tabs: Window (its place, size, padding, look), Contents (what is in
 * it), Map (zoom, edge, compass, dots: the Minimap plugin's settings through its commands), Big map, Showing (how and when),
 * Status. Resizable; its size is remembered by ImGui.
 --]]
@@ -274,8 +274,8 @@ local function tab_big(env, s)
     if (imgui.Button(label .. '##mmn_bigkey', { W, 0 })) then ui.capture = not ui.capture; end
     tip('Click, then press a key or a controller button. A key still reaches the chat line while you type.');
     imgui.SameLine();
-    if (imgui.Button('Open / close##mmn_bigopen') and env.run) then env.run('/mmn big'); end
-    tip('As /mmn big.');
+    if (imgui.Button('Open / close##mmn_bigopen') and env.run) then env.run('/xm big'); end
+    tip('As /xm big.');
     note('The mouse wheel over it zooms it, apart from the small map; its zoom is kept for each zone.');
 
     head('Look');
@@ -327,10 +327,10 @@ local function tab_showing(env, s)
 end
 
 local function tab_status(env)
-    head('What minimapnative is doing');
+    head('What ximap is doing');
     for _, line in ipairs(env.status_lines()) do imgui.PushTextWrapPos(0); imgui.Text(line); imgui.PopTextWrapPos(); end
     head('Performance');
-    if (imgui.Button('Measure for ten seconds##mmn_perf') and env.run) then env.run('/mmn perf'); end
+    if (imgui.Button('Measure for ten seconds##mmn_perf') and env.run) then env.run('/xm perf'); end
     tip('Its time a frame (the DLL\'s and the addon\'s), said in the chat log after ten seconds. Play as usual meanwhile.');
 end
 
@@ -339,7 +339,7 @@ function ui.draw(env)
     local s, plugin = env.s, env.plugin;
     if (ini == nil) then ini = plugin.read_ini() or T{}; end
     imgui.SetNextWindowSize({ 470, 600 }, ImGuiCond_FirstUseEver or 4);
-    if (imgui.Begin(('minimapnative %s###mmn_settings'):fmt(env.version), ui.open, ImGuiWindowFlags_NoCollapse or 0)) then
+    if (imgui.Begin(('ximap %s###mmn_settings'):fmt(env.version), ui.open, ImGuiWindowFlags_NoCollapse or 0)) then
         if (imgui.BeginTabBar('##mmn_tabs')) then
             if (tab('Window')) then tab_window(env, s); imgui.EndTabItem(); end
             if (tab('Contents')) then tab_contents(env, s); imgui.EndTabItem(); end

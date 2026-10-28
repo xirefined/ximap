@@ -1,6 +1,6 @@
 /* The buttons' sounds, as the game plays its own. DirectSound's IDirectSoundBuffer::Play is patched (in its class's
  * vtable, which all secondary buffers share: found from a buffer of our own), and SetVolume with it, while
- * minimapnative is installed, to know the game's button click when the game plays it or sets its volume (by its
+ * ximap is installed, to know the game's button click when the game plays it or sets its volume (by its
  * length and a hash of its bytes, measured from the game's): its sound is copied, and its volume and focus behaviour
  * noted. The buttons' click plays that copy (click.wav until the game has played its click), and the hover (the game's
  * se000001 at 48 kHz: the game plays it some other way, never seen here) our hover.wav, both in buffers of our own (the
@@ -126,7 +126,7 @@ static uint8_t *read_wav(const char *path, WAVEFORMATEX *wf, DWORD *bytes) {
 EXPORT int mmn_sound_volume(int set) { if (set <= 0) { g_ui_vol = set; g_ui_vol_known = 1; } return g_ui_vol_known ? g_ui_vol : 1; }
 /* a button's sound at the game's volume times gain (0..1): click (1) the game's own click once it has been seen,
  * else path (a WAV); 0, or why not */
-/* the last button sound, for /mmn status: [0] its result (mmn_play_sound's), [1] the device's answer (HRESULT),
+/* the last button sound, for /xm status: [0] its result (mmn_play_sound's), [1] the device's answer (HRESULT),
  * [2] the volume given (hundredths of a dB), [3] its buffer's status after Play (DSBSTATUS bits), [4] the game's focus
  * behaviour (1: heard when the game is in the background), [5] the game's window is in front, [6] the click is the
  * game's own (copied) */

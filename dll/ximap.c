@@ -1,4 +1,4 @@
-/* minimapnative - Ashita's Minimap plugin (atom0s) drawn as part of FINAL FANTASY XI's own interface.
+/* ximap - Ashita's Minimap plugin (atom0s) drawn as part of FINAL FANTASY XI's own interface.
  *
  * The game draws its whole interface into a small render target (the menu canvas, 1010x568 here): first a copy of the
  * 3D scene, then every window; then it copies the canvas onto the screen. The Minimap plugin draws its map, dots and
@@ -670,7 +670,7 @@ static void trim_square(const recipe_t *r, float X0, float Y0, float X1, float Y
 /* --- the map, drawn again here -----------------------------------------------------------------------------------
  * The plugin's map draw is a quad of two textures: the map (uv0) and the mask (uv1, 0..1 over the mask). From it the
  * part of the map the plugin shows is known as a mapping from the screen to the map texture, whatever the plugin
- * turned or scaled; minimapnative draws that map again, in its own place and size, cropped to its own shape (a
+ * turned or scaled; ximap draws that map again, in its own place and size, cropped to its own shape (a
  * square, its corners rounded as chosen, up to a circle) that never turns: turning the map turns it behind the crop. */
 static float g_lx, g_ly, g_lsize, g_lheight;   /* where the map goes, canvas texels (size 0: where the plugin has it); its height (0: square) */
 static float g_radius, g_border_w, g_vignette;
@@ -1440,7 +1440,7 @@ static float g_cmp_c[2]; static DWORD g_cmp_seen;   /* the dial's middle, last f
  * seen and the line showed; until the compass is back (or a minute), small quads in the line's band under where the
  * dial last was are not drawn */
 static int g_zoning; static DWORD g_zoning_at;
-/* (a diagnosis, armed by /mmn zonetrace: from the next zoning for 40 seconds, each draw in the compass's area (and
+/* (a diagnosis, armed by /xm zonetrace: from the next zoning for 40 seconds, each draw in the compass's area (and
  * the line's band) written down with what decided it; "skip" lines for those not drawn) */
 static FILE *g_zt; static DWORD g_zt_from; static int g_zt_n;
 EXPORT int mmn_zonetrace(const char *path, int now) {
@@ -1837,7 +1837,7 @@ static void draw_ours_(void) {
 /* --- hooks ------------------------------------------------------------------------------------------------------ */
 /* What the game has set, asked through the device's vtable (the top of the chain), not taken from the call that reached
  * us: a hook above ours (hdui) may have changed that call (its larger canvas, an HD texture), and answers Get* calls
- * with what the game set. So minimapnative sees the same above or below it. */
+ * with what the game set. So ximap sees the same above or below it. */
 static IDirect3DBaseTexture8 *game_tex0(IDirect3DDevice8 *d) {
     IDirect3DBaseTexture8 *t = NULL;
     g_self++;
@@ -2096,7 +2096,7 @@ static void hop_undo(int h, int n) {
     VirtualProtect(c, 5, old, &old); FlushInstructionCache(GetCurrentProcess(), c, 5);
     g_hop[h][n] = 0;
 }
-/* --- the shared protocol: our addons' DLLs (hdui, minimapnative, xiperf) each answer for their own hook functions ----
+/* --- the shared protocol: our addons' DLLs (hdui, ximap, xiperf) each answer for their own hook functions ----
  *   int xi_chain_next(void *hook, void **next)    1 and the function that hook calls next, or 0 (not one of ours)
  *   int xi_chain_relink(void *hook, void *next)   1 once that hook calls next instead, or 0
  * Each instance of ours is its own function, so a pointer is never ambiguous */
@@ -2222,14 +2222,15 @@ static void put(int h, void *fn) {
     DWORD old; void **p = &g_vtbl[g_vi[h]];
     VirtualProtect(p, sizeof *p, PAGE_EXECUTE_READWRITE, &old); *p = fn; VirtualProtect(p, sizeof *p, old, &old);
 }
-/* asked by a newer copy (another minimapnative DLL loaded later): our hops out where they are on top; how many are left */
+/* asked by a newer copy (another ximap DLL loaded later): our hops out where they are on top; how many are left */
 /* (for tests) out[0]: our instances in the chains, out[1]: of them hops (jumps) */
 EXPORT void mmn_hops(int *out) {
     out[0] = out[1] = 0;
     for (int h = 0; h < NH; h++) for (int n = 0; n < g_top[h]; n++) { out[0] += !g_out[h][n]; out[1] += g_hop[h][n]; }
 }
 EXPORT int mmn_unwind(void) { return g_vtbl && !g_active ? unwind() : 0; }
-/* the other minimapnative DLLs still loaded (older versions, pinned): each asked to take its hops out */
+/* the other ximap DLLs still loaded (older versions, pinned; minimapnative-*.dll before the rename): each asked to
+ * take its hops out */
 static void unwind_others(void) {
     BOOL(WINAPI *en)(HANDLE, HMODULE *, DWORD, LPDWORD) = (void *)GetProcAddress(GetModuleHandleA("kernel32.dll"), "K32EnumProcessModules");
     HMODULE mods[1024], self = NULL; DWORD need = 0;
@@ -2239,7 +2240,7 @@ static void unwind_others(void) {
         if (mods[i] == self) continue;
         char path[MAX_PATH]; if (!GetModuleFileNameA(mods[i], path, sizeof path)) continue;
         const char *b = strrchr(path, '\\'); b = b ? b + 1 : path;
-        if (_strnicmp(b, "minimapnative", 13)) continue;
+        if (_strnicmp(b, "ximap", 5) && _strnicmp(b, "minimapnative", 13)) continue;   /* (its old name too) */
         int (*uw)(void) = (void *)GetProcAddress(mods[i], "mmn_unwind");
         if (uw) uw();
     }
@@ -2365,7 +2366,7 @@ static void effect_source(void) {
     }
     else if (g_eff_N > 0 && g_eff_N != 25) g_eff_timed = 1;   /* (the call unseen: a length not the game's 25 taken as hdui's) */
 }
-/* (for /mmn status) [0] N, [1] timed (hdui's), [2] N's address found, [3] the opening's call found, [4] its target
+/* (for /xm status) [0] N, [1] timed (hdui's), [2] N's address found, [3] the opening's call found, [4] its target
  * outside the game's code, [5] hdui's shared state: -1 none, 0 not live, 1 live, 2 live and driving the Window
  * Effect (what is used then), [6] steps a second (timed), [7] the game's length as read (-1: not found), [8] hdui's
  * as it shares it, [9] hdui's frame count (moves while it is live) */
