@@ -7,3 +7,4 @@ __pycache__/
 # this machine's settings (MMN_ASHITA, MMN_FFXI, MMN_CAPTURES), and release packages
 local.env
 build/
+.claude/
