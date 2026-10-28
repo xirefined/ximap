@@ -1255,7 +1255,6 @@ static void band_fan(int e, float p[8][2], int n, float x0, float y0, float x1, 
     for (int i = 0; i < n; i++) { float o[2]; band_pt(e, p[i][0], p[i][1], x0, y0, x1, y1, o); v[i] = (vtx_t){ o[0] * g_okx, o[1] * g_oky, 0, 1, cc, 0, 0 }; }
     IDirect3DDevice8_DrawPrimitiveUP(g_dev, D3DPT_TRIANGLEFAN, n - 2, v, sizeof(vtx_t));
 }
-static float g_map_tw = 512, g_map_th = 512;   /* (the map's texture's size: its grid's lines are a texel wide) */
 static void draw_grid(const maff_t *m, const place_t *p) {
     if (!g_t[T_FONT]) return;
     float x0 = p->cx - p->hx, y0 = p->cy - p->hy, x1 = p->cx + p->hx, y1 = p->cy + p->hy;
@@ -1295,8 +1294,10 @@ static void draw_grid(const maff_t *m, const place_t *p) {
         float b0 = e == 0 ? y0 - W : e == 1 ? y1 : e == 2 ? x0 - Ws : x1;   /* (the band's outer and inner sides) */
         float lo = fminf(a0, a1), hi = fmaxf(a0, a1);
         for (int j = 0; j < 15; j++) {
-            /* (the map's grid lines run down the middle of a texel: half a texel past the squares' edges) */
-            float ua = (1 + 2 * j) / 32.0f + 0.5f / (axis ? g_map_th : g_map_tw), ub = ua + 1 / 16.0f;
+            /* (the map's grid lines run down the middle of a texel of the game's own 512-texel maps: half of one past
+             * the squares' edges. A larger map pack (Remapster's 2048) keeps that grid, enlarged: still half a 512th,
+             * not half of its own texel, which put the band's lines 1.5 of its texels short of the map's) */
+            float ua = (1 + 2 * j) / 32.0f + 0.5f / 512, ub = ua + 1 / 16.0f;
             float s0 = a0 + (ua - t0) / (t1 - t0) * (a1 - a0), s1 = a0 + (ub - t0) / (t1 - t0) * (a1 - a0);
             if (s0 > s1) { float t = s0; s0 = s1; s1 = t; }
             /* (in the band's own terms: along it, a; out from the map, b (0 to Wb). Its ends are mitred: the corner
@@ -1373,11 +1374,7 @@ static void draw_after(void) {
         draw_marks(g_hr.f, g_hr.sx, g_hr.sy, &b);
         g_dot_k = kd; g_dot_ol = ko; g_arrow_k = ka;
         draw_track(&g_hr.m, &b, 0); draw_track(&g_hr.m, &b, 1);
-        if (g_big.grid) {
-            D3DSURFACE_DESC td; IDirect3DBaseTexture8 *mt = g_hr.mr->st.tex[0];
-            if (mt && IDirect3DBaseTexture8_GetType(mt) == D3DRTYPE_TEXTURE && SUCCEEDED(IDirect3DTexture8_GetLevelDesc((IDirect3DTexture8 *)mt, 0, &td)) && td.Width && td.Height) { g_map_tw = td.Width; g_map_th = td.Height; }
-            draw_grid(&g_hr.m, &b);
-        }
+        if (g_big.grid) draw_grid(&g_hr.m, &b);
         g_map_alpha = -1; g_marks_alpha = 1;
     }
     g_okx = g_oky = 1; g_alpha = a;

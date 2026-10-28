@@ -2,7 +2,7 @@
 them) played through dll\\replay.exe with different options, and what it reports (the window's place, the map's,
 the buttons') and draws (pixels of the saved BMP) checked. Run: python tests\\test_layout.py [dll] [capture.txt]
 (defaults: the newest dll\\ximap-*.dll, and the newest capture in Ashita's hdui captures with the map).
-The captures' folder: MMN_CAPTURES, else MMN_ASHITA's addons\\hdui\\captures (the environment, or local.env beside
+The captures' folder: MMN_CAPTURES, else MMN_ASHITA's addons\\xihdui\\captures and addons\\hdui\\captures (the environment, or local.env beside
 README.md; not committed)."""
 import glob, os, re, shutil, struct, subprocess, sys, tempfile
 
@@ -16,14 +16,19 @@ def local_env():
             k, _, v = line.strip().partition('=')
             if k.startswith('MMN_') and v and not os.environ.get(k): os.environ[k] = v.strip()
 local_env()
-def captures():   # (xihdui's captures; hdui was its old name)
-    if os.environ.get('MMN_CAPTURES'): return os.environ['MMN_CAPTURES']
-    if not os.environ.get('MMN_ASHITA'): return ''
-    for n in ('xihdui', 'hdui'):
-        d = os.path.join(os.environ['MMN_ASHITA'], 'addons', n, 'captures')
-        if os.path.isdir(d): return d
-    return ''
-CAPTURES = captures()
+def capture_dirs():   # (xihdui's captures, and hdui's from before it was renamed: both, the newest first)
+    if os.environ.get('MMN_CAPTURES'): return [os.environ['MMN_CAPTURES']]
+    if not os.environ.get('MMN_ASHITA'): return []
+    return [d for d in (os.path.join(os.environ['MMN_ASHITA'], 'addons', n, 'captures') for n in ('xihdui', 'hdui')) if os.path.isdir(d)]
+CAPTURE_DIRS = capture_dirs()
+def all_captures():   # (every capture, the newest first: their folders are named by date and time)
+    caps = [c for d in CAPTURE_DIRS for c in glob.glob(os.path.join(d, '*', 'capture.txt'))]
+    return sorted(caps, key=lambda c: os.path.basename(os.path.dirname(c)), reverse=True)
+def named_capture(name):   # (a capture named by its folder, in whichever folder has it)
+    for d in CAPTURE_DIRS:
+        c = os.path.join(d, name, 'capture.txt')
+        if os.path.exists(c): return c
+    return os.path.join(CAPTURE_DIRS[0] if CAPTURE_DIRS else '', name, 'capture.txt')
 # the replay tool: MMN_REPLAY (a copy beside another Direct3D 8, tools\wrappers.py), else dll\replay.exe
 REPLAY = os.environ.get('MMN_REPLAY') or os.path.join(DLLDIR, 'replay.exe')
 OUT = tempfile.mkdtemp(prefix='mmn_layout_')
@@ -68,7 +73,7 @@ def check(what, ok, detail=''):
 def near(a, b, t=0.6): return abs(a - b) <= t
 
 def find_capture(dll):
-    for d in sorted(glob.glob(os.path.join(CAPTURES, '*', 'capture.txt')), reverse=True):
+    for d in all_captures():
         L = run(dll, d, PLACE)                   # (the map shown, and the compass with its line: as in play)
         if L and L['windows'] > 0 and L['compass']: return d
     return None
@@ -189,8 +194,11 @@ def main():
 
     # with hdui installed, before ximap (as loaded in order) and after it (hdui reloaded): its larger canvas
     # scales the game's draws before they reach ximap, and its text replaces the game's
-    H = os.path.dirname(CAPTURES)
-    hd = sorted(glob.glob(os.path.join(H, 'hdui-*.dll')), key=lambda p: tuple(int(x) for x in re.findall(r'\d+', os.path.basename(p))))
+    hd, H = [], ''
+    for d in CAPTURE_DIRS:   # (xihdui's DLL (xihdui-*.dll), else hdui's older one; their .bin files keep hdui's names)
+        H = os.path.dirname(d)
+        hd = sorted(glob.glob(os.path.join(H, 'xihdui-*.dll')) + glob.glob(os.path.join(H, 'hdui-*.dll')), key=lambda p: tuple(int(x) for x in re.findall(r'\d+', os.path.basename(p))))
+        if hd: break
     if hd:
         HD = 'hdui=%s,%s,%s,%s' % (hd[-1], os.path.join(H, 'hdui_sheet.bin'), os.path.join(H, 'hdui_glyphs.bin'), os.path.join(H, 'hdui_textures.bin'))
         for opts, what in (([HD], 'hdui loaded first'), ([HD, 'hduiafter'], 'hdui loaded after'), ([HD, 'hduiafter', 'restack'], 'hdui loaded after, ximap back above it')):
@@ -200,7 +208,7 @@ def main():
         check('hdui loaded after, ximap back above it: the line under the compass read', 'the line under the compass: ""' not in r.stdout)
 
     # replacing the compass, the compass not drawn (a menu over it): the small map gone with it, the big map still shown
-    nc = os.path.join(CAPTURES, '20261025_212403', 'capture.txt')
+    nc = named_capture('20261025_212403')
     if os.path.exists(nc):
         A = run(dll, nc, ['replace', 'bigview=320,90,380,1,0.9'], 'nobig')
         B = run(dll, nc, ['replace'], 'nobig0')
@@ -209,7 +217,7 @@ def main():
 
     # just after a zone change, replacing the compass: the zoning's hide must let the dial through (it ends the zoning),
     # else the compass was never seen and the window not drawn till the hide's minute ran out (0.19.11 to 0.21.4)
-    zc = os.path.join(CAPTURES, '20261026_105201', 'capture.txt')
+    zc = named_capture('20261026_105201')
     if os.path.exists(zc):
         r = subprocess.run([REPLAY, zc, os.path.join(OUT, 'z.bmp'), dll, 'replace', 'zoning=87.5,343.86'], capture_output=True, text=True, timeout=180, cwd=os.path.dirname(REPLAY))
         check("just after a zone change: the dial seen, the window drawn in the compass's place", 'shown 1 windows 2' in r.stdout, r.stdout[-200:])
@@ -233,7 +241,7 @@ def main():
     # broken by another draw between the dial's quads, which once left the window hidden)
     if len(sys.argv) <= 2:
         n = 0
-        for d in sorted(glob.glob(os.path.join(CAPTURES, '*', 'capture.txt')), reverse=True)[:30]:
+        for d in all_captures()[:30]:
             L0 = run(dll, d, [])                     # (the plugin's map in it, drawn where the plugin has it)
             if not L0 or not L0['compass'] or L0['windows'] == 0: continue
             L = run(dll, d, ['replace'])

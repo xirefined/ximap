@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.23.1 (2026-10-28)
+
+- The big map's squares band lines up with larger map packs' grids (Remapster's 2048 maps): it was about 1.5 of
+  their texels off, because the grid's half-texel offset is the game's own 512-texel maps', kept when enlarged.
+
 ## 0.23.0 (2026-10-28)
 
 - Zoning with the compass replaced: the game's time and place no longer show before the map's window comes back.
