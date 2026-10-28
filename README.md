@@ -25,7 +25,7 @@ plugin's map (by atom0s) and puts it inside the game's own interface, in a windo
 
 ## Requirements
 
-- [Ashita v4](https://www.ashitaxi.com/) on Windows.
+- [Ashita v4](https://www.ashitaxi.com/).
 - The **Minimap** plugin, which comes with Ashita (`/load minimap`).
 - Optional: [xihdui](https://github.com/petreman/xihdui) for HD, and [xirange](https://github.com/petreman/xirange)
   for the distance to your tracked target.
@@ -33,6 +33,10 @@ plugin's map (by atom0s) and puts it inside the game's own interface, in a windo
 
 It works with the game's own Direct3D 8, and with the common ways players run it on newer graphics (DXVK, d3d8to9,
 dgVoodoo2): its tests pass on each of them.
+
+**Linux, Steam Deck and macOS:** it uses nothing Windows-only beyond what Ashita itself needs, so it should work
+wherever Ashita v4 runs, including under Wine, Proton or CrossOver. It hasn't been tested there yet; if you try it,
+please say how it went in an [issue](https://github.com/petreman/ximap/issues).
 
 ## Install
 
