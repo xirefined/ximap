@@ -61,7 +61,8 @@ under it and its letters, each a texel into the one before.
 
 ## Install and use
 
-From a release: extract `ximap-<version>.zip` into your Ashita v4 folder (it lands in
+From a release: download `ximap-<version>.zip` from the [releases](https://github.com/petreman/ximap/releases)
+and extract it into your Ashita v4 folder (it lands in
 `addons\ximap`), then `/addon load ximap` in game.
 
 From source:
@@ -74,7 +75,7 @@ Settings for your machine go in `local.env` beside this README (not committed), 
 
 | Key | For |
 |---|---|
-| `MMN_ASHITA` | The Ashita folder (a Windows path): where `install.ps1` copies the addon, and whose `addons\hdui\captures` the layout tests replay |
+| `MMN_ASHITA` | The Ashita folder (a Windows path): where `install.ps1` copies the addon, and whose `addons\xihdui\captures` (or the older `addons\hdui\captures`) the layout tests replay |
 | `MMN_FFXI` | The game's folder (where `ROM` is), for the DAT test and the replay tool; else the `SquareEnix\FINAL FANTASY XI` beside Ashita's |
 | `MMN_CAPTURES` | The captures to replay, if not under `MMN_ASHITA` |
 
