@@ -118,6 +118,7 @@ ffi.load = function () return {
         return 4
     end,
     mmn_track = function (on, u, v, c) cfg.track = { on, u, v } end,
+    mmn_points = function (n, uv, icon, k) cfg.points = n end,
     mmn_buttons = function (on, hover, press) cfg.buttons = { on, hover, press } end,
     mmn_button_rects = function (o, n)              -- (minus at 100..115, plus at 120..135, y 200..215)
         local v = { [0] = 100, 200, 115, 215, 120, 200, 135, 215, 1 }
@@ -445,6 +446,28 @@ entity.GetStatus = nil; events.d3d_present()
 check('... out of battle: shown with the compass again', cfg.alpha == 1)
 events.command({ command = '/xm compass keep', blocked = false }); events.d3d_present()
 check('/xm compass keep', cfg.replace == 0)
+do   -- the game's map points, read from its memory (here a stand-in: its global, map object, records and labels)
+    local tr, mem = package.loaded['mmn_track'], ashita.memory
+    local m = {}
+    local function rec(at, t, z, map, x, y) m[at + 2] = t; m[at + 4] = z; m[at + 6] = map; m[at + 8] = x; m[at + 12] = y end
+    local saved = { find = mem.find, read_uint32 = mem.read_uint32, read_uint8 = mem.read_uint8, read_uint16 = mem.read_uint16, read_int32 = mem.read_int32 }
+    mem.find = function (_, _, pat) return pat:sub(1, 2) == 'A1' and 0x1000 or 0x2000 end
+    m[0x1001] = 0x3000; m[0x3000] = 0x4000; m[0x4000 + 0x6BC] = 0x5000; m[0x4000 + 0x102] = 1; m[0x2003] = 0x6004
+    for t, icon in pairs({ [0] = 0x0C, [2] = 0x0D, [3] = 0x13, [5] = 0x0E }) do m[0x6000 + t * 8] = icon end
+    rec(0x5000, 0, 230, 1, 12500, -3000)         -- (a home point, here)
+    rec(0x5014, 2, 230, 1, 0, 1000)              -- (a survival guide, here)
+    rec(0x5028, 3, 230, 1, 5, 5)                 -- (a waypoint: its icon not one of ours)
+    rec(0x503C, 0, 230, 0, 1, 1)                 -- (another map of the zone)
+    rec(0x5050, 5, 231, 1, 1, 1)                 -- (another zone)
+    local function rd(a) return m[a] or 0 end
+    mem.read_uint32, mem.read_uint8, mem.read_uint16, mem.read_int32 = rd, rd, rd, rd
+    tr._mp_pts.looked = -10
+    local l = tr._points_read(230)
+    check("map points: this zone's and map's, with our icons (a home point, a survival guide; not the waypoint)",
+          #l == 2 and l[1][3] == 0 and l[2][3] == 1 and math.abs(l[1][1] - 12.5) < 1e-6 and math.abs(l[1][2] + 3) < 1e-6)
+    for k, f in pairs(saved) do mem[k] = f end
+    tr._mp_pts.g = nil
+end
 do   -- the tracked target's distance, from xirange's shared block (here a stand-in in memory)
     local ffi, tr = require('ffi'), package.loaded['mmn_track']
     local b = ffi.new('uint8_t[96]'); local u = ffi.cast('uint32_t*', b)

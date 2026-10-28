@@ -227,6 +227,14 @@ local function tab_map(env, s, plugin)
     if (ch) then s.track_size = v; env.save(); end
     ch, v = check('Distance to the tracked target##mmn_tdist', s.track_distance ~= false, 'Beside its name in the window, in yalms. Measured by the xirange addon: shown while xirange is loaded.');
     if (ch) then s.track_distance = v; env.save(); end
+    ch, v = check("The game's map points##mmn_points", s.map_points ~= false, 'Home points, survival guides and zone changes, with the icons the game\'s map screen shows them with. Placed once the map\'s scale is learned (walk a few yalms in a new zone).');
+    if (ch) then s.map_points = v; env.save(); end
+    if (s.map_points ~= false) then
+        imgui.Indent();
+        ch, v = fslider('Point icon size##mmn_psize', s.points_size or 1, 0.5, 3, '%.2f', '1: a little smaller than the game\'s map screen\'s.');
+        if (ch) then s.points_size = v; env.save(); end
+        imgui.Unindent();
+    end
 
     head('Dots');
     ch, v = check("The game's map dots##mmn_gamedots", s.game_dots ~= false, "Monsters, NPCs and players as the game's map screen shows them: its red, green and blue orbs (in HD with hdui). Which is which by the colours below. Off: the plugin's own dots, in those colours.");

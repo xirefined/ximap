@@ -46,6 +46,18 @@ under it and its letters, each a texel into the one before.
 
 ## Each feature in detail
 
+The game's map points ("The game's map points" in `/xm`, Map, or `/xm points on | off`; on by default; "Point icon
+size" beside it): the list the game's own map screen draws from, read from the game's memory. Its map object is a
+single one at a global, found when the addon loads by the code that creates it (`A1 ?? ?? ?? ?? 33 DB 3B C3 75 25 68
+54 0A 00 00`: the global, then its size, 0xA54); at +0x6BC it holds 640 records of 20 bytes (word id, word type, word
+zone, byte map, byte, int x, int y in thousandths of a yalm, 4 more), at +0x102 the map of the zone it shows. The
+type's icon number comes from the game's label table (found by `8B 3C D5 ?? ?? ?? ?? EB 08`): 0x0C to 0x0F are the menu
+sheet's `maphp` (home points, telepoints), `mapsg` (survival guides), `mapat` (zone changes) and `sndgls` (Atmos);
+those four are read from the game's files with the window's other pieces, and drawn (hdui's HD copies when its pack
+has them). Waypoints and portals (0x13) use an icon from elsewhere: not shown yet. The records of the zone and map
+you are in are read every two seconds, and each placed on the map as the tracked target is (the map's scale learned
+as you walk), inside the crop, on the small map and the big one.
+
 Loading: `/addon unload minimapcontrol` (ximap replaces it), and `/addon load ximap`, before or after xihdui
 (either order works). To load it every time, put that line in your Ashita script in place of minimapcontrol's.
 
@@ -127,7 +139,7 @@ slider in `/xm`, or `/xm frame <0..1>` (0: no window, only what is in it).
 Commands: `/xm`, `/xm status`, `/xm on | off`, `/xm size <n>`, `/xm pad <n>`,
 `/xm title <word> | none`, `/xm radius <n>`, `/xm vignette <0..1>`, `/xm border <RRGGBB | AARRGGBB | off>`,
 `/xm turn north | me | camera`, `/xm buttons on | off`, `/xm compass on | north | off`, `/xm time on | off`,
-`/xm place on | off`, `/xm zone on | off`, `/xm trackdist on | off`, `/xm compass replace | keep`, `/xm effect game | fade | instant`,
+`/xm place on | off`, `/xm zone on | off`, `/xm trackdist on | off`, `/xm points on | off`, `/xm compass replace | keep`, `/xm effect game | fade | instant`,
 `/xm frame <0..1>`, `/xm big`, `/xm text <0.4..2>` (the window's text, time, place, zone and tracked name, smaller or larger
 than the game's own), `/xm zonepad <n> | -1`, `/xm perf` (for ten seconds, ximap's time a
 frame: the DLL's, less the game's below it, and the addon's).

@@ -3,7 +3,8 @@
  * (ROM\119\51, or another language's copy) the title letters (menu2fon), the round buttons (buttonto), the menu
  * font (font), the menu cursor (anc: its arrow, six frames), the compass's tracking arrow (btwait: six frames) and
  * its letters (news: N E / W S) and dial (compass), the days' orbs (colorbal), and the map screen's markers (markred,
- * markgree, markblue: its monsters', NPCs' and players' orbs; marker: its orbs, the player's red one among them). Each is found by its name in the DAT's chunks, so a game update that moves them still works. The DXT
+ * markgree, markblue: its monsters', NPCs' and players' orbs; marker: its orbs, the player's red one among them; and its
+ * points' icons: maphp (home points), mapsg (survival guides), mapat, sndgls). Each is found by its name in the DAT's chunks, so a game update that moves them still works. The DXT
  * blocks are kept as they are in the file: the same bytes the game uploads (and hdui's pack knows them by).
  *
  * A DAT is a list of chunks: 16 bytes (a 4-byte name, then a dword: the type in its low 7 bits, the size in 16-byte
@@ -11,16 +12,19 @@
  * name, a BITMAPINFOHEADER, the fourcc (reversed), its size and pitch, then the blocks. */
 
 enum { DP_BG, DP_LINE, DP_CORNER, DP_SIDE, DP_TITLE, DP_ROUND, DP_FONT, DP_CURSOR, DP_ARROW, DP_NEWS, DP_DIAL, DP_DAYS, DP_MRED, DP_MGREEN, DP_MBLUE, DP_MARKER,
+       DP_PHP, DP_PSG, DP_PAT, DP_PSAND,
        DP_EL0, DP_N = DP_EL0 + 8 };
 static const char *const DP_NAME[DP_N] = { "newtex", "hfr1", "corner", "vfr1", "menu2fon", "buttonto", "font", "anc", "btwait", "news", "compass", "colorbal", "markred", "markgree", "markblue", "marker",
+                                             "maphp", "mapsg", "mapat", "sndgls",
                                              "elfire", "elice", "elwind", "elearth", "elthunde", "elwater", "elholy", "eldark" };
 static const struct { int w, h, dxt; } DP_SIZE[DP_N] = { { 128, 128, 1 }, { 32, 32, 1 }, { 32, 32, 1 }, { 32, 32, 1 },
                                                           { 256, 256, 3 }, { 64, 64, 1 }, { 256, 256, 3 }, { 64, 64, 3 }, { 64, 64, 3 }, { 32, 32, 3 }, { 32, 32, 3 }, { 64, 64, 1 }, { 8, 8, 3 }, { 8, 8, 3 }, { 8, 8, 3 }, { 64, 64, 1 },
+                                                          { 32, 32, 3 }, { 32, 32, 3 }, { 32, 32, 3 }, { 32, 32, 3 },
                                                           { 16, 16, 3 }, { 16, 16, 3 }, { 16, 16, 3 }, { 16, 16, 3 }, { 16, 16, 3 }, { 16, 16, 3 }, { 16, 16, 3 }, { 16, 16, 3 } };
 #define DAT_TYPES 8
 typedef struct { uint8_t *blocks; uint64_t hash; } datpiece_t;
 static datpiece_t g_win_dat[DAT_TYPES][4];      /* each window type's background, line, corner, side */
-#define DAT_SHEETS 12
+#define DAT_SHEETS 16                           /* (the first 12 the window's; the last 4 the map points' icons) */
 static datpiece_t g_sheet_dat[DAT_SHEETS];
 static datpiece_t g_el_dat[8];                /* the weather's icons (the elements': fire, ice, wind, earth, thunder, water, light, dark) */      /* title letters, round buttons, menu font, menu cursor, tracking arrow, compass letters, compass dial, days' orbs, the map's markers */
 static unsigned g_dat_mask; static int g_dat_sheets, g_dat_read;   /* what was read; read at all */
@@ -97,7 +101,7 @@ EXPORT unsigned mmn_dat_load(const char *ffxi, int *sheets) {
     }
     /* the menu sheets: the Western set, then the other languages' copies of it */
     static const char *const SETS[] = { "119\\51", "176\\75", "178\\14", "91\\15" };
-    static const int SH[DAT_SHEETS] = { DP_TITLE, DP_ROUND, DP_FONT, DP_CURSOR, DP_ARROW, DP_NEWS, DP_DIAL, DP_DAYS, DP_MRED, DP_MGREEN, DP_MBLUE, DP_MARKER };
+    static const int SH[DAT_SHEETS] = { DP_TITLE, DP_ROUND, DP_FONT, DP_CURSOR, DP_ARROW, DP_NEWS, DP_DIAL, DP_DAYS, DP_MRED, DP_MGREEN, DP_MBLUE, DP_MARKER, DP_PHP, DP_PSG, DP_PAT, DP_PSAND };
     for (int s = 0; s < 4; s++) {
         int want[DAT_SHEETS], need = 0;
         for (int i = 0; i < DAT_SHEETS; i++) { want[i] = g_sheet_dat[i].blocks ? -1 : SH[i]; need += want[i] >= 0; }

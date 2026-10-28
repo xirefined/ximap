@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.24.0 (2026-10-28)
+
+- The game's map points on the maps: home points, survival guides, zone changes and Atmos, with the game's own map
+  screen icons, read from the game's own list of them ("The game's map points" in `/xm`, Map, or `/xm points on | off`).
+  Waypoints and portals are not shown yet.
+
 ## 0.23.1 (2026-10-28)
 
 - The big map's squares band lines up with larger map packs' grids (Remapster's 2048 maps): it was about 1.5 of

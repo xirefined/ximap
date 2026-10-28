@@ -30,7 +30,7 @@
 
 addon.name      = 'ximap';
 addon.author    = 'petreman';
-addon.version   = '0.23.1';
+addon.version   = '0.24.0';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = 'https://github.com/petreman/ximap';
 
@@ -106,6 +106,7 @@ ffi.cdef[[
     int mmn_placed(double* out, int n);
     void mmn_track_name(const char* name);
     void mmn_track(int on, float u, float v, uint32_t colour);
+    void mmn_points(int n, const float* uv, const int* icon, float k);
     int mmn_map_point(double* out, int n);
     void mmn_turn(int turn);
     void mmn_style(float radius, uint32_t border, float border_w, float vignette);
@@ -162,6 +163,8 @@ local defaults = T{
     compass_size = 1,                         -- their size (1: the compass's own)
     track_size = 1,                           -- the tracked target's marker's size (1: the compass's own)
     track_distance = true,                    -- the distance to it beside its name (measured by xirange, when loaded)
+    map_points = true,                        -- the game's map points (home points, survival guides, ...) on the maps
+    points_size = 1,                          -- their icons' size (1: a little smaller than the map screen's)
     track_color = 0xc02080f0,                 -- the tracked target's marker (ARGB; 0x80 a channel's own): the compass's
     track_fit = T{},                          -- per zone: how the world maps onto its map (learned as you move)
     zoom_step = 0.25,                         -- how much one press zooms when the plugin's wheel step is unknown
@@ -360,7 +363,7 @@ local function status_lines()
     if (lib == nil) then return { 'ximap is not running.' }; end
     if (not s.on) then out[#out + 1] = 'Off: the Minimap plugin draws its map itself.'; end
     if (not plugin.loaded()) then out[#out + 1] = 'The Minimap plugin is not loaded.'; end
-    if (st.dat ~= 0xffffffff or st.sheets ~= 0xfff) then
+    if (st.dat ~= 0xffffffff or bit.band(st.sheets or 0, 0xfff) ~= 0xfff) then   -- (the window's sheets; the points' icons are extra)
         out[#out + 1] = ('Some of the game\'s window pieces could not be read from its files in %s\\ROM (window pieces %08x, sheets %x): the window is not drawn without them.'):fmt(st.ffxi or '?', st.dat or 0, st.sheets or 0);
     end
     out[#out + 1] = st.map and ('The map is in the game\'s interface (%dx%d interface units, %d x %d on screen).'):fmt(st.cw, st.ch, st.bw, st.bh)
@@ -734,6 +737,7 @@ ashita.events.register('command', 'mmn_command', function (e)
     elseif (c == 'shiftdrag' and (v == 'on' or v == 'off')) then s.shift_drag = v == 'on'; save();
     elseif (c == 'zonewrap' and (v == 'on' or v == 'off')) then s.zone_wrap = v == 'on'; save();
     elseif (c == 'trackdist' and (v == 'on' or v == 'off')) then s.track_distance = v == 'on'; save();
+    elseif (c == 'points' and (v == 'on' or v == 'off')) then s.map_points = v == 'on'; save();
     elseif (c == 'zonepad' and tonumber(v)) then s.zone_pad = math.max(-1, math.min(40, tonumber(v))); save();
     elseif (c == 'effect' and (v == 'game' or v == 'fade' or v == 'instant')) then s.show_motion = v; save();
     elseif (c == 'text' and tonumber(v)) then s.text_size = math.max(0.4, math.min(2, tonumber(v))); save();

@@ -20,7 +20,7 @@ int main(int argc, char **argv) {
     int sheets = 0, fails = 0;
     unsigned mask = load(argv[2], &sheets);
     printf("pieces found %08x, sheets %x\n", mask, sheets);
-    if (mask != 0xffffffffu || sheets != 0xfff) fails++;
+    if (mask != 0xffffffffu || sheets != 0xffff) fails++;   /* (the window's 12 sheets, the points' 4 icons) */
     for (int t = 0; t < 8; t++) {
         printf("type %d:", t + 1);
         for (int i = 0; i < 4; i++) printf(" %s %016llx", PIECE[i], (unsigned long long)hash(t, i));

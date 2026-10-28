@@ -170,10 +170,10 @@ static void read_bb(void) {
  * textures by their bytes (hdui's HD pack) knows these too. Where the device cannot make a DXT texture (the replay
  * tool under Windows' own d3d8 has no DXT3), the blocks are decoded to A8R8G8B8 instead. */
 #include "dat.h"
-enum { T_BG, T_LINE, T_CORNER, T_SIDE, T_TITLE, T_ROUND, T_FONT, T_CURSOR, T_ARROW, T_NEWS, T_DIAL, T_DAYS, T_MRED, T_MGREEN, T_MBLUE, T_MARKER, NT };
+enum { T_BG, T_LINE, T_CORNER, T_SIDE, T_TITLE, T_ROUND, T_FONT, T_CURSOR, T_ARROW, T_NEWS, T_DIAL, T_DAYS, T_MRED, T_MGREEN, T_MBLUE, T_MARKER, T_PHP, T_PSG, T_PAT, T_PSAND, NT };
 static IDirect3DBaseTexture8 *g_t[NT];       /* drawn with now: the window type's four, then the sheets (not held here) */
 static IDirect3DTexture8 *g_wt[DAT_TYPES][4], *g_st[DAT_SHEETS];   /* made from the DAT (ours) */
-static const int SH_DP[DAT_SHEETS] = { DP_TITLE, DP_ROUND, DP_FONT, DP_CURSOR, DP_ARROW, DP_NEWS, DP_DIAL, DP_DAYS, DP_MRED, DP_MGREEN, DP_MBLUE, DP_MARKER };
+static const int SH_DP[DAT_SHEETS] = { DP_TITLE, DP_ROUND, DP_FONT, DP_CURSOR, DP_ARROW, DP_NEWS, DP_DIAL, DP_DAYS, DP_MRED, DP_MGREEN, DP_MBLUE, DP_MARKER, DP_PHP, DP_PSG, DP_PAT, DP_PSAND };
 /* hdui's HD pictures of the sheets drawn on the screen, outside the game's canvas, where hdui does not swap them in
  * (it looks only at the canvas): read from its pack (hdui_textures.bin: 'HDR1' or 'HDR2', u32 count; each entry the
  * game's texture's width, height, format and FNV-1a hash of its level 0 (the DAT's blocks: our datpiece hash), in
@@ -191,7 +191,7 @@ static void hd_release(void) { for (int i = 0; i < DAT_SHEETS; i++) if (g_hdt[i]
 static void hd_load(void) {
     if (g_hd_read) return;
     g_hd_read = 1; hd_release();
-    static const int WANT[] = { 4, 7, 8, 9, 10, 11 };   /* (sheets: tracking arrow, the days' balls, the three orbs, the markers) */
+    static const int WANT[] = { 4, 7, 8, 9, 10, 11, 12, 13, 14, 15 };   /* (sheets: tracking arrow, the days' balls, the three orbs, the markers, the points' icons) */
     FILE *f = g_hdpack[0] ? fopen(g_hdpack, "rb") : NULL;
     if (!f) return;
     char magic[4]; uint32_t n;
@@ -313,7 +313,7 @@ static void textures_release(void) {
 static void textures_make(void) {
     if (g_made) { if (!g_hd_read) hd_load(); return; }
     if (!g_dat_read) return;
-    static const int WIN[4] = { DP_BG, DP_LINE, DP_CORNER, DP_SIDE }, SH[DAT_SHEETS] = { DP_TITLE, DP_ROUND, DP_FONT, DP_CURSOR, DP_ARROW, DP_NEWS, DP_DIAL, DP_DAYS, DP_MRED, DP_MGREEN, DP_MBLUE, DP_MARKER };
+    static const int WIN[4] = { DP_BG, DP_LINE, DP_CORNER, DP_SIDE }, SH[DAT_SHEETS] = { DP_TITLE, DP_ROUND, DP_FONT, DP_CURSOR, DP_ARROW, DP_NEWS, DP_DIAL, DP_DAYS, DP_MRED, DP_MGREEN, DP_MBLUE, DP_MARKER, DP_PHP, DP_PSG, DP_PAT, DP_PSAND };
     for (int t = 0; t < DAT_TYPES; t++) for (int i = 0; i < 4; i++) g_wt[t][i] = make_tex(&g_win_dat[t][i], WIN[i]);
     for (int i = 0; i < DAT_SHEETS; i++) g_st[i] = make_tex(&g_sheet_dat[i], SH[i]);
     for (int t = 0; t < DAT_TYPES; t++) if (g_win_dat[t][0].blocks && (g_bgpx[t] = malloc(128 * 128 * 4)) != NULL)
@@ -1057,6 +1057,41 @@ static void draw_track(const maff_t *m, const place_t *p, int when) {
     IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
     strip(q, 4);
 }
+/* The game's map points (home points, survival guides, waypoints, ...) as its map screen shows them: each its icon
+ * (the map screen's own: 0 maphp, 1 mapsg, 2 mapat, 3 sndgls), centred on its map point (u, v; from the addon, which
+ * reads them from the game's list and places them as the tracked target), inside the crop (none past its edge) */
+#define MAXPTS 64
+static struct { int n; float uv[MAXPTS][2]; int icon[MAXPTS]; } g_pts;
+static float g_pts_k = 1;
+static void draw_points(const maff_t *m, const place_t *p) {
+    if (!g_pts.n) return;
+    float a = m->g[0][1], b = m->g[0][2], c = m->g[1][1], d = m->g[1][2], det = a * d - b * c;
+    if (fabsf(det) < 1e-12f) return;
+    float s = 10 * g_pts_k;                     /* (its size: the game's 32-texel icon at about a third) */
+    ui_states(0);
+    IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
+    for (int i = 0; i < g_pts.n; i++) {
+        int ti = T_PHP + (g_pts.icon[i] & 3);
+        if (!g_t[ti]) continue;
+        float du = g_pts.uv[i][0] - m->g[0][0], dv = g_pts.uv[i][1] - m->g[1][0];
+        float x = m->px + (d * du - b * dv) / det, y = m->py + (-c * du + a * dv) / det;
+        float ox = (x - p->pcx) / p->k, oy = (y - p->pcy) / p->k;
+        float tx = p->cx + ox * p->c + oy * p->s, ty = p->cy - ox * p->s + oy * p->c;
+        if (crop_dist(tx, ty, p->cx, p->cy, p->hx, p->hy, p->rr) > 0) continue;
+        float x0 = tx - s / 2, y0 = ty - s / 2; DWORD cc = col(0x80808080u);
+        vtx_t q[4] = { { x0 * g_okx, y0 * g_oky, 0, 1, cc, 0, 0 }, { (x0 + s) * g_okx, y0 * g_oky, 0, 1, cc, 1, 0 },
+                       { x0 * g_okx, (y0 + s) * g_oky, 0, 1, cc, 0, 1 }, { (x0 + s) * g_okx, (y0 + s) * g_oky, 0, 1, cc, 1, 1 } };
+        IDirect3DDevice8_SetTexture(g_dev, 0, tex_hd(ti));
+        strip(q, 4);
+    }
+}
+/* the map points to show: n of them (no more than 64), their map points (u, v pairs) and icons; their size (1: the
+ * game's map screen's, a little smaller) */
+EXPORT void mmn_points(int n, const float *uv, const int *icon, float k) {
+    n = n < 0 ? 0 : n > MAXPTS ? MAXPTS : n;
+    for (int i = 0; i < n; i++) { g_pts.uv[i][0] = uv[2 * i]; g_pts.uv[i][1] = uv[2 * i + 1]; g_pts.icon[i] = icon[i]; }
+    g_pts.n = n; g_pts_k = k < 0.25f ? 0.25f : k > 4 ? 4 : k;
+}
 /* The compass's letters (its news sheet: N E / W S, 16x16 cells, drawn 16x16; N red c0804141, the others c0616161,
  * as the game draws them, measured from a capture), each astride the map's edge in its direction: north is where the
  * map's texture goes up (v less), east where it goes right, so they turn with the map. Drawn in the canvas over the
@@ -1198,7 +1233,7 @@ static void draw_sharp(void) {
     if (g_vignette > 0.004f) vignette(&g_hr.p);
     if ((g_border >> 24) && g_border_w > 0) { flat_states(); border(&g_hr.p); }
     draw_marks(g_hr.f, g_hr.sx, g_hr.sy, &g_hr.p);
-    draw_track(&g_hr.m, &g_hr.p, 0);
+    draw_points(&g_hr.m, &g_hr.p); draw_track(&g_hr.m, &g_hr.p, 0);
     g_map_alpha = -1; g_marks_alpha = 1;
     g_okx = g_oky = 1; g_alpha = a;
     states_set(&keep); states_release(&keep);
@@ -1373,7 +1408,7 @@ static void draw_after(void) {
         g_dot_k = g_big.dot_k; g_dot_ol = g_big.dot_ol; g_arrow_k = g_big.arrow_k;
         draw_marks(g_hr.f, g_hr.sx, g_hr.sy, &b);
         g_dot_k = kd; g_dot_ol = ko; g_arrow_k = ka;
-        draw_track(&g_hr.m, &b, 0); draw_track(&g_hr.m, &b, 1);
+        draw_points(&g_hr.m, &b); draw_track(&g_hr.m, &b, 0); draw_track(&g_hr.m, &b, 1);
         if (g_big.grid) draw_grid(&g_hr.m, &b);
         g_map_alpha = -1; g_marks_alpha = 1;
     }
@@ -1779,7 +1814,7 @@ static void draw_ours_(void) {
     /* (the vignette: only on the screen, with the sharp map; in the canvas it would be cleared with the map anyway) */
     if ((g_border >> 24) && g_border_w > 0) { flat_states(); border(&p); }
     draw_marks(f, sx, sy, &p);
-    draw_track(&m, &p, 0);
+    draw_points(&m, &p); draw_track(&m, &p, 0);
     g_map_alpha = -1; g_marks_alpha = 1;
     /* the map's place in the canvas cleared to alpha 0 (to the border's outer edge when it is opaque), for the sharp
      * map drawn on the screen before the canvas is copied over it */

@@ -16,6 +16,8 @@ plugin's map (by atom0s) and puts it inside the game's own interface, in a windo
 - **It knows when to get out of the way.** It hides in menus, fights, cutscenes and more, as you choose, and remembers
   your zoom in each zone. This is what the minimapcontrol addon did; ximap does it built in (and reads your
   minimapcontrol settings the first time).
+- **The game's map points:** home points, survival guides and zone changes show on the map with the same icons as
+  the game's map screen.
 - **Extras in the game's style:** zoom buttons with the game's own click, compass letters on the map's edge, the
   Wide Scan tracking arrow (with the distance to it, if you also use xirange), the zone's name and weather, a big map for a quick look, and controller support.
 - **Sharp with xihdui.** With [xihdui](https://github.com/petreman/xihdui) loaded, the window is drawn in HD like the

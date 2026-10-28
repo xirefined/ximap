@@ -61,6 +61,46 @@ local function xr_distance(index)
     return '';
 end
 track._xr, track._distance = xr, xr_distance   -- (for the test)
+
+-- The game's map points (home points, survival guides, zone changes, ...): its map screen's own list, read from the
+-- game's memory. Its map object is a single one the game keeps at a global (found by the code that makes it: mov eax,
+-- [global]; ...; push 0xA54 (its size)); at +0x6BC, 640 records of 20 bytes (word id, word type (0..11: Home Point,
+-- Telepoint, Survival Guide, Waypoint, Beginner, ZoneChange, Atmos, Up, Down, Atmos(S), Eschan Portal, ...), word zone,
+-- byte map, byte, int x, int y in thousandths of a yalm); at +0x102 the map of the zone it shows (the player's). The
+-- game's label table gives each type its icon number; 0x0C to 0x0F are the menu sheet's maphp, mapsg, mapat, sndgls.
+local mp_pts = { g = nil, labels = nil, looked = -10, read = -10, key = nil, list = {} };
+local TYPE_ICON = { [0] = 0x0C, 0x0C, 0x0D, 0x13, 0x10, 0x0E, 0x0F, 0x11, 0x12, 0x0F, 0x13, 0x13 };   -- (as the game's table has them)
+local function points_read(zone)
+    if (mp_pts.g == nil and os.clock() - mp_pts.looked > 5) then
+        mp_pts.looked = os.clock();
+        local a = ashita.memory.find('FFXiMain.dll', 0, 'A1????????33DB3BC3752568540A0000', 0, 0);
+        if (a ~= nil and a ~= 0) then mp_pts.g = ashita.memory.read_uint32(a + 1); end
+        local l = ashita.memory.find('FFXiMain.dll', 0, '8B3CD5????????EB08', 0, 0);   -- (mov edi, [type * 8 + labels + 4])
+        if (l ~= nil and l ~= 0) then mp_pts.labels = ashita.memory.read_uint32(l + 3) - 4; end
+    end
+    if (mp_pts.g == nil or zone == nil) then return {}; end
+    local obj = ashita.memory.read_uint32(mp_pts.g);
+    if (obj == 0) then return {}; end
+    local tab, map = ashita.memory.read_uint32(obj + 0x6BC), ashita.memory.read_uint16(obj + 0x102);
+    local key = ('%d:%d'):fmt(zone, map);
+    if (key == mp_pts.key and os.clock() - mp_pts.read < 2) then return mp_pts.list; end
+    mp_pts.key, mp_pts.read, mp_pts.list = key, os.clock(), {};
+    if (tab == 0) then return mp_pts.list; end
+    for i = 0, 639 do
+        local r = tab + i * 20;
+        if (ashita.memory.read_uint16(r + 4) == zone and ashita.memory.read_uint8(r + 6) == map) then
+            local t = ashita.memory.read_uint16(r + 2);
+            local icon = TYPE_ICON[t];
+            if (mp_pts.labels ~= nil and t < 12) then icon = ashita.memory.read_uint8(mp_pts.labels + t * 8); end
+            if (icon ~= nil and icon >= 0x0C and icon <= 0x0F) then
+                mp_pts.list[#mp_pts.list + 1] = { ashita.memory.read_int32(r + 8) * 0.001, ashita.memory.read_int32(r + 12) * 0.001, icon - 0x0C };
+            end
+        end
+    end
+    return mp_pts.list;
+end
+local pts_uv, pts_icon = ffi.new('float[128]'), ffi.new('int[64]');
+track._points_read, track._mp_pts = points_read, mp_pts   -- (for the test)
 function track.unload() local p = xr.p; if (p ~= nil) then ffi.cast('uint32_t*', p)[13] = 0; end end
 
 local QUIET = 3;                                     -- (seconds without word of the target: no longer tracked; the game
@@ -148,6 +188,14 @@ function track.update(lib, s, zone)
     else
         lib.mmn_track(0, 0, 0, 0);
     end
+    -- the game's map points, placed as the target is
+    local list = (s.map_points ~= false and fit.a ~= nil) and points_read(zone) or {};
+    local n = math.min(#list, 64);
+    for i = 1, n do
+        local p = list[i];
+        pts_uv[2 * i - 2], pts_uv[2 * i - 1], pts_icon[i - 1] = fit.a * p[1] + fit.b, fit.c * p[2] + fit.d, p[3];
+    end
+    lib.mmn_points(n, pts_uv, pts_icon, s.points_size or 1);
     local nm = track.index ~= nil and track.name(track.index) or '';
     local d = s.track_distance ~= false and xr_distance(track.index) or xr_distance(nil);
     if (nm ~= '' and d ~= '' and s.track_distance ~= false) then nm = nm .. '  ' .. d; end

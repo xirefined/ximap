@@ -3,6 +3,7 @@
  * screen as ximap would draw it, without the game. Optionally hdui is installed first, as in game.
  *   replay.exe capture.txt out.bmp <ximap.dll|-> [options]
  * orbs=<monsters' RGB>,<NPCs'>,<players'> (hex): the dots as the game's map orbs; gamearrow: my arrow as its map screen's
+ * point=<du>,<dv>,<icon>: a map point (icon 0-3) that far from the map point under the player (up to 8)
  * zoning=<cx>,<cy>: as just after a zone change (the compass last seen there, the zoning's hide on)
  * hdui:      hdui=<dll>,<sheet>,<glyphs>,<textures> (installed first, as loaded in order), hduiafter (after: hdui
  *            reloaded), restack (ximap back above it), reload (ximap unloaded and loaded again),
@@ -441,6 +442,11 @@ int main(int argc, char **argv) {
     void (*trackf)(int, float, float, DWORD) = mm ? (void *)GetProcAddress(mm, "mmn_track") : NULL;
     int (*mapptf)(double *, int) = mm ? (void *)GetProcAddress(mm, "mmn_map_point") : NULL;
     void (*namef)(const char *) = mm ? (void *)GetProcAddress(mm, "mmn_track_name") : NULL;
+    /* point=<du>,<dv>,<icon>: one of the game's map points (icon 0-3: home point, survival guide, zone change, atmos)
+     * that far from the map point under the player; up to 8 */
+    float pdu[8], pdv[8]; int picon[8], npt = 0;
+    for (int a = 4; a < argc && npt < 8; a++) if (sscanf(argv[a], "point=%f,%f,%d", &pdu[npt], &pdv[npt], &picon[npt]) == 3) npt++;
+    void (*ptsf)(int, const float *, const int *, float) = mm ? (void *)GetProcAddress(mm, "mmn_points") : NULL;
     for (int a = 4; a < argc; a++) if (!strncmp(argv[a], "name=", 5) && namef) {   /* the tracked target's name (_ for spaces) */
         static char nm[64]; snprintf(nm, sizeof nm, "%s", argv[a] + 5);
         for (char *c = nm; *c; c++) if (*c == '_') *c = ' ';
@@ -463,6 +469,10 @@ int main(int argc, char **argv) {
     for (int pass = 0; pass < passes; pass++) {
         if (pass == 2) { QueryPerformanceCounter(&q0); if (prof && proff) proff(1); }   /* (from the third: textures made, the map held) */
         if (track && trackf && mapptf) { double mp[4]; mapptf(mp, 4); if (mp[0]) trackf(1, (float)mp[1] + tdu, (float)mp[2] + tdv, 0xc02080f0); }
+        if (npt && ptsf && mapptf) {             /* (the map points, that far from the map point under the player) */
+            double mp[4]; mapptf(mp, 4);
+            if (mp[0]) { float uv[16]; for (int i = 0; i < npt; i++) { uv[2 * i] = (float)mp[1] + pdu[i]; uv[2 * i + 1] = (float)mp[2] + pdv[i]; } ptsf(npt, uv, picon, 1); }
+        }
         IDirect3DDevice8_BeginScene(dev);
         char *p = text;
         while (*p) {
@@ -557,7 +567,7 @@ int main(int argc, char **argv) {
         status(c, 2);
         if (c[2] != -12345) { printf("FAIL: mmn_status wrote past the room it was given\n"); return 3; }
         double s[20]; status(s, 20);
-        printf("textures found %#x (all: 0xfff), map %g,%g..%g,%g, canvas %gx%g, frames %g, replayed %g, held %g, windows %g\n",
+        printf("textures found %#x (all: 0xffff), map %g,%g..%g,%g, canvas %gx%g, frames %g, replayed %g, held %g, windows %g\n",
                (int)s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7], s[8], s[9], s[10]);
         printf("window: type %d, pieces read %08lx, sheets %#x\n", (int)s[13], (unsigned long)s[14], (int)s[15]);
         /* (one line for tests/test_layout.py: the window, the map, the buttons, all in canvas texels) */
