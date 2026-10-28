@@ -30,7 +30,7 @@
 
 addon.name      = 'minimapnative';
 addon.author    = 'petreman';
-addon.version   = '0.21.5';
+addon.version   = '0.21.6';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = 'https://github.com/petreman/minimapnative';
 
@@ -533,8 +533,11 @@ present = function ()
     local m = motion();
     local by = nil;
     if (s.replace_compass) then                 -- (fading: as much as the compass shows; else the DLL decides, in the same
-        by = control.in_event() and 0 or lib.mmn_compass_seen();   -- frame as the compass, and the map is not faded here)
-        if (m ~= 'fade') then by = control.in_event() and 0 or 1; end
+        -- (nor in battle: the compass then shows only while the battle's commands step aside, and the map, larger, came
+        -- up in their place)
+        local off = control.in_event() or control.engaged();
+        by = off and 0 or lib.mmn_compass_seen();   -- frame as the compass, and the map is not faded here)
+        if (m ~= 'fade') then by = off and 0 or 1; end
     end
     -- (as the game's windows: in the DLL, told here whether it is wanted shown (replacing the compass, the DLL decides by
     -- the compass), the plugin's map kept drawn while it closes)
@@ -549,10 +552,11 @@ present = function ()
     map_shown = s.on and st.map and fade > 0.01;
     -- (why it last went, for /mmn status: what hid it, and for how long)
     local ev = control.in_event();
-    local up = s.replace_compass and (not ev and lib.mmn_compass_seen() > 0.5) or (not s.replace_compass and fade > 0.5);
+    local fight = s.replace_compass and not ev and control.engaged();
+    local up = s.replace_compass and (not ev and not fight and lib.mmn_compass_seen() > 0.5) or (not s.replace_compass and fade > 0.5);
     if (not up and hidden.since == nil) then
         hidden.since = os.clock();
-        hidden.why = ev and 'the game\'s event flag (a cutscene or other event)'
+        hidden.why = ev and 'the game\'s event flag (a cutscene or other event)' or fight and 'in battle (the battle\'s commands are in the compass\'s place)'
             or (s.replace_compass and 'the game\'s compass went' or ('its rules' .. ((control.menu_name() or '') ~= '' and (' (menu ' .. control.menu_name() .. ')') or '')));
         hidden.long = nil;
     elseif (up and hidden.since ~= nil) then

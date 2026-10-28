@@ -434,6 +434,10 @@ check('at once: the DLL decides with the compass, the map not faded here', cfg.s
 events.command({ command = '/mmn effect fade', blocked = false }); events.d3d_present()
 check('with the compass: half gone, half shown', math.abs(cfg.alpha - 0.5) < 1e-6)
 compass_seen = 1.0
+entity.GetStatus = function () return 1 end; events.d3d_present()   -- (engaged: the battle's commands in the compass's place)
+check('replacing the compass, in battle: hidden, the compass shown or not', cfg.alpha == 0)
+entity.GetStatus = nil; events.d3d_present()
+check('... out of battle: shown with the compass again', cfg.alpha == 1)
 events.command({ command = '/mmn compass keep', blocked = false }); events.d3d_present()
 check('/mmn compass keep', cfg.replace == 0)
 events.unload()
