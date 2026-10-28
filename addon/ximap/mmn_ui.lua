@@ -225,6 +225,8 @@ local function tab_map(env, s, plugin)
     end
     ch, v = fslider('Tracking marker size##mmn_tsize', s.track_size or 1, 0.5, 3, '%.2f', 'The marker for the target you track (Wide Scan). 1: the size of the game\'s compass\'s own.');
     if (ch) then s.track_size = v; env.save(); end
+    ch, v = check('Distance to the tracked target##mmn_tdist', s.track_distance ~= false, 'Beside its name in the window, in yalms. Measured by the xirange addon: shown while xirange is loaded.');
+    if (ch) then s.track_distance = v; env.save(); end
 
     head('Dots');
     ch, v = check("The game's map dots##mmn_gamedots", s.game_dots ~= false, "Monsters, NPCs and players as the game's map screen shows them: its red, green and blue orbs (in HD with hdui). Which is which by the colours below. Off: the plugin's own dots, in those colours.");

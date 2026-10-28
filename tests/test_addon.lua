@@ -445,6 +445,21 @@ entity.GetStatus = nil; events.d3d_present()
 check('... out of battle: shown with the compass again', cfg.alpha == 1)
 events.command({ command = '/xm compass keep', blocked = false }); events.d3d_present()
 check('/xm compass keep', cfg.replace == 0)
+do   -- the tracked target's distance, from xirange's shared block (here a stand-in in memory)
+    local ffi, tr = require('ffi'), package.loaded['mmn_track']
+    local b = ffi.new('uint8_t[96]'); local u = ffi.cast('uint32_t*', b)
+    u[0] = 0x474E5258; u[3] = 7; u[14] = 42; ffi.copy(b + 68, '12.3')
+    tr._xr.p = b
+    local d = tr._distance(42)
+    check('tracked distance: xirange asked for it (track_req), its answer read', u[13] == 42 and d == '12.3')
+    u[14] = 41
+    check('... not the one asked for: none', tr._distance(42) == '')
+    u[2] = 1
+    check('... while xirange writes (seq odd): none', tr._distance(41) == '')
+    u[2] = 2; tr._distance(nil)
+    check('... not tracking: track_req 0', u[13] == 0)
+    tr._xr.p = nil
+end
 events.unload()
 check('the status read with its room given', status_room == 16)
 check('unloaded', true)

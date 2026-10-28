@@ -16,12 +16,22 @@ def local_env():
             k, _, v = line.strip().partition('=')
             if k.startswith('MMN_') and v and not os.environ.get(k): os.environ[k] = v.strip()
 local_env()
-CAPTURES = os.environ.get('MMN_CAPTURES') or (os.path.join(os.environ['MMN_ASHITA'], 'addons', 'hdui', 'captures') if os.environ.get('MMN_ASHITA') else '')
+def captures():   # (xihdui's captures; hdui was its old name)
+    if os.environ.get('MMN_CAPTURES'): return os.environ['MMN_CAPTURES']
+    if not os.environ.get('MMN_ASHITA'): return ''
+    for n in ('xihdui', 'hdui'):
+        d = os.path.join(os.environ['MMN_ASHITA'], 'addons', n, 'captures')
+        if os.path.isdir(d): return d
+    return ''
+CAPTURES = captures()
+# the replay tool: MMN_REPLAY (a copy beside another Direct3D 8, tools\wrappers.py), else dll\replay.exe
+REPLAY = os.environ.get('MMN_REPLAY') or os.path.join(DLLDIR, 'replay.exe')
 OUT = tempfile.mkdtemp(prefix='mmn_layout_')
 # the map placed by ximap, away from the canvas's edges (canvas texels), as the addon does
 PLACE = ['x=400', 'y=150', 'size=107', 'pad=8', 'forcemap']
 LABEL = 'label=Firesday_12:34_(K-7),2'
 fails = 0
+WHICH = None                                   # (the replays' d3d8.dll, said once)
 
 def newest_dll():
     def ver(p): return tuple(int(x) for x in re.search(r'(\d+)\.(\d+)\.(\d+)\.dll$', p).groups())
@@ -29,7 +39,10 @@ def newest_dll():
 
 def run(dll, cap, opts, name='x'):
     bmp = os.path.join(OUT, name + '.bmp')
-    r = subprocess.run([os.path.join(DLLDIR, 'replay.exe'), cap, bmp, dll] + opts, capture_output=True, text=True, timeout=120, cwd=DLLDIR)
+    r = subprocess.run([REPLAY, cap, bmp, dll] + opts, capture_output=True, text=True, timeout=120, cwd=os.path.dirname(REPLAY))
+    global WHICH
+    w = re.search(r'(?m)^d3d8: .*$', r.stdout)   # (the Direct3D 8 the replays run on, said once)
+    if w and not WHICH: WHICH = w.group(0); print(WHICH)
     m = re.search(r'LAYOUT window (\S+) (\S+) (\S+) (\S+) map (\S+) (\S+) (\S+) buttons (\S+) (\S+) (\S+) (\S+) shown (\d+) windows (\S+)', r.stdout)
     c = re.search(r'canvas (\d+)x(\d+)', r.stdout)
     if not m or not c: return None
@@ -116,8 +129,8 @@ def main():
         check('pad %d, zone pad %s: the zone\'s name as far from the window\'s top as from the map' % (pad, zpad), zz and 8 <= th <= 16, zz and '%s %.1f' % (zz['win'], th))
 
     wide = run(dll, cap, [o if not o.startswith('size=') else 'size=160' for o in PLACE] + ['height=90'], 'wide')
-    r = subprocess.run([os.path.join(DLLDIR, 'replay.exe'), cap, os.path.join(OUT, 'w2.bmp'), dll] + [o if not o.startswith('size=') else 'size=160' for o in PLACE] + ['height=90'],
-                       capture_output=True, text=True, timeout=120, cwd=DLLDIR)
+    r = subprocess.run([REPLAY, cap, os.path.join(OUT, 'w2.bmp'), dll] + [o if not o.startswith('size=') else 'size=160' for o in PLACE] + ['height=90'],
+                       capture_output=True, text=True, timeout=120, cwd=os.path.dirname(REPLAY))
     mh = re.search(r'mapheight (\S+)', r.stdout)
     check('a rectangle (160 x 90): the map that wide and tall, the window around it', wide and mh and near(wide['map'][2], 160, 0.5) and near(float(mh.group(1)), 90, 0.5)
           and near(wide['win'][2] - wide['win'][0], 160 + 16, 1.5), wide and '%s %s' % (wide['win'], mh and mh.group(1)))
@@ -159,7 +172,7 @@ def main():
 
     # hdui's shared state (hdui 0.12.3): when live and timing the Window Effect, its length and pace are used
     def effect(opts):
-        r = subprocess.run([os.path.join(DLLDIR, 'replay.exe'), cap, os.path.join(OUT, 'e.bmp'), dll] + opts, capture_output=True, text=True, timeout=120, cwd=DLLDIR)
+        r = subprocess.run([REPLAY, cap, os.path.join(OUT, 'e.bmp'), dll] + opts, capture_output=True, text=True, timeout=120, cwd=os.path.dirname(REPLAY))
         m = re.search(r'EFFECT n (\S+) timed (\S+) hdui (\S+) rate (\S+)', r.stdout)
         return m and [float(x) for x in m.groups()]
     e0, e50, e2 = effect([]), effect(['hduistate=50,4']), effect(['hduistate=50,2'])
@@ -183,7 +196,7 @@ def main():
         for opts, what in (([HD], 'hdui loaded first'), ([HD, 'hduiafter'], 'hdui loaded after'), ([HD, 'hduiafter', 'restack'], 'hdui loaded after, ximap back above it')):
             L = run(dll, cap, ['replace'] + opts)
             check('replacing the compass, %s: docked where it is without hdui' % what, L and L['win'] == rp0['win'], L and str(L['win']) + ' ' + str(rp0['win']))
-        r = subprocess.run([os.path.join(DLLDIR, 'replay.exe'), cap, os.path.join(OUT, 'h.bmp'), dll, 'replace', HD, 'hduiafter', 'restack'], capture_output=True, text=True, timeout=180, cwd=DLLDIR)
+        r = subprocess.run([REPLAY, cap, os.path.join(OUT, 'h.bmp'), dll, 'replace', HD, 'hduiafter', 'restack'], capture_output=True, text=True, timeout=180, cwd=os.path.dirname(REPLAY))
         check('hdui loaded after, ximap back above it: the line under the compass read', 'the line under the compass: ""' not in r.stdout)
 
     # replacing the compass, the compass not drawn (a menu over it): the small map gone with it, the big map still shown
@@ -198,18 +211,18 @@ def main():
     # else the compass was never seen and the window not drawn till the hide's minute ran out (0.19.11 to 0.21.4)
     zc = os.path.join(CAPTURES, '20261026_105201', 'capture.txt')
     if os.path.exists(zc):
-        r = subprocess.run([os.path.join(DLLDIR, 'replay.exe'), zc, os.path.join(OUT, 'z.bmp'), dll, 'replace', 'zoning=87.5,343.86'], capture_output=True, text=True, timeout=180, cwd=DLLDIR)
+        r = subprocess.run([REPLAY, zc, os.path.join(OUT, 'z.bmp'), dll, 'replace', 'zoning=87.5,343.86'], capture_output=True, text=True, timeout=180, cwd=os.path.dirname(REPLAY))
         check("just after a zone change: the dial seen, the window drawn in the compass's place", 'shown 1 windows 2' in r.stdout, r.stdout[-200:])
 
     # the big map opening: the plugin takes its new zoom frames after it is told; the small map's zoom held till then
-    r = subprocess.run([os.path.join(DLLDIR, 'replay.exe'), cap, os.path.join(OUT, 'z.bmp'), dll, 'zoomlag'], capture_output=True, text=True, timeout=180, cwd=DLLDIR)
+    r = subprocess.run([REPLAY, cap, os.path.join(OUT, 'z.bmp'), dll, 'zoomlag'], capture_output=True, text=True, timeout=180, cwd=os.path.dirname(REPLAY))
     check('zoom told, not yet taken: the small map unchanged (no flicker), then both as asked once taken',
           'ZOOMLAG closed 1.000; told, not taken 1.000 2.000 / 1.000 2.000; taken 0.500 1.000' in r.stdout, r.stdout[-200:])
 
     # reloads with another hook over ours: none of ours left in the draw path once that hook is gone; while it stays,
     # one hop each (a jump to the next), and the map still drawn through them
     for opt, want in (('churn=30', (6, 0)), ('churnstay=20', (26, 20)), ('churnproto=20', (6, 0))):
-        r = subprocess.run([os.path.join(DLLDIR, 'replay.exe'), cap, os.path.join(OUT, 'c.bmp'), dll, opt], capture_output=True, text=True, timeout=180, cwd=DLLDIR)
+        r = subprocess.run([REPLAY, cap, os.path.join(OUT, 'c.bmp'), dll, opt], capture_output=True, text=True, timeout=180, cwd=os.path.dirname(REPLAY))
         m = re.search(r'install failed (\d+), ours in the chains (\d+), of them hops (\d+)', r.stdout)
         check('%s: every install worked, %d of ours in the chains, %d of them hops; the map drawn' % (opt, want[0], want[1]),
               m and int(m.group(1)) == 0 and (int(m.group(2)), int(m.group(3))) == want and 'shown 1' in r.stdout, m and m.group(0))

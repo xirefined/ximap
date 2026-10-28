@@ -17,7 +17,7 @@ plugin's map (by atom0s) and puts it inside the game's own interface, in a windo
   your zoom in each zone. This is what the minimapcontrol addon did; ximap does it built in (and reads your
   minimapcontrol settings the first time).
 - **Extras in the game's style:** zoom buttons with the game's own click, compass letters on the map's edge, the
-  Wide Scan tracking arrow, the zone's name and weather, a big map for a quick look, and controller support.
+  Wide Scan tracking arrow (with the distance to it, if you also use xirange), the zone's name and weather, a big map for a quick look, and controller support.
 - **Sharp with xihdui.** With [xihdui](https://github.com/petreman/xihdui) loaded, the window is drawn in HD like the
   rest of the interface. Without it, it matches the game's own windows exactly.
 
@@ -25,8 +25,12 @@ plugin's map (by atom0s) and puts it inside the game's own interface, in a windo
 
 - [Ashita v4](https://www.ashitaxi.com/) on Windows.
 - The **Minimap** plugin, which comes with Ashita (`/load minimap`).
-- Optional: [xihdui](https://github.com/petreman/xihdui) for HD.
+- Optional: [xihdui](https://github.com/petreman/xihdui) for HD, and [xirange](https://github.com/petreman/xirange)
+  for the distance to your tracked target.
 - Not together with **minimapcontrol**: ximap does its job, and the two would fight over the map.
+
+It works with the game's own Direct3D 8, and with the common ways players run it on newer graphics (DXVK, d3d8to9,
+dgVoodoo2): its tests pass on each of them.
 
 ## Install
 

@@ -78,6 +78,13 @@ frame the game shows, and when the game shows none, on in the order and at the p
 the map is learned as you walk (the Minimap plugin keeps you at its middle; your position against the map there gives
 the map's scale and place), and kept for each zone: in a zone not seen yet, walk a few yalms first.
 
+The distance to the tracked target, beside its name ("Distance to the tracked target" in `/xm`, Map, or
+`/xm trackdist on | off`; on by default): measured by the xirange addon (0.2.0 on), not by ximap. xirange keeps a
+shared block, `Local\xirange_<pid>` (its layout in xirange's own notes): each frame ximap writes the tracked
+entity's index to its `track_req` (0 when tracking nothing, and on unload), and shows xirange's `track_text` when
+xirange's answer is for that index, read under its seqlock, and its frame count moved in the last half second.
+Without xirange there is no distance.
+
 The compass's directions: its own N, E, S and W (N in red) astride the map's edge, each where its direction is on
 the map, so they turn with it, or only N (`/xm compass on | north | off`, or in `/xm`), drawn with the game's
 interface (in HD with hdui). Their size and the tracked target's marker's
@@ -120,7 +127,7 @@ slider in `/xm`, or `/xm frame <0..1>` (0: no window, only what is in it).
 Commands: `/xm`, `/xm status`, `/xm on | off`, `/xm size <n>`, `/xm pad <n>`,
 `/xm title <word> | none`, `/xm radius <n>`, `/xm vignette <0..1>`, `/xm border <RRGGBB | AARRGGBB | off>`,
 `/xm turn north | me | camera`, `/xm buttons on | off`, `/xm compass on | north | off`, `/xm time on | off`,
-`/xm place on | off`, `/xm zone on | off`, `/xm compass replace | keep`, `/xm effect game | fade | instant`,
+`/xm place on | off`, `/xm zone on | off`, `/xm trackdist on | off`, `/xm compass replace | keep`, `/xm effect game | fade | instant`,
 `/xm frame <0..1>`, `/xm big`, `/xm text <0.4..2>` (the window's text, time, place, zone and tracked name, smaller or larger
 than the game's own), `/xm zonepad <n> | -1`, `/xm perf` (for ten seconds, ximap's time a
 frame: the DLL's, less the game's below it, and the addon's).
@@ -180,6 +187,19 @@ Settings for your machine go in `local.env` beside this README (not committed), 
 `bash tools/release.sh` (in WSL) packs `build/release/ximap-<version>.zip` for a release.
 
 ## Testing without the game
+
+### On each Direct3D 8
+
+`python tools\wrappers.py [dll]` runs the whole layout test (below) once per Direct3D 8 that players use, each in
+`build\wrappers\<name>` with a copy of `replay.exe` (a `d3d8.dll` beside the program wins the DLL search): Windows'
+own; DXVK (its `d3d8.dll` and `d3d9.dll` from the game's folder, `MMN_FFXI`, if it has them); crosire's d3d8to9 (on
+Direct3D 9); dgVoodoo2 with its output on Direct3D 11 and on Direct3D 12. The wrappers are downloaded by hand into
+`build\wrappers\dl` (not committed): `d3d8to9.dll`, `dgv_D3D8.dll` (dgVoodoo2's `MS\x86\D3D8.dll`) and
+`dgVoodoo.conf` (set windowed, no watermark, its output API per run). A setup whose files are missing is skipped.
+`replay.exe` says which `d3d8.dll` it ran on and which APIs that brought in (`d3d8: <path>; loaded: ...`), so each
+run shows it used the one it should; the test prints that line once. All five pass the same checks (0.23.0).
+
+### The replay tool and the tests
 
 `dll\replay.exe` plays a frame captured with hdui's `/hdui capture` through the DLL (and optionally hdui) and saves
 it as a BMP:

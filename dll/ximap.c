@@ -1944,9 +1944,15 @@ static HRESULT hk_DrawPrimitiveUP_(int inst, IDirect3DDevice8 *self, D3DPRIMITIV
         float cx = g_cmp_c[0], cy = g_cmp_c[1];
         /* (never the dial itself: it is what ends the zoning (seen, the compass's own run hides the rest), and hidden
          * here it was never seen, the zoning not ending till its minute was up, the map's window not drawn meanwhile) */
-        int dial = 0;
-        if (!g_rt_bb) { IDirect3DBaseTexture8 *t = game_tex0(self); dial = t && tex_kind(t) == 102; }
-        if (!dial && x1 - x0 <= 130 && y1 - y0 <= 100 && x0 >= cx - 90 && y0 >= cy - 50 && y1 <= cy + 44 && (x1 <= cx + 90 || (y0 >= cy + 18 && x1 <= cx + 260))) {
+        int dial = 0, line = 0;
+        IDirect3DBaseTexture8 *t = game_tex0(self); D3DSURFACE_DESC td;
+        if (!g_rt_bb) dial = t && tex_kind(t) == 102;
+        /* (the line's own textures, its letters (256x256) and the day's orb (64x64): at zone-in the game slides the chat
+         * log up into place and the line with it, from about 70 texels lower; the chat log's pieces there are others) */
+        if (t && IDirect3DBaseTexture8_GetType(t) == D3DRTYPE_TEXTURE && SUCCEEDED(IDirect3DTexture8_GetLevelDesc((IDirect3DTexture8 *)t, 0, &td)))
+            line = (td.Width == 256 && td.Height == 256) || (td.Width == 64 && td.Height == 64);
+        if (line && !g_rt_bb) { int kk = tex_kind(t); if (kk == 100 || kk == 101) line = 0; }   /* (the menu cursor: 64x64 too) */
+        if (!dial && x1 - x0 <= 130 && y1 - y0 <= 100 && x0 >= cx - 90 && y0 >= cy - 50 && y1 <= cy + (line ? 120 : 44) && (x1 <= cx + 90 || (y0 >= cy + 18 && x1 <= cx + 260))) {
             if (zt_on()) { fprintf(g_zt, "  skip (zoning)\n"); }
             return D3D_OK;
         }

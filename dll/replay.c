@@ -212,6 +212,14 @@ int main(int argc, char **argv) {
     HRESULT hr = IDirect3D8_CreateDevice(d3d, 0, D3DDEVTYPE_HAL, w, D3DCREATE_SOFTWARE_VERTEXPROCESSING, &pp, &dev);
     if (FAILED(hr)) { pp.AutoDepthStencilFormat = D3DFMT_D16; hr = IDirect3D8_CreateDevice(d3d, 0, D3DDEVTYPE_HAL, w, D3DCREATE_SOFTWARE_VERTEXPROCESSING, &pp, &dev); }
     if (FAILED(hr)) { printf("CreateDevice failed %#lx\n", hr); return 2; }
+    {   /* (which Direct3D 8 this is: the d3d8.dll loaded, and the APIs it brought in (a wrapper beside the program wins
+         * the DLL search: tools\wrappers.py)) */
+        char p[MAX_PATH] = "?"; GetModuleFileNameA(GetModuleHandleA("d3d8.dll"), p, sizeof p);
+        printf("d3d8: %s; loaded:", p);
+        static const char *apis[] = { "d3d9.dll", "d3d11.dll", "d3d12.dll", "dxgi.dll", "vulkan-1.dll" };
+        for (int i = 0; i < 5; i++) if (GetModuleHandleA(apis[i])) printf(" %s", apis[i]);
+        printf("\n");
+    }
 
     /* hdui first (as in game, where ximap loads after it); "hduiafter": after it, as when hdui is reloaded
      * while ximap is loaded */

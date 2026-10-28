@@ -18,6 +18,51 @@ local struct = require 'struct';
 
 local track = T{ index = nil, x = nil, y = nil, heard = 0, names = {} };   -- names: from the Wide Scan list, by index
 
+-- the distance to it, measured by xirange (0.2.0 on): its shared block Local\xirange_<pid> (96 bytes: track_req at 52,
+-- written here, the index it is about to measure, 0 none; xirange answers track_index at 56 and track_text at 68, and
+-- counts frame at 12; seq at 8 odd while it writes). Opened when first found, looked for again every second until then.
+pcall(ffi.cdef, [[
+    void* OpenFileMappingA(uint32_t access, int inherit, const char* name);
+    void* MapViewOfFile(void* h, uint32_t access, uint32_t hi, uint32_t lo, size_t n);
+    uint32_t GetCurrentProcessId(void);
+]]);
+local xr = { p = nil, looked = -10, frame = nil, seen = 0 };
+local function xr_block()
+    if (xr.p ~= nil) then return xr.p; end
+    if (os.clock() - xr.looked < 1) then return nil; end
+    xr.looked = os.clock();
+    local ok, p = pcall(function ()
+        local k = ffi.load('kernel32');
+        local h = k.OpenFileMappingA(0x0006, 0, ('Local\\xirange_%d'):fmt(k.GetCurrentProcessId()));   -- (read, write)
+        if (h == nil) then return nil; end
+        local v = k.MapViewOfFile(h, 0x0006, 0, 0, 96);
+        return v ~= nil and ffi.cast('uint8_t*', v) or nil;
+    end);
+    if (ok and p ~= nil and ffi.cast('uint32_t*', p)[0] == 0x474E5258) then xr.p = p; end
+    return xr.p;
+end
+-- the tracked entity's distance as xirange gives it ("" when there is none, it is not current, or xirange stopped)
+local function xr_distance(index)
+    local p = xr_block();
+    if (p == nil) then return ''; end
+    local u = ffi.cast('uint32_t*', p);
+    u[13] = index or 0;                                  -- (track_req)
+    if (index == nil) then return ''; end
+    local f = u[3];
+    if (f ~= xr.frame) then xr.frame = f; xr.seen = os.clock(); end
+    if (os.clock() - xr.seen > 0.5) then return ''; end  -- (stale: xirange stopped)
+    for _ = 1, 3 do                                      -- (its seqlock: equal and even before and after)
+        local a = u[2];
+        if (a % 2 == 0) then
+            local i, t = u[14], ffi.string(p + 68, 24);
+            if (u[2] == a) then return i == index and (t:match('^[^%z]*') or '') or ''; end
+        end
+    end
+    return '';
+end
+track._xr, track._distance = xr, xr_distance   -- (for the test)
+function track.unload() local p = xr.p; if (p ~= nil) then ffi.cast('uint32_t*', p)[13] = 0; end end
+
 local QUIET = 3;                                     -- (seconds without word of the target: no longer tracked; the game
                                                      -- sends it about every 0.4 s while it tracks, and no word when it stops)
 local N = 60;                                        -- (the points kept to fit)
@@ -103,7 +148,10 @@ function track.update(lib, s, zone)
     else
         lib.mmn_track(0, 0, 0, 0);
     end
-    lib.mmn_track_name(track.index ~= nil and track.name(track.index) or '');
+    local nm = track.index ~= nil and track.name(track.index) or '';
+    local d = s.track_distance ~= false and xr_distance(track.index) or xr_distance(nil);
+    if (nm ~= '' and d ~= '' and s.track_distance ~= false) then nm = nm .. '  ' .. d; end
+    lib.mmn_track_name(nm);
 end
 
 -- the zone's entities' names by index, from the game's files (its npc list, as Ashita's ffxi.dats finds it: 32-byte

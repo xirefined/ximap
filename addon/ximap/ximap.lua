@@ -30,7 +30,7 @@
 
 addon.name      = 'ximap';
 addon.author    = 'petreman';
-addon.version   = '0.22.0';
+addon.version   = '0.23.0';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = 'https://github.com/petreman/ximap';
 
@@ -161,6 +161,7 @@ local defaults = T{
     compass_north = false,                    -- ... only its N
     compass_size = 1,                         -- their size (1: the compass's own)
     track_size = 1,                           -- the tracked target's marker's size (1: the compass's own)
+    track_distance = true,                    -- the distance to it beside its name (measured by xirange, when loaded)
     track_color = 0xc02080f0,                 -- the tracked target's marker (ARGB; 0x80 a channel's own): the compass's
     track_fit = T{},                          -- per zone: how the world maps onto its map (learned as you move)
     zoom_step = 0.25,                         -- how much one press zooms when the plugin's wheel step is unknown
@@ -479,6 +480,7 @@ ashita.events.register('load', 'mmn_load', function ()
 end);
 
 ashita.events.register('unload', 'mmn_unload', function ()
+    track.unload();                           -- (xirange told nothing is tracked)
     if (lib == nil) then return; end
     if (lib.mmn_uninstall() == 0) then
         say('ximap is off. Another addon hooked the game\'s graphics after it, so a jump to the next hook stays in its place (no work of its own) until that addon is gone or ximap loads again.');
@@ -731,6 +733,7 @@ ashita.events.register('command', 'mmn_command', function (e)
         if (lib.mmn_trace(path, 600) ~= 0) then say('Tracing the big map for 600 frames (open it, and move) to ' .. path .. '.'); end
     elseif (c == 'shiftdrag' and (v == 'on' or v == 'off')) then s.shift_drag = v == 'on'; save();
     elseif (c == 'zonewrap' and (v == 'on' or v == 'off')) then s.zone_wrap = v == 'on'; save();
+    elseif (c == 'trackdist' and (v == 'on' or v == 'off')) then s.track_distance = v == 'on'; save();
     elseif (c == 'zonepad' and tonumber(v)) then s.zone_pad = math.max(-1, math.min(40, tonumber(v))); save();
     elseif (c == 'effect' and (v == 'game' or v == 'fade' or v == 'instant')) then s.show_motion = v; save();
     elseif (c == 'text' and tonumber(v)) then s.text_size = math.max(0.4, math.min(2, tonumber(v))); save();
