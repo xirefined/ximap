@@ -194,6 +194,13 @@ def main():
         check('replacing the compass, no compass drawn: the big map shown all the same (its band at its left edge)',
               A and B and A['shown'] == 0 and pixel(A, 316, 280) != pixel(B, 316, 280), A and B and str((pixel(A, 316, 280), pixel(B, 316, 280))))
 
+    # just after a zone change, replacing the compass: the zoning's hide must let the dial through (it ends the zoning),
+    # else the compass was never seen and the window not drawn till the hide's minute ran out (0.19.11 to 0.21.4)
+    zc = os.path.join(CAPTURES, '20261026_105201', 'capture.txt')
+    if os.path.exists(zc):
+        r = subprocess.run([os.path.join(DLLDIR, 'replay.exe'), zc, os.path.join(OUT, 'z.bmp'), dll, 'replace', 'zoning=87.5,343.86'], capture_output=True, text=True, timeout=180, cwd=DLLDIR)
+        check("just after a zone change: the dial seen, the window drawn in the compass's place", 'shown 1 windows 2' in r.stdout, r.stdout[-200:])
+
     # the big map opening: the plugin takes its new zoom frames after it is told; the small map's zoom held till then
     r = subprocess.run([os.path.join(DLLDIR, 'replay.exe'), cap, os.path.join(OUT, 'z.bmp'), dll, 'zoomlag'], capture_output=True, text=True, timeout=180, cwd=DLLDIR)
     check('zoom told, not yet taken: the small map unchanged (no flicker), then both as asked once taken',

@@ -3,6 +3,7 @@
  * screen as minimapnative would draw it, without the game. Optionally hdui is installed first, as in game.
  *   replay.exe capture.txt out.bmp <minimapnative.dll|-> [options]
  * orbs=<monsters' RGB>,<NPCs'>,<players'> (hex): the dots as the game's map orbs; gamearrow: my arrow as its map screen's
+ * zoning=<cx>,<cy>: as just after a zone change (the compass last seen there, the zoning's hide on)
  * hdui:      hdui=<dll>,<sheet>,<glyphs>,<textures> (installed first, as loaded in order), hduiafter (after: hdui
  *            reloaded), restack (minimapnative back above it), reload (minimapnative unloaded and loaded again),
  *            churn=<n> (n times: a hook put over minimapnative's DrawPrimitiveUP, minimapnative unloaded, that hook
@@ -358,6 +359,13 @@ int main(int argc, char **argv) {
         tz(0.8f, 2, 1, 1, k3);                                    /* (taken: twice the span) */
         printf("ZOOMLAG closed %.3f; told, not taken %.3f %.3f / %.3f %.3f; taken %.3f %.3f\n", o[0], k1[0], k1[1], k2[0], k2[1], k3[0], k3[1]);
     }
+    /* "zoning=<cx>,<cy>": just after a zone change, the compass last seen with its dial's middle there, the zoning's
+     * hide on */
+    for (int a = 4; a < argc; a++) { float zx, zy; if (sscanf(argv[a], "zoning=%f,%f", &zx, &zy) == 2 && strcmp(argv[3], "-")) {
+        HMODULE m = GetModuleHandleA(argv[3]);
+        void (*tc)(float, float) = (void *)GetProcAddress(m, "mmn_test_compass"); void (*zo)(int) = (void *)GetProcAddress(m, "mmn_zoning");
+        if (tc && zo) { tc(zx, zy); zo(1); }
+    } }
     /* "churn=<n>" / "churnstay=<n>": reloads with a hook over ours, gone again or staying (it passes calls on) */
     for (int a = 4; a < argc; a++) { int n = 0, stay = 0;
         if (sscanf(argv[a], "churnproto=%d", &n) == 1) { stay = 1; g_fake_proto = 1; }
@@ -550,6 +558,8 @@ int main(int argc, char **argv) {
         int (*brects)(double *, int) = (void *)GetProcAddress(mm2, "mmn_button_rects");
         float (*cseen)(void) = (void *)GetProcAddress(mm2, "mmn_compass_seen");
         if (cseen) printf("compass seen %.3f\n", cseen());
+        void (*cat)(float *) = (void *)GetProcAddress(GetModuleHandleA(argv[3]), "mmn_compass_at");
+        if (cat) { float c[2]; cat(c); printf("compass at %.2f %.2f\n", c[0], c[1]); }
         int (*einfo)(double *, int) = (void *)GetProcAddress(mm2, "mmn_effect_info");
         if (einfo) { double e[7] = { 0 }; einfo(e, 7); printf("EFFECT n %g timed %g hdui %g rate %g\n", e[0], e[1], e[5], e[6]); }
         double pl[4] = { 0 }, br[9] = { 0 };

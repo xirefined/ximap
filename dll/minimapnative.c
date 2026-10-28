@@ -1488,6 +1488,8 @@ static int compass_anchor(float *x0, float *y1) {
 EXPORT void mmn_replace(int on, int snap) { g_replace = on; g_replace_snap = snap; }
 /* (for the replay tool) the game's compass as if seen, its dial's middle at cx, cy */
 EXPORT void mmn_test_compass(float cx, float cy) { g_cmp_c[0] = cx; g_cmp_c[1] = cy; g_cmp_seen = GetTickCount() + 600000; }
+/* (for replay) the dial's middle as last seen (canvas texels) */
+EXPORT void mmn_compass_at(float *out) { out[0] = g_cmp_c[0]; out[1] = g_cmp_c[1]; }
 /* how much the game's compass shows (0..1, last frame: 0 not drawn): the replacing window shows as much */
 EXPORT float mmn_compass_seen(void) { return (LONG)(GetTickCount() - g_cmp_seen) < 0 ? 1 : g_cmp_vis; }
 /* where the map is (its left, top and size, canvas texels): out[0..2]; no more than n are written */
@@ -1940,7 +1942,11 @@ static HRESULT hk_DrawPrimitiveUP_(int inst, IDirect3DDevice8 *self, D3DPRIMITIV
         for (UINT i = 0; i < nv; i++) { const float *q = (const float *)((const uint8_t *)v + i * stride);
             x0 = fminf(x0, q[0] * k); y0 = fminf(y0, q[1] * k); x1 = fmaxf(x1, q[0] * k); y1 = fmaxf(y1, q[1] * k); }
         float cx = g_cmp_c[0], cy = g_cmp_c[1];
-        if (x1 - x0 <= 130 && y1 - y0 <= 100 && x0 >= cx - 90 && y0 >= cy - 50 && y1 <= cy + 44 && (x1 <= cx + 90 || (y0 >= cy + 18 && x1 <= cx + 260))) {
+        /* (never the dial itself: it is what ends the zoning (seen, the compass's own run hides the rest), and hidden
+         * here it was never seen, the zoning not ending till its minute was up, the map's window not drawn meanwhile) */
+        int dial = 0;
+        if (!g_rt_bb) { IDirect3DBaseTexture8 *t = game_tex0(self); dial = t && tex_kind(t) == 102; }
+        if (!dial && x1 - x0 <= 130 && y1 - y0 <= 100 && x0 >= cx - 90 && y0 >= cy - 50 && y1 <= cy + 44 && (x1 <= cx + 90 || (y0 >= cy + 18 && x1 <= cx + 260))) {
             if (zt_on()) { fprintf(g_zt, "  skip (zoning)\n"); }
             return D3D_OK;
         }
