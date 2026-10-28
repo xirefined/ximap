@@ -30,7 +30,7 @@
 
 addon.name      = 'ximap';
 addon.author    = 'petreman';
-addon.version   = '0.24.0';
+addon.version   = '0.24.1';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = 'https://github.com/petreman/ximap';
 
@@ -107,6 +107,7 @@ ffi.cdef[[
     void mmn_track_name(const char* name);
     void mmn_track(int on, float u, float v, uint32_t colour);
     void mmn_points(int n, const float* uv, const int* icon, float k);
+    int mmn_map_follow(uintptr_t obj);
     int mmn_map_point(double* out, int n);
     void mmn_turn(int turn);
     void mmn_style(float radius, uint32_t border, float border_w, float vignette);
@@ -165,6 +166,7 @@ local defaults = T{
     track_distance = true,                    -- the distance to it beside its name (measured by xirange, when loaded)
     map_points = true,                        -- the game's map points (home points, survival guides, ...) on the maps
     points_size = 1,                          -- their icons' size (1: a little smaller than the map screen's)
+    map_follow = true,                        -- the game's map screen: its marker for you kept where you are
     track_color = 0xc02080f0,                 -- the tracked target's marker (ARGB; 0x80 a channel's own): the compass's
     track_fit = T{},                          -- per zone: how the world maps onto its map (learned as you move)
     zoom_step = 0.25,                         -- how much one press zooms when the plugin's wheel step is unknown
@@ -572,6 +574,7 @@ present = function ()
     end
     buttons.update(lib, s, map_shown, control.menu_name());
     track.update(lib, s, zone);
+    if (s.map_follow ~= false and control.map_open()) then track.map_follow(lib); end   -- (the game's map screen: you live)
     lib.mmn_compass(s.compass and (s.compass_north and 2 or 1) or 0, s.compass_size or 1, s.track_size or 1);
     lib.mmn_text_size(s.text_size or 1);
     local zn = s.zone_name and zone_text(zone) or '';
@@ -738,6 +741,7 @@ ashita.events.register('command', 'mmn_command', function (e)
     elseif (c == 'zonewrap' and (v == 'on' or v == 'off')) then s.zone_wrap = v == 'on'; save();
     elseif (c == 'trackdist' and (v == 'on' or v == 'off')) then s.track_distance = v == 'on'; save();
     elseif (c == 'points' and (v == 'on' or v == 'off')) then s.map_points = v == 'on'; save();
+    elseif (c == 'follow' and (v == 'on' or v == 'off')) then s.map_follow = v == 'on'; save();
     elseif (c == 'zonepad' and tonumber(v)) then s.zone_pad = math.max(-1, math.min(40, tonumber(v))); save();
     elseif (c == 'effect' and (v == 'game' or v == 'fade' or v == 'instant')) then s.show_motion = v; save();
     elseif (c == 'text' and tonumber(v)) then s.text_size = math.max(0.4, math.min(2, tonumber(v))); save();

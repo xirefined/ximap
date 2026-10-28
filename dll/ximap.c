@@ -2344,6 +2344,34 @@ static const uint8_t *game_find(const char *pat) {
     }
     return NULL;
 }
+/* The game's map screen keeps the player's marker where the player was when it opened (it sets it only then). Kept
+ * where the player is, each frame while it is open, as the game sets it: the code that does (found once: mov ecx,
+ * <the actors>; call <the player's actor>; ...; and 0x48 on, the call to the player's map position) gives the calls;
+ * the map position goes into the marker (+0x67A, +0x67C: map units, for the map +0xFC), the facing into +0x688 (from
+ * the actor's vtable 0x1C0, its +4). Nothing else of the map screen's is touched (its cursor, its view). obj: the
+ * map object (the addon's, from its global); 1 when done. */
+typedef void *(__fastcall *thiscall0_t)(void *self, void *edx);
+typedef void (__cdecl *mappos_t)(int map, int16_t *x, int16_t *y);
+static const uint8_t *g_mf_site; static int g_mf_looked;
+EXPORT int mmn_map_follow(uintptr_t obj) {
+    if (!g_mf_looked) { g_mf_looked = 1; g_mf_site = game_find("B9 ?? ?? ?? ?? E8 ?? ?? ?? ?? 85 C0 66 C7 86 74 06 00 00 9F 00"); }
+    const uint8_t *s = g_mf_site;
+    if (!s || !obj || s[0x48] != 0xE8) return 0;
+    uint8_t *o = (uint8_t *)obj;
+    int map; memcpy(&map, o + 0xFC, 4);
+    if (map < 0) return 0;
+    int32_t r1, r2; memcpy(&r1, s + 6, 4); memcpy(&r2, s + 0x49, 4);
+    mappos_t mappos = (mappos_t)(s + 0x48 + 5 + r2);
+    mappos(map, (int16_t *)(o + 0x67A), (int16_t *)(o + 0x67C));
+    void *actors; memcpy(&actors, s + 1, 4);
+    void *a = ((thiscall0_t)(s + 10 + r1))(actors, NULL);
+    if (a) {
+        void **vt = *(void ***)a;
+        const uint8_t *f = ((thiscall0_t)vt[0x1C0 / 4])(a, NULL);
+        if (f) memcpy(o + 0x688, f + 4, 4);
+    }
+    return 1;
+}
 /* N, as last read: 0 with the game's option off */
 EXPORT int mmn_effect_length(void) { return g_eff_N; }
 /* hdui's state read (g_hs_ok: a whole, current copy in g_hsc); the block opened when hdui has made it */

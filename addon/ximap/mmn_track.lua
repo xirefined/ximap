@@ -101,6 +101,14 @@ local function points_read(zone)
 end
 local pts_uv, pts_icon = ffi.new('float[128]'), ffi.new('int[64]');
 track._points_read, track._mp_pts = points_read, mp_pts   -- (for the test)
+-- the game's map screen open: its marker for the player kept where the player is (the game sets it only as it opens;
+-- the DLL calls the game's own code for it, on the map object found above)
+function track.map_follow(lib)
+    if (mp_pts.g == nil) then points_read(nil); end      -- (finds the global, once in a while)
+    if (mp_pts.g == nil) then return; end
+    local obj = ashita.memory.read_uint32(mp_pts.g);
+    if (obj ~= 0) then lib.mmn_map_follow(obj); end
+end
 function track.unload() local p = xr.p; if (p ~= nil) then ffi.cast('uint32_t*', p)[13] = 0; end end
 
 local QUIET = 3;                                     -- (seconds without word of the target: no longer tracked; the game

@@ -236,6 +236,9 @@ local function tab_map(env, s, plugin)
         imgui.Unindent();
     end
 
+    ch, v = check("Live position on the game's map##mmn_follow", s.map_follow ~= false, "The game's own map screen (Commands > Map) shows where you were when you opened it. On: your marker there moves as you do (auto-run, say).");
+    if (ch) then s.map_follow = v; env.save(); end
+
     head('Dots');
     ch, v = check("The game's map dots##mmn_gamedots", s.game_dots ~= false, "Monsters, NPCs and players as the game's map screen shows them: its red, green and blue orbs (in HD with hdui). Which is which by the colours below. Off: the plugin's own dots, in those colours.");
     if (ch) then s.game_dots = v; env.save(); end

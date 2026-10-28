@@ -46,6 +46,14 @@ under it and its letters, each a texel into the one before.
 
 ## Each feature in detail
 
+The game's own map screen keeps your marker where you were when it opened: the game sets it only then. With "Live
+position on the game's map" (`/xm`, Map; `/xm follow on | off`; on by default), while that screen is open the DLL
+sets it each frame as the game does (`mmn_map_follow`): the code that sets it is found once (`B9 ?? ?? ?? ?? E8 ?? ??
+?? ?? 85 C0 66 C7 86 74 06 00 00 9F 00`: the actors' object, the call for the player's actor; 0x48 on, the call for the
+player's map position), the map position written into the marker (+0x67A, +0x67C of the map object, for its map at
++0xFC) and the facing into +0x688 (the actor's vtable 0x1C0, its +4). Nothing else of the screen's (its cursor, its
+view) is touched.
+
 The game's map points ("The game's map points" in `/xm`, Map, or `/xm points on | off`; on by default; "Point icon
 size" beside it): the list the game's own map screen draws from, read from the game's memory. Its map object is a
 single one at a global, found when the addon loads by the code that creates it (`A1 ?? ?? ?? ?? 33 DB 3B C3 75 25 68

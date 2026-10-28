@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.24.1 (2026-10-28)
+
+- The game's own map screen (Commands > Map) shows you where you are while it is open, not only where you were when
+  you opened it ("Live position on the game's map" in `/xm`, Map, or `/xm follow on | off`).
+
 ## 0.24.0 (2026-10-28)
 
 - The game's map points on the maps: home points, survival guides, zone changes and Atmos, with the game's own map
