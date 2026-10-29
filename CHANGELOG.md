@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.26.2 (2026-10-29)
+
+- The empty map's dots are round with an outline too (the big map's is on by default): the outline was drawn as a
+  black square behind each dot. It now takes the dot's own shape, and with the game's orbs off, the plain-colour dots
+  are round as well.
+
 ## 0.26.1 (2026-10-29)
 
 - On the empty map (a zone whose map you haven't found): the monsters', NPCs' and players' dots, in the plugin's

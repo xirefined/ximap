@@ -990,7 +990,9 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
         maff_t m;
         if (g_ed_n && map_affine(f->v, sizeof(mvtx_t), sx, sy, &m)) {
             float a = m.g[0][1], b = m.g[0][2], c = m.g[1][1], d = m.g[1][2], det = a * d - b * c;
-            int orbs = g_orbs && g_t[T_MRED] && g_t[T_MGREEN] && g_t[T_MBLUE];
+            /* (shape: the orbs' pictures, round; drawn in their colours (orbs on), else their shape alone in the kind's
+             * colour or, for the outline, black, as the plugin's dots are outlined in their own shape) */
+            int shape = g_t[T_MRED] && g_t[T_MGREEN] && g_t[T_MBLUE], orbs = g_orbs && shape;
             for (int pass = g_dot_ol > 0 ? 0 : 1; pass < 2 && fabsf(det) > 1e-12f; pass++) {
                 int last = -1;
                 for (int i = 0; i < g_ed_n; i++) {
@@ -1004,13 +1006,15 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
                     float h = EMP_DOT / 2 * g_dot_k * p->mf + (pass == 0 ? g_dot_ol : 0);
                     DWORD al = (DWORD)(fminf(g_ed_a[k], 1) * g_marks_alpha * 255 + 0.5f) << 24;
                     DWORD cc = pass == 0 ? al : orbs ? al | 0xffffff : al | g_kind_rgb[k];
-                    if ((pass == 0 || !orbs) ? last != 99 : last != k) {   /* (states only as they change) */
-                        if (pass == 0 || !orbs) { flat_states(); last = 99; }
+                    int tint = pass == 0 || !orbs, want = !shape ? 99 : k + (tint ? 10 : 0);
+                    if (last != want) {                  /* (states only as they change) */
+                        last = want;
+                        if (!shape) flat_states();
                         else {
-                            ui_states(0); last = k;
+                            ui_states(0);
                             IDirect3DDevice8 *dv8 = g_dev;
                             IDirect3DDevice8_SetTexture(dv8, 0, tex_hd(T_MRED + k));
-                            IDirect3DDevice8_SetTextureStageState(dv8, 0, D3DTSS_COLOROP, D3DTOP_MODULATE);
+                            IDirect3DDevice8_SetTextureStageState(dv8, 0, D3DTSS_COLOROP, tint ? D3DTOP_SELECTARG2 : D3DTOP_MODULATE);
                             IDirect3DDevice8_SetTextureStageState(dv8, 0, D3DTSS_ALPHAOP, D3DTOP_MODULATE);
                             IDirect3DDevice8_SetTextureStageState(dv8, 0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
                             IDirect3DDevice8_SetTextureStageState(dv8, 0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);

@@ -274,6 +274,12 @@ def main():
               E and str((E['win'], E['map'])))
         paper = [pixel(E, mx + ms * a, my + ms * b) for a, b in ((0.3, 0.3), (0.62, 0.71), (0.8, 0.2))] if E else []
         check('... an empty map in it: the paper\'s colour', any(abs(p[2] - 240) < 14 and abs(p[1] - 219) < 14 and abs(p[0] - 166) < 14 for p in paper), str(paper))
+        # (a dot, outlined: round, in its own shape, as the plugin's (0.26.1 drew the outline a black square); this
+        # monster 10, 10 yalms from me: half a square up and right of the middle, its quad 4.15 texels each way)
+        D = run(dll, cap, PLACE + ['empty=10,30,-90', 'edot=20,40,0', 'marks=3,1,1', 'orbs=ff0000,00ff00,0000ff'], 'emptydot')
+        dc, dm = D and pixel(D, mx + ms / 2 + 8.9 + 3.7, my + ms / 2 - 8.9 - 3.7), D and pixel(D, mx + ms / 2 + 8.9, my + ms / 2 - 8.9)
+        check('... its dots round, outline and all (paper at the corner of a dot\'s square, the dot in its middle)',
+              dc and dm and dc[2] > 200 and dc[1] > 180 and dm[2] - dm[1] > 40, str((dc, dm)))
         B = run(dll, cap, PLACE + ['empty=10,30,-90', 'bigview=320,90,380,1,1'], 'emptybig')
         bp, bq = (B and pixel(B, 330, 280)), (B and E and (pixel(B, 316, 280), pixel(E, 316, 280)))
         check('... the big map shown (paper in it), without the grid\'s band round its edge (outside it, as without it)',
