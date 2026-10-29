@@ -36,15 +36,17 @@ local function set_ini(sec, k, v) if (ini ~= nil) then ini[sec] = ini[sec] or T{
 -- env: s (settings), save(), status (from the DLL), k (screen pixels a UI texel), zone, plugin, version, rules,
 -- resend, status_lines, hex_color, run (a command, as typed)
 local HEAD = { 0.95, 0.80, 0.45, 1.0 };          -- (sections' titles: the game's gold)
-local W = 210;                                    -- (sliders' and inputs' width)
+-- sizes in ImGui's default font's pixels (13), scaled with the font (another addon, imguiscale, may scale ImGui)
+local function em(v) local fs = imgui.GetFontSize(); return v * ((type(fs) == 'number' and fs > 0) and fs / 13 or 1); end
+local function W() return em(210); end            -- (sliders' and inputs' width)
 local function head(name) imgui.Spacing(); imgui.TextColored(HEAD, name); imgui.Separator(); imgui.Spacing(); end
 local function note(t) imgui.PushTextWrapPos(0); imgui.TextDisabled(t); imgui.PopTextWrapPos(); end
 local function check(label, v, t) local c = { v == true }; local ch = imgui.Checkbox(label, c); tip(t); return ch, c[1]; end
 local function fslider(label, v, lo, hi, fmt, t)
-    local c = { v }; imgui.PushItemWidth(W); local ch = imgui.SliderFloat(label, c, lo, hi, fmt or '%.2f'); imgui.PopItemWidth(); tip(t); return ch, c[1];
+    local c = { v }; imgui.PushItemWidth(W()); local ch = imgui.SliderFloat(label, c, lo, hi, fmt or '%.2f'); imgui.PopItemWidth(); tip(t); return ch, c[1];
 end
 local function islider(label, v, lo, hi, t)
-    imgui.PushItemWidth(W); local ch, nv = int_slider(label, v, lo, hi, '%d'); imgui.PopItemWidth(); tip(t); return ch, nv;
+    imgui.PushItemWidth(W()); local ch, nv = int_slider(label, v, lo, hi, '%d'); imgui.PopItemWidth(); tip(t); return ch, nv;
 end
 local function radios(id, cur, opts, t)               -- (one choice of several, on a line)
     for i, o in ipairs(opts) do
@@ -123,7 +125,7 @@ local function tab_window(env, s)
 
     head('Look');
     local t = { s.title };
-    imgui.PushItemWidth(W);
+    imgui.PushItemWidth(W());
     if (imgui.InputText('Title##mmn_title', t, 24)) then s.title = t[1]:gsub('[^%a ]', ''); env.save(); end
     imgui.PopItemWidth();
     tip('In the game\'s window-title letters (A to Z). Leave it empty for none.');
@@ -175,7 +177,7 @@ end
 local function tab_map(env, s, plugin)
     if (not plugin.loaded()) then imgui.TextColored({ 1, 0.5, 0.4, 1 }, 'The Minimap plugin is not loaded (/load minimap).'); end
     head('Zoom and turning');
-    local ch, v = fslider('Zoom in this zone##mmn_zoom', tonumber(env.zone and s.zoom[tostring(env.zone)]) or main_val('zoom', 1), 0.1, 6.0, '%.2f',
+    local ch, v = fslider('Zoom in this zone##mmn_zoom', tonumber(env.zone and s.zoom[tostring(env.zone)]) or tonumber(s.default_zoom) or 1, 0.1, 6.0, '%.2f',
         'Remembered for each zone. The zoom buttons and the mouse wheel over the map change it too.');
     if (ch) then
         set_ini('main', 'zoom', v);             -- (the addon sends the plugin its zoom)
@@ -199,7 +201,7 @@ local function tab_map(env, s, plugin)
     if (s.border) then
         imgui.Indent();
         local hx = { s.border_color };
-        imgui.PushItemWidth(110);
+        imgui.PushItemWidth(em(110));
         if (imgui.InputText('Colour (hex)##mmn_bcol', hx, 10)) then
             s.border_color = hx[1]:gsub('^#', ''):upper();
             if (env.hex_color(s.border_color)) then env.save(); end
@@ -284,7 +286,7 @@ local function tab_big(env, s)
     if (ch) then s.big_bind = v; env.save(); end
     local label = ui.capture and 'Press a key or button (Esc: none)'
         or ((s.big_pad or -1) >= 0 and ('Button: ' .. (PAD[s.big_pad] or tostring(s.big_pad))) or ('Key: ' .. vk_name(s.big_key or 0)));
-    if (imgui.Button(label .. '##mmn_bigkey', { W, 0 })) then ui.capture = not ui.capture; end
+    if (imgui.Button(label .. '##mmn_bigkey', { W(), 0 })) then ui.capture = not ui.capture; end
     tip('Click, then press a key or a controller button. A key still reaches the chat line while you type.');
     imgui.SameLine();
     if (imgui.Button('Open / close##mmn_bigopen') and env.run) then env.run('/xm big'); end
@@ -347,11 +349,20 @@ local function tab_status(env)
     tip('Its time a frame (the DLL\'s and the addon\'s), said in the chat log after ten seconds. Play as usual meanwhile.');
 end
 
+-- the settings saved once a change is done (a slider let go, a text field left), not at each step of it
+local pending, real_save = false, nil;
+local function flush(force)
+    if (pending and real_save ~= nil and (force or not imgui.IsAnyItemActive())) then pending = false; real_save(); end
+end
+-- (at unload: a change still being made saved now)
+function ui.flush() flush(true); end
 function ui.draw(env)
-    if (not ui.open[1]) then ini = nil; return; end
+    if (not ui.open[1]) then ini = nil; flush(true); return; end
+    real_save = env.save;
+    env = setmetatable({ save = function () pending = true; end }, { __index = env });
     local s, plugin = env.s, env.plugin;
     if (ini == nil) then ini = plugin.read_ini() or T{}; end
-    imgui.SetNextWindowSize({ 470, 600 }, ImGuiCond_FirstUseEver or 4);
+    imgui.SetNextWindowSize({ em(470), em(600) }, ImGuiCond_FirstUseEver or 4);
     if (imgui.Begin(('ximap %s###mmn_settings'):fmt(env.version), ui.open, ImGuiWindowFlags_NoCollapse or 0)) then
         if (imgui.BeginTabBar('##mmn_tabs')) then
             if (tab('Window')) then tab_window(env, s); imgui.EndTabItem(); end
@@ -365,6 +376,7 @@ function ui.draw(env)
     end
     imgui.End();
     ui.drag(env);
+    flush(false);
 end
 
 -- the map, dragged where it should be: a see-through ImGui window over it while the settings window is open (not
@@ -378,9 +390,13 @@ function ui.drag(env)
     if (not dragging) then imgui.SetNextWindowPos({ px, py }, ImGuiCond_Always or 1); end
     imgui.SetNextWindowSize({ w, h }, ImGuiCond_Always or 1);
     imgui.SetNextWindowBgAlpha(0.25);
+    local minsz = ImGuiStyleVar_WindowMinSize ~= nil;   -- (its size the map's, however small, whatever ImGui's scale)
+    if (minsz) then imgui.PushStyleVar(ImGuiStyleVar_WindowMinSize, { 1, 1 }); end
     local flags = bit.bor(ImGuiWindowFlags_NoTitleBar or 1, ImGuiWindowFlags_NoResize or 2, ImGuiWindowFlags_NoScrollbar or 8,
         ImGuiWindowFlags_NoSavedSettings or 256, ImGuiWindowFlags_NoCollapse or 32);
-    if (imgui.Begin('##mmn_drag', nil, flags)) then
+    local open = imgui.Begin('##mmn_drag', nil, flags);
+    if (minsz) then imgui.PopStyleVar(); end
+    if (open) then
         local lines, line = {}, '';
         for word in ('Drag to move the map'):gmatch('%S+') do   -- (wrapped at its spaces to the map's width)
             local try = line == '' and word or (line .. ' ' .. word);

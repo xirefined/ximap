@@ -20,8 +20,16 @@
 *   /xm compass replace | keep     the window in the game's compass's place, instead of it, or not
 *   /xm time on | off | place on | off | text <0.4..2>   the day and time, where you are, and the text's size
 *   /xm zone on | off | zonepad <n>   the zone's name above the map, and the room around it (-1: the padding's)
+*   /xm zonewrap on | off     a long zone name wrapped (else cut)
+*   /xm moon on | off         the moon's phase after the time
 *   /xm effect game | fade | instant   how it opens and closes (with the game's Window Effect on)
 *   /xm frame <0..1>          the window's own opacity (0: no window, only what is in it)
+*   /xm big                   the big map, open or closed
+*   /xm trackdist on | off    the distance to the tracked target beside its name (measured by xirange)
+*   /xm points on | off       the game's map points (home points, survival guides, zone changes)
+*   /xm follow on | off       the game's own map screen: your marker kept live while it is open
+*   /xm shiftdrag on | off    Shift + drag moves the map, the settings window closed
+*   /xm perf                  ximap's time a frame, measured for ten seconds
 *   /xm on | off              ximap on or off (off: the plugin draws its map itself again)
 *
 * Files: ximap-<version>.dll, mmn_*.lua. The window's pieces are read from the game's own files (its ROM
@@ -30,7 +38,7 @@
 
 addon.name      = 'ximap';
 addon.author    = 'petreman';
-addon.version   = '0.24.1';
+addon.version   = '0.24.2';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = 'https://github.com/petreman/ximap';
 
@@ -107,7 +115,7 @@ ffi.cdef[[
     void mmn_track_name(const char* name);
     void mmn_track(int on, float u, float v, uint32_t colour);
     void mmn_points(int n, const float* uv, const int* icon, float k);
-    int mmn_map_follow(uintptr_t obj);
+    int mmn_map_follow(uintptr_t obj, int map);
     int mmn_map_point(double* out, int n);
     void mmn_turn(int turn);
     void mmn_style(float radius, uint32_t border, float border_w, float vignette);
@@ -190,7 +198,7 @@ local dllname = ('ximap-%s.dll'):fmt(addon.version);
 local zone = nil;
 -- the moon's phase from the time: how full (0..100) and waxing; Vana'diel time 25 times Earth's from 2002-01-01
 -- 00:00 JST (Vana'diel year 886), the moon a cycle of 84 Vana'diel days, full at its start
-function moon_phase()
+local function moon_phase()
     local m = math.floor((os.time() - 1009810800) * 25 / 60) + 886 * 518400;   -- (Vana'diel minutes)
     local d = (math.floor(m / 1440) + 26) % 84;
     if (d >= 42) then return math.floor(100 * (d - 42) / 42 + 0.5), true; end
@@ -213,14 +221,14 @@ local function say(m) print(chat.header(addon.name):append(chat.message(m))); en
 local function warn(m) print(chat.header(addon.name):append(chat.error(m))); end
 local function save() settings.save(); end
 
+-- older versions' DLLs in the addon's folder, removed (those not loaded: a loaded one is pinned until the game closes)
 local function remove_old_dlls()
-    local major, minor = addon.version:match('^(%d+)%.(%d+)');
-    major, minor = tonumber(major) or 0, tonumber(minor) or 0;
-    for mi = 0, minor do
-        for pa = 0, 199 do
-            local v = ('%d.%d.%d'):fmt(major, mi, pa);
-            if (v ~= addon.version) then os.remove(('%s\\ximap-%s.dll'):fmt(dir, v)); end
-        end
+    local ok, files = pcall(function () return ashita.fs.get_directory(dir .. '\\', '.*\\.dll$'); end);   -- (the DLLs; ours told by name)
+    if (not ok or type(files) ~= 'table') then return; end
+    for _, f in ipairs(files) do
+        local name = tostring(f):gsub('^.*[\\/]', '');
+        local v = name:match('^ximap%-(%d+%.%d+%.%d+)%.dll$');
+        if (v ~= nil and v ~= addon.version) then os.remove(('%s\\%s'):fmt(dir, name)); end
     end
 end
 
@@ -290,6 +298,13 @@ local function apply_config(alpha)
     lib.mmn_turn(s.turn == 'camera' and 1 or 0);
 end
 
+-- the small map's scale for the plugin and its place (screen pixels), as set (not the compass's place); the plugin
+-- told the larger side: its square then covers all a rectangle shows
+local function small_place()
+    local kk = k();
+    local bx, by, bw, bh = layout_box();
+    return math.max(bw, bh) * kk / plugin.MASK, math.floor(bx * kk + 0.5), math.floor(by * kk + 0.5);
+end
 -- the plugin told where the map is and how large (in screen pixels), when that changed
 local function place()
     if (st.cw == 0 or not plugin.loaded()) then return; end
@@ -306,10 +321,7 @@ local function place()
         s.x, s.y = math.floor(px / kk + 0.5), math.floor(py / kk + 0.5);
         save();
     end
-    -- (the plugin told the larger side: its square then covers all a rectangle shows)
-    local bx, by, bw, bh = layout_box();
-    local scale = math.max(bw, bh) * kk / plugin.MASK;
-    local px, py = math.floor(bx * kk + 0.5), math.floor(by * kk + 0.5);
+    local scale, px, py = small_place();
     if (s.replace_compass) then                 -- (where the DLL put it, in the compass's place)
         local o = ffi.new('double[3]'); lib.mmn_placed(o, 3);
         if (o[2] > 0) then px, py = math.floor(o[0] * kk + 0.5), math.floor(o[1] * kk + 0.5); end
@@ -380,8 +392,8 @@ local function status_lines()
     out[#out + 1] = gp[0] ~= 0 and ('The Minimap plugin\'s map built faster (its pixels set directly): %d pixels so far, %d left to GDI+.'):fmt(gp[1], gp[2])
         or 'The Minimap plugin\'s map building is as the plugin does it (minimap.dll not loaded, or not as known).';
     local hv = ffi.new('char[24]'); lib.mmn_hdui_version(hv, 24);
-    out[#out + 1] = ei[5] == -1 and 'hdui\'s shared state: none (hdui 0.12.3 or later not loaded).'
-        or ('hdui %s\'s shared state: %s.'):fmt(ffi.string(hv), ei[5] == 2 and ('live, timing the Window Effect (%d steps, %d a second): used') :fmt(ei[0], ei[6])
+    out[#out + 1] = ei[5] == -1 and 'xihdui\'s shared state: none (xihdui not loaded).'
+        or ('xihdui %s\'s shared state: %s.'):fmt(ffi.string(hv), ei[5] == 2 and ('live, timing the Window Effect (%d steps, %d a second): used') :fmt(ei[0], ei[6])
             or ei[5] == 1 and 'live, the Window Effect the game\'s' or 'not live (off or unloaded)');
     if (ei[5] >= 0) then out[#out + 1] = ('  (its length %d, the game\'s %d; its frame %d)'):fmt(ei[8], ei[7], ei[9]); end
     out[#out + 1] = ('Window Effect length %d steps (%s); its length %s, the opening\'s call %s%s.'):fmt(ei[0],
@@ -420,6 +432,17 @@ local function make_sounds()
         if (ashita.fs.exists(spw) and lib.mmn_make_wav(spw, dir .. '\\hover.wav', 48000) == 0) then s.hover = 'hover.wav'; save(); end
     elseif (s.hover == '' and ashita.fs.exists(dir .. '\\hover.wav')) then s.hover = 'hover.wav'; save(); end
     if (s.click == '' and ashita.fs.exists(dir .. '\\click.wav')) then s.click = 'click.wav'; save(); end
+end
+
+-- (xihdui's HD pictures of the map's orbs, markers and arrow, for drawing them on the screen, where it does not):
+-- its pack, told to the DLL at load and every five seconds after (the DLL reads it again when it was rebuilt)
+local hd_at = nil;
+local function hd_pack()
+    hd_at = os.clock();
+    local hd = AshitaCore:GetInstallPath():gsub('[\\/]$', '') .. '\\addons\\';   -- (xihdui's folder; hdui was its old name)
+    for _, f in ipairs({ 'xihdui\\hdui_textures.bin', 'hdui\\hdui_textures.bin' }) do
+        if (ashita.fs.exists(hd .. f)) then lib.mmn_hd_pack(hd .. f); return; end
+    end
 end
 
 -- settings saved by older versions, brought up to date (at load, and when another character's are loaded)
@@ -467,17 +490,12 @@ ashita.events.register('load', 'mmn_load', function ()
     st.ffxi = game_dir();
     local sh = ffi.new('int[1]');
     st.dat = lib.mmn_dat_load(st.ffxi, sh); st.sheets = sh[0];
-    -- (hdui's HD pictures of the map's orbs, markers and arrow, for drawing them on the screen, where hdui does not)
-    local hd = AshitaCore:GetInstallPath():gsub('[\\/]$', '') .. '\\addons\\';   -- (xihdui's pictures; hdui was its old name)
-    for _, f in ipairs({ 'xihdui\\xihdui_textures.bin', 'xihdui\\hdui_textures.bin', 'hdui\\hdui_textures.bin' }) do
-        if (ashita.fs.exists(hd .. f)) then lib.mmn_hd_pack(hd .. f); break; end
-    end
+    hd_pack();
     make_sounds();
     -- the game's sound-effect volume: read from its click as it plays it (and kept, for before it plays one)
     if (s.sound_vol <= 0) then lib.mmn_sound_volume(s.sound_vol); end
     apply_config(1);
-    zone = AshitaCore:GetMemoryManager():GetParty():GetMemberZone(0);
-    if (zone ~= nil and zone ~= 0) then control.zone_in(s, zone, plugin.command); end
+    zone = AshitaCore:GetMemoryManager():GetParty():GetMemberZone(0);   -- (its zoom sent with the first frame)
     local mc = false;
     pcall(function () mc = AddonManager ~= nil and AddonManager:IsLoaded('minimapcontrol'); end);
     if (mc) then warn('minimapcontrol is loaded too: both would hide and show the map. Unload it (/addon unload minimapcontrol); ximap does what it did.'); end
@@ -485,18 +503,23 @@ ashita.events.register('load', 'mmn_load', function ()
 end);
 
 ashita.events.register('unload', 'mmn_unload', function ()
-    track.unload();                           -- (xirange told nothing is tracked)
+    track.unload(); ui.flush();               -- (xirange told nothing is tracked; a setting being changed, saved)
     if (lib == nil) then return; end
     if (lib.mmn_uninstall() == 0) then
         say('ximap is off. Another addon hooked the game\'s graphics after it, so a jump to the next hook stays in its place (no work of its own) until that addon is gone or ximap loads again.');
     end
     lib = nil;
-    -- the plugin's own opacities back (ximap may have faded it out), and its map where it was put (replacing
-    -- the compass, ximap had moved it there)
+    -- the plugin's own opacities back (ximap may have faded it out), and its map the small map's: where it was put
+    -- (replacing the compass, ximap had moved it there), its size and its zoom (the big map open, the plugin drew at
+    -- the big map's)
     local o = s.opacity;
     AshitaCore:GetPluginManager():RaiseEvent('minimap', struct.pack('Lffffff', 0x01, o.map, 0, o.arrow, o.monsters, o.npcs, o.players):totable());
-    if (s.replace_compass and s.x >= 0 and s.y >= 0 and st.cw > 0) then
-        plugin.command(('/minimap pos %d %d'):fmt(math.floor(s.x * k() + 0.5), math.floor(s.y * k() + 0.5)));
+    if (s.x >= 0 and s.y >= 0 and st.cw > 0 and plugin.loaded()) then
+        local scale, px, py = small_place();
+        if (sent.scale == nil or math.abs(sent.scale - scale) > 1e-4) then plugin.command(('/minimap scale %.4f %.4f'):fmt(scale, scale)); end
+        if (sent.x ~= px or sent.y ~= py) then plugin.command(('/minimap pos %d %d'):fmt(px, py)); end
+        local zs = zooms();
+        if (sent_zoom == nil or math.abs(sent_zoom - zs) > 0.004) then plugin.command(('/minimap zoom %.2f'):fmt(zs)); end
     end
 end);
 
@@ -504,12 +527,10 @@ ashita.events.register('packet_in', 'mmn_packet_in', function (e)
     if (s == nil) then return; end
     track.packet_in(e);
     if (e.id == control.ZONE_OUT) then
-        if (control.zone_out(s, zone, plugin.read_ini)) then save(); end
         if (lib ~= nil) then lib.mmn_label_forget(); lib.mmn_zoning(1); end   -- (the old zone's line not shown in the new one; the game's
         -- own line, drawn for a moment without its compass while zoning, kept hidden replacing it, until the compass is back)
     elseif (e.id == control.ZONE_IN) then
         zone = struct.unpack('H', e.data, 0x30 + 1);
-        control.zone_in(s, zone, plugin.command);
         if (lib ~= nil) then lib.mmn_zoning(1); end   -- (and arriving: the game's compass kept hidden till it is drawn in the canvas)
         sent_zoom = nil;                         -- (the plugin's zoom sent again, as the maps want it here)
     end
@@ -574,7 +595,8 @@ present = function ()
     end
     buttons.update(lib, s, map_shown, control.menu_name());
     track.update(lib, s, zone);
-    if (s.map_follow ~= false and control.map_open()) then track.map_follow(lib); end   -- (the game's map screen: you live)
+    if (s.map_follow ~= false) then track.map_follow(lib, zone, control.menus()); end   -- (the game's map screen: you live)
+    if (os.clock() - (hd_at or 0) > 5) then hd_pack(); end   -- (xihdui's pack: rebuilt, read again)
     lib.mmn_compass(s.compass and (s.compass_north and 2 or 1) or 0, s.compass_size or 1, s.track_size or 1);
     lib.mmn_text_size(s.text_size or 1);
     local zn = s.zone_name and zone_text(zone) or '';
@@ -650,7 +672,7 @@ local function map_rect()
     return { x = o[0] * kk, y = o[1] * kk, w = o[2] * kk, h = (o[3] > 0 and o[3] or o[2]) * kk, r = (s.radius or 0) * kk };
 end
 local has_keys = pcall(function () return ffi.C.GetKeyState; end);   -- (Windows; the tests: shift_down stood in)
-local function shift_down() if (not has_keys) then return shift_stand_in == true; end return ffi.C.GetKeyState(0x10) < 0; end
+local function shift_down() if (not has_keys) then return control.shift_stand_in == true; end return ffi.C.GetKeyState(0x10) < 0; end
 -- Shift + drag on the map moves it (when that is on, the settings window closed, not replacing the compass): the press,
 -- the moves and the release are the map's, the game sees none of them
 local shift_drag = nil;
@@ -747,5 +769,5 @@ ashita.events.register('command', 'mmn_command', function (e)
     elseif (c == 'text' and tonumber(v)) then s.text_size = math.max(0.4, math.min(2, tonumber(v))); save();
     elseif (c == 'compass' and (v == 'on' or v == 'off' or v == 'north')) then s.compass = v ~= 'off'; s.compass_north = v == 'north'; save();
     elseif (c == 'title' and v ~= nil) then s.title = v == 'none' and '' or table.concat(args, ' ', 3):gsub('[^%a ]', ''); save();
-    else say('/xm, /xm status, /xm on | off, /xm size <n>, /xm height <n> | square, /xm pad <n>, /xm title <word> | none, /xm radius <n>, /xm vignette <0..1>, /xm border <RRGGBB> | off, /xm turn north | me | camera, /xm buttons on | off, /xm compass on | north | off | replace | keep, /xm frame <0..1>, /xm text <0.4..2>, /xm effect game | fade | instant, /xm time on | off, /xm place on | off, /xm moon on | off, /xm zone on | off, /xm zonepad <n> | -1, /xm zonewrap on | off, /xm perf, /xm big'); end
+    else say('/xm, /xm status, /xm on | off, /xm size <n>, /xm height <n> | square, /xm pad <n>, /xm title <word> | none, /xm radius <n>, /xm vignette <0..1>, /xm border <RRGGBB> | off, /xm turn north | me | camera, /xm buttons on | off, /xm compass on | north | off | replace | keep, /xm frame <0..1>, /xm text <0.4..2>, /xm effect game | fade | instant, /xm time on | off, /xm place on | off, /xm moon on | off, /xm zone on | off, /xm zonepad <n> | -1, /xm zonewrap on | off, /xm trackdist on | off, /xm points on | off, /xm follow on | off, /xm shiftdrag on | off, /xm perf, /xm big'); end
 end);

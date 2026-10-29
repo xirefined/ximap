@@ -1,5 +1,5 @@
 --[[
-* ximap - the zoom buttons (below the map, or above it): the mouse over them (hover, press, release), the zoom they change
+* ximap - the zoom buttons (below the map): the mouse over them (hover, press, release), the zoom they change
 * (the plugin's, kept for the zone), and the game's own sounds: one when the mouse comes onto a button, one when it
 * is pressed.
 --]]
@@ -47,7 +47,7 @@ local function zoom(env, i, quiet, which, from)
     local t = env.ini();
     local step = (t and t.main and tonumber(t.main.zoom_step)) or s.zoom_step;
     which = which or 'zoom';
-    local z = (env.zone and s[which][tostring(env.zone)]) or from or (t and t.main and tonumber(t.main.zoom)) or s.default_zoom or 1;
+    local z = (env.zone and s[which][tostring(env.zone)]) or from or s.default_zoom or 1;   -- (not minimap.ini's: maybe the big map's)
     z = tonumber(z) or 1;
     z = math.max(0.1, math.min(6, z + (i == 1 and step or -step)));
     z = math.floor(z * 100 + 0.5) / 100;

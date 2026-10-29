@@ -190,6 +190,7 @@ end
 events.command({ command = '/xm status', blocked = false })
 events.packet_in({ id = 0x00B }); events.packet_in({ id = 0x00A, data = '' })
 check("zoning out: the old line forgotten, the DLL told (the game's line kept hidden till the compass is back)", label_forgets == 1 and zoning_sent == 1)
+check("zoning: the zone's zoom ximap's own (minimapcontrol's 2, not minimap.ini's 1.5, maybe the big map's)", settings_obj.zoom['249'] == 2)
 for _ = 1, 2 do events.d3d_present() end
 local before = #commands
 events.mouse({ message = 0x200, x = 125, y = 205, blocked = false }); events.d3d_present()
@@ -202,7 +203,7 @@ local up = { message = 0x202, x = 125, y = 205, blocked = false }; events.mouse(
 local zc = commands[#commands]
 check('the click is the game\'s own', played and played[2] == 1)
 check('plus zooms in a step, for the zone', up.blocked and #commands == before + 1 and zc:match('^/minimap zoom') ~= nil)
-check('... by the plugin\'s wheel step (0.1: the zone\'s 1.50, as the stand-in settings window left it, to 1.60)', zc == '/minimap zoom 1.60')
+check('... by the plugin\'s wheel step (0.1: the zone\'s 2.00, from minimapcontrol, to 2.10)', zc == '/minimap zoom 2.10')
 local away = { message = 0x201, x = 500, y = 500, blocked = false }; events.mouse(away)
 check('a click elsewhere is the game\'s', away.blocked == false)
 do                                               -- Shift + drag on the map, the settings window closed
@@ -210,7 +211,7 @@ do                                               -- Shift + drag on the map, the
     events.command({ command = '/xm', blocked = false }); ui.open[1] = false
     local plain = { message = 0x201, x = 260, y = 1344, blocked = false }; events.mouse(plain); events.mouse({ message = 0x202, x = 260, y = 1344, blocked = false })
     check('a press on the map, Shift up or the option off: the game\'s', plain.blocked == false)
-    shift_stand_in = true
+    package.loaded["mmn_control"].shift_stand_in = true
     local off = { message = 0x201, x = 260, y = 1344, blocked = false }; events.mouse(off)
     check('Shift down, the option off: the game\'s', off.blocked == false)
     events.mouse({ message = 0x202, x = 260, y = 1344, blocked = false })
@@ -222,7 +223,7 @@ do                                               -- Shift + drag on the map, the
     events.d3d_present()
     check('Shift + drag: the map\'s, the game sees none of it', down.blocked and mv.blocked and up.blocked)
     check('... moved by the drag (38 px: 10 units)', cfg.layout and cfg.layout[1] == before[1] + 10 and cfg.layout[2] == before[2] + 10)
-    shift_stand_in = false; ui.open[1] = was
+    package.loaded["mmn_control"].shift_stand_in = false; ui.open[1] = was
 end
 -- the mouse wheel over the map (placed at 15, 300, 107 canvas texels: on screen 57..464, 1140..1547)
 do
@@ -332,8 +333,8 @@ check('/xm moon on: the moon sent, 0..100', cfg.moon and cfg.moon[1] == 1 and cf
 do                                               -- the moon's phase: full at the cycle's start, new halfway (Vana'diel days)
     local real = os.time
     os.time = function () return 1009810800 + math.floor((46 * 1440) * 60 / 25) end   -- (day 46: (886 * 360 + 46 + 26) % 84 = 0)
-    local p, w = moon_phase(); os.time = real
-    check('the moon: 100% at its cycle\'s start', p == 100 and w == false)
+    events.d3d_present(); os.time = real
+    check('the moon: 100% at its cycle\'s start', cfg.moon[2] == 100 and cfg.moon[3] == 0)
 end
 events.command({ command = '/xm moon off', blocked = false }); events.d3d_present()
 do                                               -- the big map: /xm big, open and closed; the small map stays
@@ -411,7 +412,7 @@ do
     events.command({ command = '/xm frame 1', blocked = false })   -- (left at 0 above: no window, no effect)
     ui.open[1] = false; effect_step = 25; events.d3d_present()
     check('Window Effect: shown, the DLL told to open it', effect_sent and effect_sent[1] == 1 and effect_sent[2] == 1 and cfg.alpha == 1)
-    ctl.menu_stand_in = 'inventor'; events.d3d_present()
+    ctl.menu_stand_in = 'inventor'; local t = os.clock(); while os.clock() - t < 0.06 do end; events.d3d_present()   -- (the rules: twenty times a second)
     check('... a menu its rule hides: the DLL told to close it, the map kept while it does', effect_sent[2] == 0 and cfg.alpha == 1)
     effect_step = 0; events.d3d_present()
     check('... closed: hidden', effect_sent[2] == 0 and cfg.alpha == 0)
@@ -419,7 +420,7 @@ do
     check('/xm effect fade: the DLL\'s effect off (the fade here)', effect_sent[1] == 0)
     events.command({ command = '/xm effect game', blocked = false }); events.command({ command = '/xm frame 0', blocked = false }); events.d3d_present()
     check('the window\'s opacity 0: no effect (at once)', effect_sent[1] == 0)
-    events.command({ command = '/xm frame 1', blocked = false }); ctl.menu_stand_in = nil; effect_step = 25; events.d3d_present()
+    events.command({ command = '/xm frame 1', blocked = false }); ctl.menu_stand_in = nil; effect_step = 25; t = os.clock(); while os.clock() - t < 0.06 do end; events.d3d_present()
     local all = ''; local rp = print; print = function (m) all = all .. tostring(m) .. '\n' end
     events.command({ command = '/xm status', blocked = false }); print = rp
     check('/xm status: the last time it hid, and why', all:find('Last hidden', 1, true) ~= nil and all:find('by its rules', 1, true) ~= nil)
@@ -484,7 +485,45 @@ do   -- the tracked target's distance, from xirange's shared block (here a stand
     check('... not tracking: track_req 0', u[13] == 0)
     tr._xr.p = nil
 end
+local function tick() local t = os.clock(); while os.clock() - t < 0.06 do end; events.d3d_present() end   -- (the rules: twenty times a second)
+do   -- the game's map screen: its marker kept live only on the player's own map (a stand-in map object, its map at +0xFC)
+    local tr, ctl, mem = package.loaded['mmn_track'], package.loaded['mmn_control'], ashita.memory
+    local saved = { find = mem.find, read_uint32 = mem.read_uint32, read_int32 = mem.read_int32 }
+    local shown = 3
+    mem.find = function () return 0x1000 end
+    mem.read_uint32 = function (a) return (a == 0x1001 and 0x3000) or (a == 0x3000 and 0x4000) or 0 end
+    mem.read_int32 = function (a) return a == 0x4000 + 0xFC and shown or 0 end
+    tr._mp_pts.g = nil; tr._mp_pts.tries = 0; tr._mp_pts.looked = -10
+    local function at(menu) ctl.menu_stand_in = menu; cfg.follow = nil; tick(); tick(); return cfg.follow end
+    at('menuwind')
+    check('the map screen opened from the menu: followed', at('map') == 0x4000)
+    shown = 4
+    check('... another map shown on it: not', at('map') == nil)
+    shown = 3; at('cnqframe')
+    check('the region map: not', cfg.follow == nil)
+    check('a map opened from the region map: not', at('map') == nil)
+    check("Wide Scan's list: not", at('scanlist') == nil)
+    ctl.menu_stand_in = nil; tick()
+    for k, f in pairs(saved) do mem[k] = f end
+    tr._mp_pts.g = nil
+end
+do   -- replacing the compass: the menus still followed (the big map hides on the game's map screen)
+    local ctl = package.loaded['mmn_control']
+    compass_seen = 1.0
+    events.command({ command = '/xm compass replace', blocked = false }); events.command({ command = '/xm big', blocked = false }); tick()
+    local open = big_sent[1] == 1
+    ctl.menu_stand_in = 'map'; tick()
+    check('replacing the compass, the game\'s map screen open: the big map hidden', open and big_sent[1] == 0)
+    ctl.menu_stand_in = nil; tick()
+    events.command({ command = '/xm compass keep', blocked = false }); tick()
+end
+local unload_from = #commands                    -- (the big map left open: unloading, the plugin back at the small map's)
 events.unload()
+do
+    local sc, zm = nil, nil
+    for i = unload_from + 1, #commands do sc = tonumber(commands[i]:match('^/minimap scale ([%d.]+)')) or sc; zm = commands[i]:match('^/minimap zoom (.+)') or zm end
+    check('unloaded with the big map open: the plugin told the small map\'s size and zoom', big_sent[1] == 1 and sc and math.abs(sc - 95 * 3840 / 1010 / 200) < 1e-3 and zm ~= nil)
+end
 check('the status read with its room given', status_room == 16)
 check('unloaded', true)
 ffi.load = real_load

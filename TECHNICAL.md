@@ -52,7 +52,9 @@ sets it each frame as the game does (`mmn_map_follow`): the code that sets it is
 ?? ?? 85 C0 66 C7 86 74 06 00 00 9F 00`: the actors' object, the call for the player's actor; 0x48 on, the call for the
 player's map position), the map position written into the marker (+0x67A, +0x67C of the map object, for its map at
 +0xFC) and the facing into +0x688 (the actor's vtable 0x1C0, its +4). Nothing else of the screen's (its cursor, its
-view) is touched.
+view) is touched. Only on the player's own map: the map screen itself (not the region map or Wide Scan's list), opened
+from the menu (not from the region map, which can show another zone's), while it still shows the map (+0xFC) it showed
+as it opened, in the same zone; the DLL checks that index again before it calls the game.
 
 The game's map points ("The game's map points" in `/xm`, Map, or `/xm points on | off`; on by default; "Point icon
 size" beside it): the list the game's own map screen draws from, read from the game's memory. Its map object is a
@@ -175,8 +177,8 @@ draws them in HD); which dot is which is told by the colour the plugin gives eac
 or the game's map screen's ("My arrow" in `/xm`, Map): its red orb (`marker`) with the tracking arrow on its edge
 pointing as you face, on both maps. It is as long as the plugin's arrow, so "My arrow size" sizes it too. hdui draws its HD art only in
 the game's interface canvas, and the maps are drawn on the screen: ximap reads hdui's HD pictures of the orbs
-and markers from xihdui's own pack (`addons\xihdui\xihdui_textures.bin`, or hdui's older folder and name; by the same hash it keys them by) and draws
-those, when hdui has them. The small map stays as it is. Its zoom is its own, kept for
+and markers from xihdui's own pack (`addons\xihdui\hdui_textures.bin`, or hdui's older folder; by the same hash it keys them by) and draws
+those, when hdui has them (read again when xihdui rebuilds its pack). The small map stays as it is. Its zoom is its own, kept for
 each zone (until set, half the small map's); the mouse wheel over it changes it. While it is open the plugin draws at the
 zoom of the two that shows more, and each map is cropped and scaled from that. Its key is not seen by the game, except
 while the chat line is open (a button never is).
@@ -185,7 +187,8 @@ The Minimap plugin builds each zone's map bitmap a pixel at a time through GDI+ 
 the Remapster maps (2048x2048, through Pivot), about 350 ms on the game's thread at every zone-in. ximap
 patches only the plugin's own imports of three GDI+ calls (`dll\gdiphook.h`): its 32-bit map bitmaps get memory of
 ximap's, and each pixel is written straight into it (about 15 ms for a 2048x2048 map; `tests\test_gdip.exe`
-checks it pixel for pixel against GDI+'s own). `/xm status` says whether it is on.
+checks it pixel for pixel against GDI+'s own). `/xm status` says whether it is on. The plugin unloaded and loaded
+again (`/unload minimap`, `/load minimap`), it is patched again within a few seconds.
 
 ## Build, install and release from source
 

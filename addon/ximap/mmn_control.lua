@@ -79,11 +79,11 @@ local function matches(name, list)
 end
 
 -- what the menus show (as minimapcontrol works it out)
-local state = { menu = nil, any = false, map = false, window = false, main = false, command = false, auction = false };
+local state = { menu = nil, before = nil, any = false, map = false, window = false, main = false, command = false, auction = false };
 local function update_menus()
     local now = menu_name();
     if (now == state.menu) then return; end
-    state.menu = now;
+    state.before, state.menu = state.menu, now;
     local config, helpdesk = now:match(M.config_menu) ~= nil, now:match(M.helpdesk_menu) ~= nil;
     if (now == '') then state.any = false; end
     if (now:match(M.menu1) or now:match(M.menu2)) then state.any = true; end
@@ -114,14 +114,18 @@ local function mounted()
     for _, b in pairs(AshitaCore:GetMemoryManager():GetPlayer():GetBuffs()) do if (b == 252) then return true; end end
     return false;
 end
+-- (the claims: the whole monster part of the entity list, so looked at four times a second, not with every rules check)
+local claim = { at = -1, was = false };
 local function fighting(ent, party, me)
     if (ent:GetStatus(me) == 1) then return true; end
+    if (os.clock() - claim.at < 0.25) then return claim.was; end
+    claim.at, claim.was = os.clock(), false;
     local ids = {};
     for i = 0, 17 do if (party:GetMemberIsActive(i) == 1) then ids[party:GetMemberServerId(i)] = true; end end
     for i = 1, 0x3FF do                                  -- (monsters: the first part of the entity list)
         if (bit.band(ent:GetSpawnFlags(i), 0x10) ~= 0 and ent:GetHPPercent(i) > 0) then
             local c = ent:GetClaimStatus(i);
-            if (c ~= nil and c ~= 0 and ids[bit.band(c, 0xFFFFFFFF)]) then return true; end
+            if (c ~= nil and c ~= 0 and ids[bit.band(c, 0xFFFFFFFF)]) then claim.was = true; return true; end
         end
     end
     return false;
@@ -150,24 +154,28 @@ function control.visible(s)
     return true;
 end
 
--- twenty times a second: the fade (0..1) toward shown or hidden, and the plugin's opacities with it (sent only when
--- they change). force: shown whatever the rules say (the settings window is open)
-local fade, sent, last = 1, nil, 0;
+-- twenty times a second: the menus' state and the rules looked at, the fade (0..1) toward shown or hidden, and the
+-- plugin's opacities with it (sent only when they change). force: shown whatever the rules say (the settings window
+-- is open)
+local fade, sent, last, ruled = 1, nil, 0, true;
 -- instant: the map comes and goes at once (not faded: the game's Window Effect off, or the window opening and closing
--- as the game's in the DLL, or at once as chosen). shown_by: when not nil,
--- how much it shows (0..1), whatever the rules (the game's compass replaced: as much as the compass, as it animates).
+-- as the game's in the DLL, or at once as chosen): the fade, not the rules, then every frame. shown_by: when not nil,
+-- how much it shows (0..1), whatever the rules (the game's compass replaced: as much as the compass, as it animates);
+-- the menus are still followed (the big map hidden on the game's map screen, its marker kept live there).
 -- hold: the plugin's map kept drawn whatever the fade (the window closing with the game's Window Effect: the map
 -- places it)
 function control.update(s, force, instant, shown_by, hold)
     local t = os.clock();
-    if (t - last < 0.05 and not instant) then return fade; end
-    last = t;
+    local due = t - last >= 0.05;
+    if (not due and not instant) then return fade; end
+    if (due) then last = t; update_menus(); end
     if (shown_by ~= nil and not force) then
         fade = math.max(0, math.min(1, shown_by));
     else
-        local shown = force or control.visible(s);
-        local step = instant and 1 or 0.4;
-        fade = math.max(0, math.min(1, fade + (shown and step or -step)));
+        if (due and not force) then ruled = control.visible(s); end
+        local shown = force or ruled;
+        if (instant) then fade = shown and 1 or 0;
+        else fade = math.max(0, math.min(1, fade + (shown and 0.4 or -0.4))); end
     end
     local o, f = s.opacity, hold and 1 or fade;
     local now = { o.map * f, 0, o.arrow * f, o.monsters * f, o.npcs * f, o.players * f };
@@ -183,20 +191,13 @@ end
 function control.resend() sent = nil; end
 -- the name of the game's window that has the cursor ('' for none)
 function control.menu_name() return menu_name(); end
+-- as last looked at (twenty times a second): that window's name, and the one's that had the cursor before it
+function control.menus() return state.menu or '', state.before or ''; end
 -- the game's map screen (or its region map, or Wide Scan's list) open
 function control.map_open() return state.map == true; end
 
--- the zoom for each zone: set when entering a zone, and the plugin's own (minimap.ini) kept when leaving it
-function control.zone_in(s, zone, command)
-    local z = s.zoom[tostring(zone)] or s.default_zoom;
-    command(('/minimap zoom %s'):fmt(tostring(z)));
-end
-function control.zone_out(s, zone, ini)
-    local t = ini();
-    local z = t and t.main and tonumber(t.main.zoom);
-    if (zone ~= nil and z ~= nil) then s.zoom[tostring(zone)] = z; return true; end
-    return false;
-end
+-- (the zoom for each zone is ximap's own, s.zoom: the addon sends the plugin its zoom each frame, as the maps want it;
+-- the plugin's minimap.ini is not read back, as it may hold the big map's)
 control.ZONE_IN, control.ZONE_OUT = 0x00A, 0x00B;
 
 -- the settings minimapcontrol saved for this character, if any: its rules, opacities and zooms (read, not run)

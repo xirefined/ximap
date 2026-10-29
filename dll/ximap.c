@@ -183,14 +183,26 @@ static const int SH_DP[DAT_SHEETS] = { DP_TITLE, DP_ROUND, DP_FONT, DP_CURSOR, D
 static IDirect3DTexture8 *g_hdt[DAT_SHEETS];
 static IDirect3DTexture8 *g_elt[8];          /* the weather's icons (ours, from the DAT) */
 static char g_hdpack[MAX_PATH]; static int g_hd_read;
+static ULONGLONG g_hd_stamp[2];              /* (the pack's size and time written, as read: rebuilt, read again) */
+static void hd_stamp(ULONGLONG out[2]) {
+    WIN32_FILE_ATTRIBUTE_DATA a; out[0] = out[1] = 0;
+    if (g_hdpack[0] && GetFileAttributesExA(g_hdpack, GetFileExInfoStandard, &a)) {
+        out[0] = (ULONGLONG)a.nFileSizeHigh << 32 | a.nFileSizeLow;
+        out[1] = (ULONGLONG)a.ftLastWriteTime.dwHighDateTime << 32 | a.ftLastWriteTime.dwLowDateTime;
+    }
+}
+/* the pack's path (the addon tells it now and then: read again when it changed, or the file did) */
 EXPORT void mmn_hd_pack(const char *path) {
-    if (path && !strcmp(path, g_hdpack) && g_hd_read) return;
+    if (path && !strcmp(path, g_hdpack) && g_hd_read) {
+        ULONGLONG now[2]; hd_stamp(now);
+        if (now[0] == g_hd_stamp[0] && now[1] == g_hd_stamp[1]) return;
+    }
     snprintf(g_hdpack, sizeof g_hdpack, "%s", path ? path : ""); g_hd_read = 0;   /* (read at the next frame) */
 }
 static void hd_release(void) { for (int i = 0; i < DAT_SHEETS; i++) if (g_hdt[i]) { IDirect3DTexture8_Release(g_hdt[i]); g_hdt[i] = NULL; } }
 static void hd_load(void) {
     if (g_hd_read) return;
-    g_hd_read = 1; hd_release();
+    g_hd_read = 1; hd_release(); hd_stamp(g_hd_stamp);
     static const int WANT[] = { 4, 7, 8, 9, 10, 11, 12, 13, 14, 15 };   /* (sheets: tracking arrow, the days' balls, the three orbs, the markers, the points' icons) */
     FILE *f = g_hdpack[0] ? fopen(g_hdpack, "rb") : NULL;
     if (!f) return;
@@ -240,7 +252,10 @@ static uint32_t *g_bgpx[DAT_TYPES];          /* the eight backgrounds, decoded (
 static uint32_t *g_anpx[2];                  /* the menu cursor's and the tracking arrow's sheets, decoded */
 static uint32_t *g_dialpx;                   /* the compass's dial, decoded */
 #define NTSEEN 128
-static struct { void *t; int type; } g_tseen[NTSEEN]; static int g_ntseen;
+/* (by the texture and its shape: a texture freed and another made at its address (the game's, or xiperf's reusing
+ * them) is looked at again unless it is the same size, format and levels) */
+typedef struct { void *t; UINT w, h, levels; D3DFORMAT fmt; } texkey_t;
+static struct { texkey_t k; int type; } g_tseen[NTSEEN]; static int g_ntseen;
 static unsigned g_tseen_age;
 
 static uint32_t rgb565(unsigned c) {
@@ -398,15 +413,21 @@ static int is_dial(const uint32_t *px) {
 /* what a texture the game draws its interface with is to us: a window type's background (0..7: that type is the one
  * in use), the menu cursor's sheet (100), the tracking arrow's (101), the compass's dial (102), or nothing (-1); each
  * looked at once */
-static IDirect3DBaseTexture8 *g_tk_last; static int g_tk_last_kind;   /* (the last one asked about: the game draws runs) */
+static texkey_t g_tk_last; static int g_tk_last_kind;   /* (the last one asked about: the game draws runs) */
 static int tex_kind(IDirect3DBaseTexture8 *b) {
     if (!g_find_type) return -1;
     textures_make();                             /* (the sheets decoded once the game's files are read) */
     if (!g_made) return -1;
-    if (++g_tseen_age > 60 * 5 * 50) { g_ntseen = 0; g_tseen_age = 0; g_tk_last = NULL; }   /* (forgotten now and then) */
-    if (b == g_tk_last) { if (g_tk_last_kind >= 0 && g_tk_last_kind < DAT_TYPES && g_tk_last_kind != g_type) use_type(g_tk_last_kind); return g_tk_last_kind; }
+    if (++g_tseen_age > 60 * 5 * 50) { g_ntseen = 0; g_tseen_age = 0; g_tk_last.t = NULL; }   /* (forgotten now and then) */
+    texkey_t key = { b, 0, 0, 0, D3DFMT_UNKNOWN };
+    if (IDirect3DBaseTexture8_GetType(b) == D3DRTYPE_TEXTURE) {
+        D3DSURFACE_DESC kd;
+        if (SUCCEEDED(IDirect3DTexture8_GetLevelDesc((IDirect3DTexture8 *)b, 0, &kd))) { key.w = kd.Width; key.h = kd.Height; key.fmt = kd.Format; }
+        key.levels = IDirect3DBaseTexture8_GetLevelCount(b);
+    }
+    if (!memcmp(&key, &g_tk_last, sizeof key)) { if (g_tk_last_kind >= 0 && g_tk_last_kind < DAT_TYPES && g_tk_last_kind != g_type) use_type(g_tk_last_kind); return g_tk_last_kind; }
     int kind = -2;
-    for (int i = 0; i < g_ntseen && kind == -2; i++) if (g_tseen[i].t == b) kind = g_tseen[i].type;
+    for (int i = 0; i < g_ntseen && kind == -2; i++) if (!memcmp(&g_tseen[i].k, &key, sizeof key)) kind = g_tseen[i].type;
     if (kind == -2) {
         kind = -1;
         D3DSURFACE_DESC d;
@@ -430,10 +451,10 @@ static int tex_kind(IDirect3DBaseTexture8 *b) {
             free(px);
         }
         if (g_ntseen >= NTSEEN) g_ntseen = 0;    /* (full: started again, not left uncached) */
-        g_tseen[g_ntseen].t = b; g_tseen[g_ntseen++].type = kind;
+        g_tseen[g_ntseen].k = key; g_tseen[g_ntseen++].type = kind;
     }
     if (kind >= 0 && kind < DAT_TYPES) { if (kind != g_type) use_type(kind); }
-    g_tk_last = b; g_tk_last_kind = kind;
+    g_tk_last = key; g_tk_last_kind = kind;
     return kind;
 }
 
@@ -2230,7 +2251,7 @@ static HRESULT hk_Present_(int inst, IDirect3DDevice8 *self, const RECT *a, cons
             g_eff_n = fmaxf(0, fminf(25, g_eff_n + (g_eff_want ? 25 : -25) * steps / g_eff_N));
         }
     }
-    if (!g_gp_slot[0] && (g_presents & 255) == 0) gdip_hook();   /* (the plugin loaded after us) */
+    if ((g_presents & 255) == 0) gdip_check();   /* (the plugin loaded after us, or loaded again) */
     if (g_zt && g_zt_from) { fprintf(g_zt, "-- frame %u ends\n", g_presents); fflush(g_zt); }
     g_cur ^= 1; frame_clear(&g_fr[g_cur]);       /* this frame's held draws are drawn in the next */
     g_presents++;
@@ -2312,6 +2333,8 @@ EXPORT int mmn_install(void *dev) {
 EXPORT int mmn_uninstall(void) {
     if (!g_active) return 1;
     sound_hook(0); sound_forget(); gdip_unhook();
+    if (g_trace) { fclose(g_trace); g_trace = NULL; }   /* (the diagnoses' files, if one was still being written) */
+    if (g_zt) { fclose(g_zt); g_zt = NULL; }
     g_active = 0;
     for (int h = 0; h < NH; h++) g_hop_due[h] = 0;
     int clean = unwind() == 0;
@@ -2349,17 +2372,19 @@ static const uint8_t *game_find(const char *pat) {
  * <the actors>; call <the player's actor>; ...; and 0x48 on, the call to the player's map position) gives the calls;
  * the map position goes into the marker (+0x67A, +0x67C: map units, for the map +0xFC), the facing into +0x688 (from
  * the actor's vtable 0x1C0, its +4). Nothing else of the map screen's is touched (its cursor, its view). obj: the
- * map object (the addon's, from its global); 1 when done. */
+ * map object (the addon's, from its global); want: the map the addon knows is the player's (the one the screen showed
+ * as it opened from the menu, in this zone): nothing done unless the screen shows that one, and it is a sane index;
+ * 1 when done. */
 typedef void *(__fastcall *thiscall0_t)(void *self, void *edx);
 typedef void (__cdecl *mappos_t)(int map, int16_t *x, int16_t *y);
 static const uint8_t *g_mf_site; static int g_mf_looked;
-EXPORT int mmn_map_follow(uintptr_t obj) {
+EXPORT int mmn_map_follow(uintptr_t obj, int want) {
     if (!g_mf_looked) { g_mf_looked = 1; g_mf_site = game_find("B9 ?? ?? ?? ?? E8 ?? ?? ?? ?? 85 C0 66 C7 86 74 06 00 00 9F 00"); }
     const uint8_t *s = g_mf_site;
     if (!s || !obj || s[0x48] != 0xE8) return 0;
     uint8_t *o = (uint8_t *)obj;
     int map; memcpy(&map, o + 0xFC, 4);
-    if (map < 0) return 0;
+    if (map < 0 || map > 0xFFFF || map != want) return 0;
     int32_t r1, r2; memcpy(&r1, s + 6, 4); memcpy(&r2, s + 0x49, 4);
     mappos_t mappos = (mappos_t)(s + 0x48 + 5 + r2);
     mappos(map, (int16_t *)(o + 0x67A), (int16_t *)(o + 0x67C));

@@ -15,6 +15,7 @@ static DSBPlay_t g_dsb_play;                  /* the originals */
 static DSBVol_t g_dsb_vol;
 static void **g_dsb_slot, **g_dsb_vslot;      /* the vtable slots patched */
 static HMODULE g_dsound;
+static int g_dsb_cov[2];                      /* (a slot left covered at uninstall: something over ours calls ours) */
 
 #define CLICK_BYTES 196608u                   /* the game's click: 2.048 s of 48 kHz mono, the sound and its silence */
 #define CLICK_HASH 0xaee54b33b3a08b1aULL
@@ -70,13 +71,21 @@ static void patch(void **slot, void *fn) {
     DWORD old;
     if (VirtualProtect(slot, sizeof(void *), PAGE_READWRITE, &old)) { *slot = fn; VirtualProtect(slot, sizeof(void *), old, &old); }
 }
-/* the hook in place (at install) or taken out (at uninstall); 0, or why not */
+/* p is in dsound.dll itself (a slot as DirectSound set it, not a hook's) */
+static int in_dsound(void *p) {
+    HMODULE m = NULL;
+    return g_dsound && GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)p, &m) && m == g_dsound;
+}
+/* the hook in place (at install) or taken out (at uninstall); 0, or why not. A slot something else patched over ours
+ * (it calls ours, which passes on) is left to it at uninstall, the original kept: installing again then leaves it as
+ * it is (ours still in its chain), never taking that hook for the original (ours would call itself round) */
 static int sound_hook(int on) {
     if (!on) {
         /* (put back only where the slot is still ours: something patched after us keeps calling ours, which passes on) */
         if (g_dsb_slot) {
-            if (*g_dsb_slot == (void *)sw_Play) patch(g_dsb_slot, (void *)g_dsb_play);
-            if (*g_dsb_vslot == (void *)sw_SetVolume) patch(g_dsb_vslot, (void *)g_dsb_vol);
+            g_dsb_cov[0] = *g_dsb_slot != (void *)sw_Play; g_dsb_cov[1] = *g_dsb_vslot != (void *)sw_SetVolume;
+            if (!g_dsb_cov[0]) patch(g_dsb_slot, (void *)g_dsb_play);
+            if (!g_dsb_cov[1]) patch(g_dsb_vslot, (void *)g_dsb_vol);
             g_dsb_slot = g_dsb_vslot = NULL;
         }
         return 0;
@@ -94,8 +103,15 @@ static int sound_hook(int on) {
     void **vt = *(void ***)buf;
     g_dsb_slot = &vt[offsetof(IDirectSoundBufferVtbl, Play) / sizeof(void *)];
     g_dsb_vslot = &vt[offsetof(IDirectSoundBufferVtbl, SetVolume) / sizeof(void *)];
-    g_dsb_play = (DSBPlay_t)*g_dsb_slot; g_dsb_vol = (DSBVol_t)*g_dsb_vslot;
-    patch(g_dsb_slot, (void *)sw_Play); patch(g_dsb_vslot, (void *)sw_SetVolume);
+    void *cur = *g_dsb_slot, *vcur = *g_dsb_vslot;
+    /* (each slot: ours already, or covered by a hook still over ours, kept as it is; else its original noted, ours put) */
+    if (!(cur == (void *)sw_Play && g_dsb_play) && !(g_dsb_cov[0] && g_dsb_play && !in_dsound(cur))) {
+        g_dsb_play = (DSBPlay_t)cur; patch(g_dsb_slot, (void *)sw_Play);
+    }
+    if (!(vcur == (void *)sw_SetVolume && g_dsb_vol) && !(g_dsb_cov[1] && g_dsb_vol && !in_dsound(vcur))) {
+        g_dsb_vol = (DSBVol_t)vcur; patch(g_dsb_vslot, (void *)sw_SetVolume);
+    }
+    g_dsb_cov[0] = g_dsb_cov[1] = 0;
     IDirectSoundBuffer_Release(buf); IDirectSound_Release(d);
     return 0;
 }

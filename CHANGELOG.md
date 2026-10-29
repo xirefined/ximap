@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.24.2 (2026-10-29)
+
+- Each zone's zoom stays as you set it: zoning with the big map open no longer saved the big map's zoom as the small
+  map's (halving it each time). ximap keeps the zooms itself and no longer reads them back from the plugin.
+- Replacing the compass, the menus are followed again: the big map hides on the game's map screen, and the live marker
+  there moves.
+- The live marker on the game's map screen only on your own map: not on the region map, Wide Scan's list, or a map
+  opened from the region map.
+- The tracked target and the map points placed right after zoning when the new zone's map comes in the old one's
+  texture: the map's scale is learned for each zone and map.
+- Unloading with the big map open leaves the plugin's map at the small map's size, place and zoom.
+- Less work each frame with "As the game's windows": the rules are checked twenty times a second (fights in the entity
+  list four times), not every frame; settings saved when a slider is let go, not at each step of it.
+- xihdui's HD pictures read from its pack where xihdui writes it, and again when it rebuilds it.
+- The Minimap plugin's map built fast again after `/unload minimap` and `/load minimap`.
+- The settings window's sizes follow ImGui's font size (with imguiscale, say).
+- Sturdier: xirange's shared block closed when done, and its layout checked; ximap unloaded and loaded again under
+  another hook no longer risks calling itself round; diagnosis files closed at unload; a game texture freed and
+  another of another size or format made in its place looked at again; the game's map code looked for only a few times when not found.
+
 ## 0.24.1 (2026-10-28)
 
 - The game's own map screen (Commands > Map) shows you where you are while it is open, not only where you were when

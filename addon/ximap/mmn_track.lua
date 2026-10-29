@@ -8,8 +8,8 @@
 * Where it is on the map: the Minimap plugin keeps the player at its map's middle, and the DLL knows the map point
 * there (mmn_map_point). As the player moves, that point against the player's position (X east, Y north, the ground)
 * gives the map's scale and place: u = a * x + b, v = c * y + d (the map is north up, the same scale both ways, its
-* signs as they come), fitted to the points seen, kept for the zone; a new map (another texture) or points that no
-* longer fit start it again.
+* signs as they come), fitted to the points seen, kept for the zone; another zone or map (keyed by both: a new zone's
+* map can come in the old one's texture, reused) or points that no longer fit start it again.
 --]]
 
 require 'common';
@@ -20,25 +20,31 @@ local track = T{ index = nil, x = nil, y = nil, heard = 0, names = {} };   -- na
 
 -- the distance to it, measured by xirange (0.2.0 on): its shared block Local\xirange_<pid> (96 bytes: track_req at 52,
 -- written here, the index it is about to measure, 0 none; xirange answers track_index at 56 and track_text at 68, and
--- counts frame at 12; seq at 8 odd while it writes). Opened when first found, looked for again every second until then.
+-- counts frame at 12; seq at 8 odd while it writes; its magic at 0, its layout's version (1) at 4). Opened when first
+-- found, looked for again every second until then; the handle closed once mapped (the view keeps the block open), the
+-- view let go when it is not xirange's (or not that layout), and at unload.
 pcall(ffi.cdef, [[
     void* OpenFileMappingA(uint32_t access, int inherit, const char* name);
     void* MapViewOfFile(void* h, uint32_t access, uint32_t hi, uint32_t lo, size_t n);
+    int UnmapViewOfFile(const void* p);
+    int CloseHandle(void* h);
     uint32_t GetCurrentProcessId(void);
 ]]);
-local xr = { p = nil, looked = -10, frame = nil, seen = 0 };
+local xr = { p = nil, view = nil, looked = -10, frame = nil, seen = 0 };
 local function xr_block()
     if (xr.p ~= nil) then return xr.p; end
     if (os.clock() - xr.looked < 1) then return nil; end
     xr.looked = os.clock();
-    local ok, p = pcall(function ()
+    pcall(function ()
         local k = ffi.load('kernel32');
         local h = k.OpenFileMappingA(0x0006, 0, ('Local\\xirange_%d'):fmt(k.GetCurrentProcessId()));   -- (read, write)
-        if (h == nil) then return nil; end
+        if (h == nil) then return; end
         local v = k.MapViewOfFile(h, 0x0006, 0, 0, 96);
-        return v ~= nil and ffi.cast('uint8_t*', v) or nil;
+        k.CloseHandle(h);
+        if (v == nil) then return; end
+        local u = ffi.cast('uint32_t*', v);
+        if (u[0] == 0x474E5258 and u[1] == 1) then xr.p, xr.view = ffi.cast('uint8_t*', v), v; else k.UnmapViewOfFile(v); end
     end);
-    if (ok and p ~= nil and ffi.cast('uint32_t*', p)[0] == 0x474E5258) then xr.p = p; end
     return xr.p;
 end
 -- the tracked entity's distance as xirange gives it ("" when there is none, it is not current, or xirange stopped)
@@ -68,11 +74,12 @@ track._xr, track._distance = xr, xr_distance   -- (for the test)
 -- Telepoint, Survival Guide, Waypoint, Beginner, ZoneChange, Atmos, Up, Down, Atmos(S), Eschan Portal, ...), word zone,
 -- byte map, byte, int x, int y in thousandths of a yalm); at +0x102 the map of the zone it shows (the player's). The
 -- game's label table gives each type its icon number; 0x0C to 0x0F are the menu sheet's maphp, mapsg, mapat, sndgls.
-local mp_pts = { g = nil, labels = nil, looked = -10, read = -10, key = nil, list = {} };
+-- (its code looked for every 5 s, at most 3 times a session: code a game update changed is not found by more looks)
+local mp_pts = { g = nil, labels = nil, looked = -10, tries = 0, read = -10, key = nil, list = {} };
 local TYPE_ICON = { [0] = 0x0C, 0x0C, 0x0D, 0x13, 0x10, 0x0E, 0x0F, 0x11, 0x12, 0x0F, 0x13, 0x13 };   -- (as the game's table has them)
 local function points_read(zone)
-    if (mp_pts.g == nil and os.clock() - mp_pts.looked > 5) then
-        mp_pts.looked = os.clock();
+    if (mp_pts.g == nil and mp_pts.tries < 3 and os.clock() - mp_pts.looked > 5) then
+        mp_pts.looked = os.clock(); mp_pts.tries = mp_pts.tries + 1;
         local a = ashita.memory.find('FFXiMain.dll', 0, 'A1????????33DB3BC3752568540A0000', 0, 0);
         if (a ~= nil and a ~= 0) then mp_pts.g = ashita.memory.read_uint32(a + 1); end
         local l = ashita.memory.find('FFXiMain.dll', 0, '8B3CD5????????EB08', 0, 0);   -- (mov edi, [type * 8 + labels + 4])
@@ -102,20 +109,41 @@ end
 local pts_uv, pts_icon = ffi.new('float[128]'), ffi.new('int[64]');
 track._points_read, track._mp_pts = points_read, mp_pts   -- (for the test)
 -- the game's map screen open: its marker for the player kept where the player is (the game sets it only as it opens;
--- the DLL calls the game's own code for it, on the map object found above)
-function track.map_follow(lib)
-    if (mp_pts.g == nil) then points_read(nil); end      -- (finds the global, once in a while)
-    if (mp_pts.g == nil) then return; end
+-- the DLL calls the game's own code for it, on the map object found above). Only on the player's own map: the one the
+-- screen shows as it opens from the menu (Commands > Map: the player's), noted then with the zone, and followed while
+-- the screen still shows that one in that zone; not a map opened from the region map (another zone's, maybe), nor the
+-- region map or Wide Scan's list. menu: the game's window with the cursor (the map screen: 'map', or 'map' and a
+-- digit), was: the one before it
+local follow = { open = false, ok = false, zone = nil, map = nil };
+function track.map_follow(lib, zone, menu, was)
+    if (not (menu or ''):match('^map%d?$')) then follow.open = false; return; end
+    if (mp_pts.g == nil) then points_read(nil); end      -- (finds the global, now and then)
+    if (mp_pts.g == nil or zone == nil) then return; end
     local obj = ashita.memory.read_uint32(mp_pts.g);
-    if (obj ~= 0) then lib.mmn_map_follow(obj); end
+    if (obj == 0) then return; end
+    local map = ashita.memory.read_int32(obj + 0xFC);
+    if (not follow.open) then                            -- (just opened: the player's map, unless from the region map)
+        local w = was or '';
+        follow.open, follow.zone, follow.map = true, zone, map;
+        follow.ok = w:match('cnqframe') == nil and w:match('region') == nil;
+    end
+    if (not follow.ok or follow.zone ~= zone or follow.map ~= map) then return; end
+    lib.mmn_map_follow(obj, map);
 end
-function track.unload() local p = xr.p; if (p ~= nil) then ffi.cast('uint32_t*', p)[13] = 0; end end
+track._follow = follow   -- (for the test)
+function track.unload()
+    local p = xr.p;
+    if (p ~= nil) then ffi.cast('uint32_t*', p)[13] = 0; end
+    local v = xr.view;
+    if (v ~= nil) then pcall(function () ffi.load('kernel32').UnmapViewOfFile(v); end); end
+    xr.p, xr.view = nil, nil;
+end
 
 local QUIET = 3;                                     -- (seconds without word of the target: no longer tracked; the game
                                                      -- sends it about every 0.4 s while it tracks, and no word when it stops)
 local N = 60;                                        -- (the points kept to fit)
 
--- the fit: per map (its texture id), the points seen and the mapping
+-- the fit: per zone and map ('zone:texture id'), the points seen and the mapping
 local fit = { map = nil, pts = {}, a = nil, b = nil, c = nil, d = nil };
 local mp = ffi.new('double[4]');
 
@@ -162,8 +190,9 @@ function track.update(lib, s, zone)
     local x, y = player();
     if (x == nil) then return; end
     local u, v, map = mp[1], mp[2], mp[3];
-    if (map ~= fit.map) then                         -- another map: what was kept for the zone, if it still fits
-        fit.map = map; fit.pts = {}; fit.a = nil;
+    local key = ('%s:%s'):fmt(tostring(zone), tostring(map));
+    if (key ~= fit.map) then                         -- another zone or map: what was kept for the zone, if it still fits
+        fit.map = key; fit.pts = {}; fit.a = nil;
         local k = zone and s.track_fit and s.track_fit[tostring(zone)];
         if (k ~= nil and math.abs(k.a * x + k.b - u) < 0.01 and math.abs(k.c * y + k.d - v) < 0.01) then
             fit.a, fit.b, fit.c, fit.d = k.a, k.b, k.c, k.d;

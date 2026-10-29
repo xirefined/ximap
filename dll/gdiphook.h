@@ -8,13 +8,17 @@
  *     as it is); anything else, the real call;
  *   GdipDisposeImage: the real call, then our memory freed.
  * Put back at uninstall where the plugin's table still points here; a bitmap made with our memory and still alive
- * then keeps it (never freed under it). */
+ * then keeps it (never freed under it). Where something patched the entry over ours (it calls ours, which passes on),
+ * the originals are kept, and installing again leaves that entry as it is (ours still in its chain), so ours never
+ * takes the hook over it for the original and calls itself round. The plugin unloaded and loaded again (its table
+ * the loader's again): patched afresh. */
 typedef int(WINAPI *GdipCreateBitmapFromScan0_t)(int, int, int, int, BYTE *, void **);
 typedef int(WINAPI *GdipBitmapSetPixel_t)(void *, int, int, DWORD);
 typedef int(WINAPI *GdipDisposeImage_t)(void *);
 static GdipCreateBitmapFromScan0_t g_gp_create; static GdipBitmapSetPixel_t g_gp_setpixel; static GdipDisposeImage_t g_gp_dispose;
 static void **g_gp_slot[3];                      /* (the plugin's import entries, while patched) */
 static HMODULE g_gp_mod;
+static int g_gp_cov[3];                          /* (an entry left covered at uninstall: something over ours calls ours) */
 #define GP_ARGB 0x26200A                         /* PixelFormat32bppARGB */
 #define GP_RGB 0x22009                           /* PixelFormat32bppRGB */
 #define GP_MAXB 32
@@ -63,6 +67,11 @@ static void gp_put(void **slot, void *fn) {
     DWORD old;
     if (VirtualProtect(slot, sizeof(void *), PAGE_READWRITE, &old)) { *slot = fn; VirtualProtect(slot, sizeof(void *), old, &old); }
 }
+/* p is in gdiplus.dll itself (an entry as the loader set it, not a hook's) */
+static int gp_in_gdiplus(void *p) {
+    HMODULE g = GetModuleHandleA("gdiplus.dll"), m = NULL;
+    return g && GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)p, &m) && m == g;
+}
 /* the plugin's import table: its gdiplus.dll entries by name; 1 once patched (the plugin loaded), else 0 */
 static int gdip_hook(void) {
     if (g_gp_slot[0]) return 1;
@@ -86,22 +95,48 @@ static int gdip_hook(void) {
         }
     }
     if (!slot[0] || !slot[1] || !slot[2]) return 0;   /* (not the plugin as known: left as it is) */
-    g_gp_create = (GdipCreateBitmapFromScan0_t)*slot[0]; g_gp_setpixel = (GdipBitmapSetPixel_t)*slot[1]; g_gp_dispose = (GdipDisposeImage_t)*slot[2];
-    gp_put(slot[0], (void *)gp_create); gp_put(slot[1], (void *)gp_setpixel); gp_put(slot[2], (void *)gp_dispose);
+    void *ours[3] = { (void *)gp_create, (void *)gp_setpixel, (void *)gp_dispose };
+    void **orig[3] = { (void **)&g_gp_create, (void **)&g_gp_setpixel, (void **)&g_gp_dispose };
+    if (m != g_gp_mod) for (int i = 0; i < 3; i++) g_gp_cov[i] = 0;   /* (another load of the plugin: nothing of ours in it) */
+    for (int i = 0; i < 3; i++) {
+        void *cur = *slot[i];
+        if (cur == ours[i] && *orig[i]) {}       /* (still ours: its original kept) */
+        else if (g_gp_cov[i] && *orig[i] && !gp_in_gdiplus(cur)) {}   /* (the hook over ours still: it calls ours) */
+        else { *orig[i] = cur; gp_put(slot[i], ours[i]); }
+        g_gp_cov[i] = 0;
+    }
     for (int i = 0; i < 3; i++) g_gp_slot[i] = slot[i];
     g_gp_mod = m;
     return 1;
 }
+/* the patch forgotten (the plugin gone, or loaded again: its entries not ours to touch) */
+static void gdip_forget(void) {
+    for (int i = 0; i < 3; i++) { g_gp_slot[i] = NULL; g_gp_cov[i] = 0; }
+    for (int i = 0; i < GP_MAXB; i++) g_gp_bm[i].bm = NULL;   /* (our memory under live bitmaps kept, never freed) */
+    g_gp_last = -1;
+}
 static void gdip_unhook(void) {
     if (!g_gp_slot[0]) return;
     if (GetModuleHandleA("minimap.dll") == g_gp_mod) {   /* (the plugin still loaded: its entries back where still ours) */
-        if (*g_gp_slot[0] == (void *)gp_create) gp_put(g_gp_slot[0], (void *)g_gp_create);
-        if (*g_gp_slot[1] == (void *)gp_setpixel) gp_put(g_gp_slot[1], (void *)g_gp_setpixel);
-        if (*g_gp_slot[2] == (void *)gp_dispose) gp_put(g_gp_slot[2], (void *)g_gp_dispose);
+        void *ours[3] = { (void *)gp_create, (void *)gp_setpixel, (void *)gp_dispose };
+        void *orig[3] = { (void *)g_gp_create, (void *)g_gp_setpixel, (void *)g_gp_dispose };
+        int cov[3];
+        for (int i = 0; i < 3; i++) { cov[i] = *g_gp_slot[i] != ours[i]; if (!cov[i]) gp_put(g_gp_slot[i], orig[i]); }
+        gdip_forget();
+        for (int i = 0; i < 3; i++) g_gp_cov[i] = cov[i];
+        return;
     }
-    for (int i = 0; i < 3; i++) g_gp_slot[i] = NULL;
-    for (int i = 0; i < GP_MAXB; i++) g_gp_bm[i].bm = NULL;   /* (our memory under live bitmaps kept, never freed) */
-    g_gp_last = -1;
+    gdip_forget();
+}
+/* now and then while installed: patched once the plugin is loaded, and again when it was unloaded and loaded again
+ * (another module, or the same place with the loader's entries back) */
+static void gdip_check(void) {
+    if (g_gp_slot[0]) {
+        HMODULE m = GetModuleHandleA("minimap.dll");
+        if (m == g_gp_mod && !gp_in_gdiplus(*g_gp_slot[0])) return;   /* (as patched) */
+        gdip_forget();
+    }
+    gdip_hook();
 }
 /* (for /xm status and the tests) out[0]: patched, [1] pixels written here, [2] passed on */
 EXPORT void mmn_gdip_stats(double *out) { out[0] = g_gp_slot[0] != NULL; out[1] = (double)g_gp_fast; out[2] = (double)g_gp_slow; }
