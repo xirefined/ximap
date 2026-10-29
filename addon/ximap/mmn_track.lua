@@ -148,6 +148,22 @@ local function points_read(zone)
 end
 local pts_uv, pts_icon = ffi.new('float[128]'), ffi.new('int[64]');
 track._points_read, track._mp_pts, track._points_cache = points_read, mp_pts, cache   -- (for the test)
+-- the game's map screen open (menu: the game's window with the cursor, 'map' or 'map' and a digit): the game's list of
+-- map points kept as it has it (the minimap, hidden meanwhile, reads nothing then); true when blocks were added
+local watch_at = -10;
+function track.points_watch(menu)
+    if (not (menu or ''):match('^map%d?$') or os.clock() - watch_at < 0.5) then return false; end
+    watch_at = os.clock();
+    if (mp_pts.g == nil) then points_read(nil); end
+    if (mp_pts.g == nil) then return false; end
+    if (not cache.loaded) then cache_load(); end
+    local obj = ashita.memory.read_uint32(mp_pts.g);
+    mp_pts.seen = ('%s: object %08X, +6B8 %08X, table %08X'):fmt(menu, obj, obj ~= 0 and ashita.memory.read_uint32(obj + 0x6B8) or 0,
+        obj ~= 0 and ashita.memory.read_uint32(obj + 0x6BC) or 0);   -- (for the diagnosis)
+    if (obj == 0 or not cache_take(obj)) then return false; end
+    mp_pts.key = nil;                                    -- (the list read again)
+    return true;
+end
 -- the game's map screen open: its marker for the player kept where the player is (the game sets it only as it opens;
 -- the DLL calls the game's own code for it, on the map object found above). Only on the player's own map: the one the
 -- screen shows as it opens from the menu (Commands > Map: the player's), noted then with the zone, and followed while
@@ -234,6 +250,7 @@ function track.points_dump(lib, path, zone)
     if (lib ~= nil) then local st = lib.mmn_points_state(); w('dll: %d points, icons loaded %X', math.floor(st / 16), st % 16); end
     if (not cache.loaded) then cache_load(); end
     w('kept: blocks %X in %s', cache.mask, tostring(track.points_file));
+    w('last on the map screen: %s', mp_pts.seen or 'not seen open this session');
     if (mp_pts.labels ~= nil) then
         local t = {};
         for i = 0, 11 do t[#t + 1] = ('%02X'):fmt(ashita.memory.read_uint8(mp_pts.labels + i * 8)); end

@@ -486,6 +486,13 @@ do   -- the game's map points, read from its memory (here a stand-in: its global
     check('map points: the list kept in a file (4 + 20 * 640 bytes)', size == 4 + 20 * 640)
     check('... and read back with the game\'s gone', #tr._points_read(230) == 3 and c.mask == 1)
     os.remove(file); tr.points_file = nil; c.mask = 0; c.loaded = false; tr._mp_pts.key = nil
+    -- kept while the game's map screen is open (the minimap hidden then: its own reading stopped)
+    tr.points_file = file
+    check('map points: not kept off the map screen', tr.points_watch('menuwind') == false and c.mask == 0)
+    m[0x4000 + 0x6BC] = 0x5000; m[0x4000 + 0x6B8] = 1
+    check('... kept with the map screen open', tr.points_watch('map') == true and c.mask == 1)
+    m[0x4000 + 0x6BC] = 0; m[0x4000 + 0x6B8] = 0
+    os.remove(file); tr.points_file = nil; c.mask = 0; c.loaded = false; tr._mp_pts.key = nil
     for k, f2 in pairs(saved) do mem[k] = f2 end
     tr._mp_pts.g = nil
 end

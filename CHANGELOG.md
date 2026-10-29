@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.24.6 (2026-10-29)
+
+- The game's map points are kept again: 0.24.5 looked for the game's list only while the minimap was drawn, and the
+  minimap is hidden while the game's map screen (the only time the list is loaded) is open. It now looks while that
+  screen is open, and says so in chat once it has them.
+
 ## 0.24.5 (2026-10-29)
 
 - The game's map points show: the game loads its list of them only for its map screen, and drops it after, so they

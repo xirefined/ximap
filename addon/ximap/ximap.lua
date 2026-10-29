@@ -38,7 +38,7 @@
 
 addon.name      = 'ximap';
 addon.author    = 'petreman';
-addon.version   = '0.24.5';
+addon.version   = '0.24.6';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = 'https://github.com/petreman/ximap';
 
@@ -218,6 +218,7 @@ end
 local st = { cw = 0, ch = 0, bw = 0, bh = 0, found = 0, map = false, frames = 0 };
 local sent = { scale = nil, x = nil, y = nil };   -- what the plugin was last told
 
+local points_told = false;                       -- (said once a session: the map points kept)
 local function say(m) print(chat.header(addon.name):append(chat.message(m))); end
 local function warn(m) print(chat.header(addon.name):append(chat.error(m))); end
 local function save() settings.save(); end
@@ -599,6 +600,9 @@ present = function ()
     buttons.update(lib, s, map_shown, control.menu_name());
     track.update(lib, s, zone);
     if (s.map_follow ~= false) then track.map_follow(lib, zone, control.menus()); end   -- (the game's map screen: you live)
+    if (track.points_watch(control.menus()) and not points_told) then   -- (the game's map points: kept as its map screen loads them)
+        points_told = true; say("The game's map points are kept: they show on the maps from now on.");
+    end
     if (os.clock() - (hd_at or 0) > 5) then hd_pack(); end   -- (xihdui's pack: rebuilt, read again)
     lib.mmn_compass(s.compass and (s.compass_north and 2 or 1) or 0, s.compass_size or 1, s.track_size or 1);
     lib.mmn_text_size(s.text_size or 1);
