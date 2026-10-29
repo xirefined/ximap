@@ -119,6 +119,7 @@ ffi.load = function () return {
     end,
     mmn_track = function (on, u, v, c) cfg.track = { on, u, v } end,
     mmn_points = function (n, uv, icon, k) cfg.points = n end,
+    mmn_points_state = function () return 0 end,
     mmn_map_follow = function (o) cfg.follow = o; return 1 end,
     mmn_buttons = function (on, hover, press) cfg.buttons = { on, hover, press } end,
     mmn_button_rects = function (o, n)              -- (minus at 100..115, plus at 120..135, y 200..215)
@@ -467,6 +468,12 @@ do   -- the game's map points, read from its memory (here a stand-in: its global
     local l = tr._points_read(230)
     check("map points: this zone's and map's, with our icons (a home point, a survival guide; not the waypoint)",
           #l == 2 and l[1][3] == 0 and l[2][3] == 1 and math.abs(l[1][1] - 12.5) < 1e-6 and math.abs(l[1][2] + 3) < 1e-6)
+    local o = tr.points_dump(nil, install .. '/pointsdump.txt', 230)
+    local txt = o and table.concat(o, '\n') or ''
+    check("map points: the diagnosis writes what it found (the global, labels, the zone's records)",
+          txt:find('global 00003000', 1, true) ~= nil and txt:find('label icons 0C', 1, true) ~= nil and txt:find('zone 230 map 1', 1, true) ~= nil
+          and txt:find('230:4', 1, true) ~= nil)
+    os.remove(install .. '/pointsdump.txt')
     for k, f in pairs(saved) do mem[k] = f end
     tr._mp_pts.g = nil
 end

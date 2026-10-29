@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.24.4 (2026-10-29)
+
+- `/xm points dump`: writes what the map points' reading finds (the game's list, the zone's records, the icons) to
+  `pointsdump.txt` in the addon's folder, to find why they don't show.
+
 ## 0.24.3 (2026-10-29)
 
 - Older versions' DLLs are removed again: 0.24.2 listed the addon's folder with `ashita.fs.get_directory`, which

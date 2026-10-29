@@ -1113,6 +1113,12 @@ EXPORT void mmn_points(int n, const float *uv, const int *icon, float k) {
     for (int i = 0; i < n; i++) { g_pts.uv[i][0] = uv[2 * i]; g_pts.uv[i][1] = uv[2 * i + 1]; g_pts.icon[i] = icon[i]; }
     g_pts.n = n; g_pts_k = k < 0.25f ? 0.25f : k > 4 ? 4 : k;
 }
+/* (a diagnosis) the points held, times 16, plus which of their four icons are loaded (bits 0..3) */
+EXPORT int mmn_points_state(void) {
+    int b = 0;
+    for (int i = 0; i < 4; i++) if (g_t[T_PHP + i]) b |= 1 << i;
+    return g_pts.n * 16 + b;
+}
 /* The compass's letters (its news sheet: N E / W S, 16x16 cells, drawn 16x16; N red c0804141, the others c0616161,
  * as the game draws them, measured from a capture), each astride the map's edge in its direction: north is where the
  * map's texture goes up (v less), east where it goes right, so they turn with the map. Drawn in the canvas over the

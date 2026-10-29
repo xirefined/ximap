@@ -183,6 +183,51 @@ local function solve(pts)
     return best;
 end
 
+-- (a diagnosis) each step of the map points' reading (points_read), written to path: what was found, the map object, the records of the zone
+function track.points_dump(lib, path, zone)
+    local o = {};
+    local function w(...) o[#o + 1] = string.format(...); end
+    if (mp_pts.g == nil) then mp_pts.tries = 0; mp_pts.looked = -10; points_read(nil); end
+    w('zone %s  fit %s  player map (dll) %s', tostring(zone), tostring(fit.a ~= nil), tostring(mp[0] ~= 0 and mp[3] or nil));
+    local x, y = player(); w('player %s %s', tostring(x), tostring(y));
+    w('global %s  labels %s', mp_pts.g and ('%08X'):fmt(mp_pts.g) or 'NOT FOUND', mp_pts.labels and ('%08X'):fmt(mp_pts.labels) or 'NOT FOUND');
+    if (lib ~= nil) then local st = lib.mmn_points_state(); w('dll: %d points, icons loaded %X', math.floor(st / 16), st % 16); end
+    if (mp_pts.labels ~= nil) then
+        local t = {};
+        for i = 0, 11 do t[#t + 1] = ('%02X'):fmt(ashita.memory.read_uint8(mp_pts.labels + i * 8)); end
+        w('label icons %s', table.concat(t, ' '));
+    end
+    if (mp_pts.g ~= nil) then
+        local obj = ashita.memory.read_uint32(mp_pts.g);
+        w('object %08X', obj);
+        if (obj ~= 0) then
+            local tab = ashita.memory.read_uint32(obj + 0x6BC);
+            w('+FC %d  +100 %d  +102 %d  +6B8 %08X  table %08X', ashita.memory.read_int32(obj + 0xFC), ashita.memory.read_uint16(obj + 0x100),
+                ashita.memory.read_uint16(obj + 0x102), ashita.memory.read_uint32(obj + 0x6B8), tab);
+            if (tab ~= 0) then
+                local n, zones = 0, {};
+                for i = 0, 639 do
+                    local r = tab + i * 20;
+                    local id, z = ashita.memory.read_uint16(r), ashita.memory.read_uint16(r + 4);
+                    if (id ~= 0 or z ~= 0) then n = n + 1; zones[z] = (zones[z] or 0) + 1; end
+                    if (z == zone or i < 8) then
+                        w('  %3d: id %d type %d zone %d map %d arg %d x %d y %d  %08X', i, id, ashita.memory.read_uint16(r + 2), z,
+                            ashita.memory.read_uint8(r + 6), ashita.memory.read_uint8(r + 7), ashita.memory.read_int32(r + 8),
+                            ashita.memory.read_int32(r + 12), ashita.memory.read_uint32(r + 16));
+                    end
+                end
+                local zl = {};
+                for z, c in pairs(zones) do zl[#zl + 1] = ('%d:%d'):fmt(z, c); end
+                table.sort(zl);
+                w('%d records; by zone %s', n, table.concat(zl, ' '));
+            end
+        end
+    end
+    local f = io.open(path, 'w');
+    if (f == nil) then return nil; end
+    f:write(table.concat(o, '\n'), '\n'); f:close();
+    return o;
+end
 -- once a frame: the fit fed and checked; s: settings (the fits kept per zone), zone
 function track.update(lib, s, zone)
     lib.mmn_map_point(mp, 4);

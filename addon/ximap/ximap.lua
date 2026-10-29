@@ -38,7 +38,7 @@
 
 addon.name      = 'ximap';
 addon.author    = 'petreman';
-addon.version   = '0.24.3';
+addon.version   = '0.24.4';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = 'https://github.com/petreman/ximap';
 
@@ -115,6 +115,7 @@ ffi.cdef[[
     void mmn_track_name(const char* name);
     void mmn_track(int on, float u, float v, uint32_t colour);
     void mmn_points(int n, const float* uv, const int* icon, float k);
+    int mmn_points_state(void);
     int mmn_map_follow(uintptr_t obj, int map);
     int mmn_map_point(double* out, int n);
     void mmn_turn(int turn);
@@ -764,6 +765,10 @@ ashita.events.register('command', 'mmn_command', function (e)
     elseif (c == 'zonewrap' and (v == 'on' or v == 'off')) then s.zone_wrap = v == 'on'; save();
     elseif (c == 'trackdist' and (v == 'on' or v == 'off')) then s.track_distance = v == 'on'; save();
     elseif (c == 'points' and (v == 'on' or v == 'off')) then s.map_points = v == 'on'; save();
+    elseif (c == 'points' and v == 'dump') then          -- (a diagnosis: where the map points are, or are not, found)
+        local path = dir .. '\\pointsdump.txt';
+        local o = track.points_dump(lib, path, zone);
+        if (o ~= nil) then for i = 1, math.min(#o, 6) do say(o[i]); end say('Written to ' .. path .. '.'); end
     elseif (c == 'follow' and (v == 'on' or v == 'off')) then s.map_follow = v == 'on'; save();
     elseif (c == 'zonepad' and tonumber(v)) then s.zone_pad = math.max(-1, math.min(40, tonumber(v))); save();
     elseif (c == 'effect' and (v == 'game' or v == 'fade' or v == 'instant')) then s.show_motion = v; save();
