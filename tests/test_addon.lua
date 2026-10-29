@@ -553,6 +553,16 @@ do   -- no map from the plugin (a zone whose map you have not found): the empty 
     local t = os.clock(); repeat tick() until empty_sent[1] == 1 or os.clock() - t > 5
     check('... none from it for half a second: the empty map, me on it', empty_sent[1] == 1 and empty_sent[2] == player_x and empty_sent[3] == player_y)
     check('... the entities the game draws as its dots (a monster at 40, 0: u 2)', edots_sent and edots_sent[1] == 1 and edots_sent[2] == 2 and edots_sent[3] == 0)
+    -- (a target tracked: placed at once by the empty map's own mapping (x / 20, -y / 20), not by the one learned on the
+    -- plugin's map, and that one kept as the zone's, untouched by walking on the empty map)
+    local kept = settings_obj.track_fit and settings_obj.track_fit['249'] and settings_obj.track_fit['249'].a
+    events.packet_in({ id = 0x0F5, size = 0x18, data = string.rep('\0', 0x18) }); tick()
+    check('... a target tracked on it: its marker at once, where the empty map has it (249, 249: u 12.45, v -12.45)',
+          cfg.track[1] == 1 and math.abs(cfg.track[2] - 12.45) < 1e-4 and math.abs(cfg.track[3] + 12.45) < 1e-4)
+    for i = 1, 8 do player_x = player_x + 3; tick() end
+    check('... walking on it: the zone\'s map learned on the plugin\'s map kept as it was',
+          kept ~= nil and settings_obj.track_fit['249'].a == kept)
+    events.packet_out({ id = 0x0F6, data = '' }); tick()
     events.command({ command = '/xm big', blocked = false }); tick()
     check('... the big map opens all the same', big_sent[1] == 1)
     events.command({ command = '/xm big', blocked = false }); tick()
@@ -563,6 +573,7 @@ do   -- no map from the plugin (a zone whose map you have not found): the empty 
     check('... just after zoning: not (no map while the zone loads)', empty_sent[1] == 0)
     map_drawn = nil; tick()
     check('the plugin drawing again: no empty map', empty_sent[1] == 0)
+    check('... and the tracking back on the mapping learned on the plugin\'s map', package.loaded['mmn_track'].exact == nil)
 end
 do   -- replacing the compass: the menus still followed (the big map hides on the game's map screen)
     local ctl = package.loaded['mmn_control']

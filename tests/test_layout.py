@@ -288,6 +288,49 @@ def main():
         R0, R = (run(dll, cap, ['replace', 'x=400', 'y=150', 'size=107'] + o) for o in ([], ['empty=10,30,-90']))
         check('... replacing the compass: the window still in the compass\'s place', R and R0 and R['win'] == R0['win'] and R['windows'] > 0, R and R0 and str((R['win'], R0['win'])))
 
+    EMPTY = 'empty=10,30,-90'
+    def is_paper(p, t=16): return p and abs(p[2] - 240) < t and abs(p[1] - 219) < t and abs(p[0] - 166) < t
+
+    def empty_effect():
+        # the empty map with the game's Window Effect: as the plugin's map (the window grows, empty, then the map in it),
+        # and so replacing the compass, opening in the compass's place
+        mid = (mx + ms * 0.3, my + ms * 0.3)
+        e12, e25 = (run(dll, cap, PLACE + [LABEL, EMPTY, 'effect=%d,1' % n], 'ee%d' % n) for n in (12, 25))
+        check('empty map, Window Effect opening: no buttons and no map yet; open: buttons, the map\'s paper',
+              e12 and e25 and e12['shown'] == 0 and e25['shown'] == 1 and not is_paper(pixel(e12, *mid)) and is_paper(pixel(e25, *mid)),
+              e12 and e25 and str((pixel(e12, *mid), pixel(e25, *mid))))
+        RP = ['replace', 'x=400', 'y=150', 'size=107', EMPTY]
+        r12, r25 = (run(dll, cap, RP + ['effect=%d,1' % n], 'er%d' % n) for n in (12, 25))
+        rmid = r25 and (r25['map'][0] + r25['map'][2] * 0.3, r25['map'][1] + r25['map'][2] * 0.3)
+        check('empty map, Window Effect replacing the compass: opening in its place, empty, then the map',
+              r12 and r25 and r12['shown'] == 0 and r25['shown'] == 1 and is_paper(pixel(r25, *rmid)) and not is_paper(pixel(r12, *rmid)),
+              r12 and r25 and str((r12['shown'], r25['shown'], pixel(r12, *rmid), pixel(r25, *rmid))))
+
+    def empty_hdui():
+        # the empty map with xihdui (its canvas 4 times the game's, its pixels not the screen's: where the edge and corner
+        # bugs came from): placed as without it, the paper inside, and no dark line just inside its edge (the window's
+        # background left over the sharp map); rounded corners too
+        E = run(dll, cap, PLACE + [EMPTY], 'eh0')
+        for opts, what in (([], 'square'), (['radius=12'], 'rounded')):
+            H = run(dll, cap, PLACE + [HD, EMPTY] + opts, 'eh')
+            if not (H and E): check('empty map with xihdui (%s): drawn' % what, False); continue
+            Hc = dict(H, canvas=E['canvas'])           # (its places in the game's canvas texels, as without xihdui)
+            inside = [pixel(Hc, x, y) for x, y in ((mx + 0.6, my + ms * 0.43), (mx + ms - 0.6, my + ms * 0.57),
+                                                  (mx + ms * 0.43, my + 0.6), (mx + ms * 0.57, my + ms - 0.6))]
+            check('empty map with xihdui (%s): where it is without xihdui, its paper inside' % what,
+                  H['win'] == E['win'] and H['map'] == E['map'] and is_paper(pixel(Hc, mx + ms * 0.3, my + ms * 0.3)), str((H['win'], E['win'])))
+            # (a grid line may fall at the edge: then it is the line's brown, never the window's dark blue)
+            check('empty map with xihdui (%s): no dark line just inside its edge' % what,
+                  all(p[2] > 110 and p[2] > p[0] for p in inside), str(inside))
+
+    def empty_reload():
+        # the empty map across an unload and load (the DLL kept, its states and texture made again) and a hook churn
+        out = replay([cap, dll, 'reload'] + PLACE + [EMPTY], 180)
+        check('empty map, ximap unloaded and loaded again: drawn', 'shown 1' in out and re.search(r'windows [1-9]', out), out[-160:])
+        out = replay([cap, dll, 'churn=10'] + PLACE + [EMPTY], 180)
+        m = re.search(r'install failed (\d+)', out)
+        check('empty map, churn=10: every install worked, the map drawn', m and int(m.group(1)) == 0 and 'shown 1' in out, m and m.group(0))
+
     def nobig():
         # replacing the compass, the compass not drawn (a menu over it): the small map gone with it, the big map still shown
         nc = named_capture('20261025_212403')
@@ -347,8 +390,8 @@ def main():
     groups([plain, pads, nobuttons, noline, text, zone, zone_pads, rectangle, side_pads, corners, frame, window_effect,
             effect_replace, hdui_state, replace]
            + ([with_hdui([HD], 'hdui loaded first'), with_hdui([HD, 'hduiafter'], 'hdui loaded after'),
-               with_hdui([HD, 'hduiafter', 'restack'], 'hdui loaded after, ximap back above it'), hdui_line] if hd else [])
-           + [empty, nobig, zoning, chat, zoomlag] + [churn(o, w) for o, w in (('churn=30', (6, 0)), ('churnstay=20', (26, 20)), ('churnproto=20', (6, 0)))]
+               with_hdui([HD, 'hduiafter', 'restack'], 'hdui loaded after, ximap back above it'), hdui_line, empty_hdui] if hd else [])
+           + [empty, empty_effect, empty_reload, nobig, zoning, chat, zoomlag] + [churn(o, w) for o, w in (('churn=30', (6, 0)), ('churnstay=20', (26, 20)), ('churnproto=20', (6, 0)))]
            + ([each(d) for d in all_captures()[:30]] if len(sys.argv) <= 2 else []))
 
     print('all passed' if fails == 0 else '%d failed' % fails)
