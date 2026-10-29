@@ -38,7 +38,7 @@
 
 addon.name      = 'ximap';
 addon.author    = 'petreman';
-addon.version   = '0.24.6';
+addon.version   = '0.24.7';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = 'https://github.com/petreman/ximap';
 
@@ -116,6 +116,7 @@ ffi.cdef[[
     void mmn_track(int on, float u, float v, uint32_t colour);
     void mmn_points(int n, const float* uv, const int* icon, float k);
     int mmn_points_state(void);
+    void mmn_points_debug(double* out);
     int mmn_map_follow(uintptr_t obj, int map);
     int mmn_map_point(double* out, int n);
     void mmn_turn(int turn);

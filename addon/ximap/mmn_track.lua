@@ -248,6 +248,13 @@ function track.points_dump(lib, path, zone)
     local x, y = player(); w('player %s %s', tostring(x), tostring(y));
     w('global %s  labels %s', mp_pts.g and ('%08X'):fmt(mp_pts.g) or 'NOT FOUND', mp_pts.labels and ('%08X'):fmt(mp_pts.labels) or 'NOT FOUND');
     if (lib ~= nil) then local st = lib.mmn_points_state(); w('dll: %d points, icons loaded %X', math.floor(st / 16), st % 16); end
+    if (lib ~= nil and lib.mmn_points_debug ~= nil) then
+        local d = ffi.new('double[12]'); lib.mmn_points_debug(d);
+        w('dll drawing: %d calls (last %d frames ago), last drew %d, past the crop %d, no icon %d; first at %.1f %.1f (map middle %.1f %.1f), its map point %.4f %.4f',
+            d[0], d[8], d[1], d[2], d[3], d[4], d[5], d[6], d[7], d[9], d[10]);
+    end
+    w('player map point %.4f %.4f; fit %s', mp[1], mp[2], fit.a and ('%.6f %.4f %.6f %.4f'):fmt(fit.a, fit.b, fit.c, fit.d) or 'none');
+    for i, p in ipairs(mp_pts.list) do w('  point %d: %.1f %.1f icon %d -> %s', i, p[1], p[2], p[3], fit.a and ('%.4f %.4f'):fmt(fit.a * p[1] + fit.b, fit.c * p[2] + fit.d) or '?'); end
     if (not cache.loaded) then cache_load(); end
     w('kept: blocks %X in %s', cache.mask, tostring(track.points_file));
     w('last on the map screen: %s', mp_pts.seen or 'not seen open this session');

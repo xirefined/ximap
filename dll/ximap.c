@@ -1084,8 +1084,13 @@ static void draw_track(const maff_t *m, const place_t *p, int when) {
 #define MAXPTS 64
 static struct { int n; float uv[MAXPTS][2]; int icon[MAXPTS]; } g_pts;
 static float g_pts_k = 1;
+/* (a diagnosis) the last drawing of them: calls, drawn, past the crop, no icon; the first one's place (canvas texels),
+ * the map's middle there, and the frame */
+static struct { int calls, drawn, crop, notex; float tx, ty, cx, cy; unsigned at; } g_ptsd;
 static void draw_points(const maff_t *m, const place_t *p) {
+    g_ptsd.calls++; g_ptsd.at = g_presents;
     if (!g_pts.n) return;
+    g_ptsd.drawn = g_ptsd.crop = g_ptsd.notex = 0;
     float a = m->g[0][1], b = m->g[0][2], c = m->g[1][1], d = m->g[1][2], det = a * d - b * c;
     if (fabsf(det) < 1e-12f) return;
     float s = 10 * g_pts_k;                     /* (its size: the game's 32-texel icon at about a third) */
@@ -1093,12 +1098,14 @@ static void draw_points(const maff_t *m, const place_t *p) {
     IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
     for (int i = 0; i < g_pts.n; i++) {
         int ti = T_PHP + (g_pts.icon[i] & 3);
-        if (!g_t[ti]) continue;
+        if (!g_t[ti]) { g_ptsd.notex++; continue; }
         float du = g_pts.uv[i][0] - m->g[0][0], dv = g_pts.uv[i][1] - m->g[1][0];
         float x = m->px + (d * du - b * dv) / det, y = m->py + (-c * du + a * dv) / det;
         float ox = (x - p->pcx) / p->k, oy = (y - p->pcy) / p->k;
         float tx = p->cx + ox * p->c + oy * p->s, ty = p->cy - ox * p->s + oy * p->c;
-        if (crop_dist(tx, ty, p->cx, p->cy, p->hx, p->hy, p->rr) > 0) continue;
+        if (i == 0) { g_ptsd.tx = tx; g_ptsd.ty = ty; g_ptsd.cx = p->cx; g_ptsd.cy = p->cy; }
+        if (crop_dist(tx, ty, p->cx, p->cy, p->hx, p->hy, p->rr) > 0) { g_ptsd.crop++; continue; }
+        g_ptsd.drawn++;
         float x0 = tx - s / 2, y0 = ty - s / 2; DWORD cc = col(0x80808080u);
         vtx_t q[4] = { { x0 * g_okx, y0 * g_oky, 0, 1, cc, 0, 0 }, { (x0 + s) * g_okx, y0 * g_oky, 0, 1, cc, 1, 0 },
                        { x0 * g_okx, (y0 + s) * g_oky, 0, 1, cc, 0, 1 }, { (x0 + s) * g_okx, (y0 + s) * g_oky, 0, 1, cc, 1, 1 } };
@@ -1118,6 +1125,11 @@ EXPORT int mmn_points_state(void) {
     int b = 0;
     for (int i = 0; i < 4; i++) if (g_t[T_PHP + i]) b |= 1 << i;
     return g_pts.n * 16 + b;
+}
+EXPORT void mmn_points_debug(double *out) {
+    out[0] = g_ptsd.calls; out[1] = g_ptsd.drawn; out[2] = g_ptsd.crop; out[3] = g_ptsd.notex;
+    out[4] = g_ptsd.tx; out[5] = g_ptsd.ty; out[6] = g_ptsd.cx; out[7] = g_ptsd.cy; out[8] = (double)(g_presents - g_ptsd.at);
+    out[9] = g_pts.n ? g_pts.uv[0][0] : 0; out[10] = g_pts.n ? g_pts.uv[0][1] : 0;
 }
 /* The compass's letters (its news sheet: N E / W S, 16x16 cells, drawn 16x16; N red c0804141, the others c0616161,
  * as the game draws them, measured from a capture), each astride the map's edge in its direction: north is where the

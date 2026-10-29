@@ -120,6 +120,7 @@ ffi.load = function () return {
     mmn_track = function (on, u, v, c) cfg.track = { on, u, v } end,
     mmn_points = function (n, uv, icon, k) cfg.points = n end,
     mmn_points_state = function () return 0 end,
+    mmn_points_debug = function (d) end,
     mmn_map_follow = function (o) cfg.follow = o; return 1 end,
     mmn_buttons = function (on, hover, press) cfg.buttons = { on, hover, press } end,
     mmn_button_rects = function (o, n)              -- (minus at 100..115, plus at 120..135, y 200..215)

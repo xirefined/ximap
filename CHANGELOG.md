@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.24.7 (2026-10-29)
+
+- `/xm points dump` also says how the map points were drawn: where each lands, and how many were past the map's
+  edge.
+
 ## 0.24.6 (2026-10-29)
 
 - The game's map points are kept again: 0.24.5 looked for the game's list only while the minimap was drawn, and the
