@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.25.4 (2026-10-29)
+
+- The vignette is clean at the map's corners: the small map's last texel round its edge showed the map undarkened
+  (the game's copy of it, kept beside the sharp one), most at the corners; and its shades turn the corners round,
+  darkest in the corner itself, with no crease along the diagonal. Its edge is twice as fine.
+
 ## 0.25.3 (2026-10-29)
 
 - Your marker on the maps has the map screen's small gap between the ball and the arrow again (0.25.1 closed it).

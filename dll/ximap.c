@@ -794,10 +794,11 @@ static void band(const place_t *p, float d0, float d1, DWORD c0, DWORD c1) {
     strip(s, 2 * NOUT + 2);
 }
 /* the vignette: darker toward the crop's edge, over a third of the way in (and the map's soft edge, three quarters of
- * a texel outside it, as dark as the edge). A texture of its darkness over the crop's square, made again when the
- * map's size, its corners or the strength change, drawn smoothly (bands of geometry show steps and facets at the
- * screen's resolution). */
-#define VT 256
+ * a texel outside it, as dark as the edge). Its shades follow the crop rounded at least as much as they reach in, so they
+ * turn its corners round, darkest in the corner itself (following its sharp corners, they creased along the diagonal).
+ * A texture of its darkness over the crop's square, made again when the map's size, its corners or the strength
+ * change, drawn smoothly (bands of geometry show steps and facets at the screen's resolution). */
+#define VT 512
 static IDirect3DTexture8 *g_vtexs[2]; static float g_vkeys[2][4]; static int g_vslot;   /* (a cache each: the small map's, the big map's) */
 #define g_vtex g_vtexs[g_vslot]
 #define g_vkey g_vkeys[g_vslot]
@@ -811,7 +812,11 @@ static void vignette(const place_t *p) {
         for (int y = 0; y < VT; y++) for (int x = 0; x < VT; x++) {
             float dx = ((x + 0.5f) / VT * 2 - 1) * Hx, dy = ((y + 0.5f) / VT * 2 - 1) * Hy;
             float in = -crop_dist(dx, dy, 0, 0, p->hx, p->hy, p->rr);          /* (how far inside the crop) */
-            float t = fminf(fmaxf((in + 0.75f) / (w + 0.75f), 0), 1), a = in < -0.75f ? 0 : g_vignette * (1 - t) * (1 - t);
+            float ins = -crop_dist(dx, dy, 0, 0, p->hx, p->hy, fmaxf(p->rr, w));   /* (... rounded: the shades) */
+            /* (all of the map's soft edge as dark as its edge, a quarter texel's fade past it: fading with it, the map
+             * half there showed half darkened, a light line round it) */
+            float t = fminf(fmaxf(ins / w, 0), 1), cov = fminf(fmaxf((in + 1) * 4, 0), 1);
+            float a = g_vignette * (1 - t) * (1 - t) * cov;
             ((uint32_t *)((uint8_t *)lr.pBits + y * lr.Pitch))[x] = (uint32_t)(a * 255 + 0.5f) << 24;
         }
         IDirect3DTexture8_UnlockRect(g_vtex, 0);
@@ -1938,7 +1943,9 @@ static void draw_ours_(void) {
     /* (the big map open: the plugin's map is kept at full for it; the small map's as see-through as its window) */
     if (g_big.on) { g_map_alpha = g_alpha; g_marks_alpha = g_alpha; }
     draw_map(mr, mv, &m, &p);
-    /* (the vignette: only on the screen, with the sharp map; in the canvas it would be cleared with the map anyway) */
+    /* (the vignette here too: the canvas is cleared to the crop's edge only, and its texels astride the edge, kept,
+     * showed the map undarkened round the sharp one, most at the corners) */
+    if (g_vignette > 0.004f) vignette(&p);
     if ((g_border >> 24) && g_border_w > 0) { flat_states(); border(&p); }
     draw_marks(f, sx, sy, &p);
     draw_points(&m, &p); draw_track(&m, &p, 0);
