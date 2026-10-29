@@ -882,7 +882,15 @@ static void draw_player(float X, float Y, float dx, float dy, float a, float len
     float cx = X + dx * 10.5f * k, cy = Y + dy * 10.5f * k;   /* (the arrow points down in its sheet: down is my facing) */
     float q[4][2] = { { cx - rx * w - dx * h, cy - ry * w - dy * h }, { cx + rx * w - dx * h, cy + ry * w - dy * h },
                       { cx - rx * w + dx * h, cy - ry * w + dy * h }, { cx + rx * w + dx * h, cy + ry * w + dy * h } };
-    put_quad(tex_hd(T_ARROW), q, 1 / 64.0f, 41 / 64.0f, 21 / 64.0f, 1.0f, ca | 0x803141);
+    /* (the arrow's cell inset half a texel too, and not wrapped: enlarged on the big map, its neighbour's edge and the
+     * sheet's top row (its bottom at 1.0, wrapped) showed as a thin line beside it) */
+    IDirect3DBaseTexture8 *at = tex_hd(T_ARROW); float ia = 0.5f / 64;
+    if (at && IDirect3DBaseTexture8_GetType(at) == D3DRTYPE_TEXTURE && SUCCEEDED(IDirect3DTexture8_GetLevelDesc((IDirect3DTexture8 *)at, 0, &md)) && md.Width) ia = 0.5f / md.Width;
+    IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
+    IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
+    put_quad(at, q, 1 / 64.0f + ia, 41 / 64.0f + ia, 21 / 64.0f - ia, 1.0f - ia, ca | 0x803141);
+    IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_ADDRESSU, D3DTADDRESS_WRAP);
+    IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_ADDRESSV, D3DTADDRESS_WRAP);
 }
 EXPORT void mmn_dot_kinds(int on, DWORD monsters, DWORD npcs, DWORD players) {
     g_orbs = on; g_kind_rgb[0] = monsters & 0xffffff; g_kind_rgb[1] = npcs & 0xffffff; g_kind_rgb[2] = players & 0xffffff;
@@ -942,6 +950,7 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
     g_mk_n = 0;
     for (int i = 0; i < f->n; i++) {
         const rec_t *r = &f->r[i];
+        int mine = 0;                            /* (my arrow: the plugin's mark in its middle; not its target's) */
         if (i == f->map_rec || r->bytes > sizeof buf || r->stride < 8) continue;
         if (pass == 0 && (!dot[i] || r->stride < 20)) continue;
         memcpy(buf, f->v + r->off, r->bytes);
@@ -954,7 +963,7 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
         /* (my arrow: the plugin turns it about me, the plugin's middle, not about its picture's middle; that middle,
          * taken as a map place, went round me as I turned, the further the more our map is enlarged) */
         if (!dot[i] && fabsf(mx - p->pcx) <= x1 - x0 && fabsf(my - p->pcy) <= x1 - x0) {
-            mx = p->pcx; my = p->pcy;
+            mx = p->pcx; my = p->pcy; mine = 1;
             /* (its turn smoothed: the plugin turns it as the game updates my facing, coarser than the frames and with
              * small corrections, which the big map, drawing it several times larger, showed as shaking; turned about
              * me by the smoothed angle less its own) */
@@ -979,7 +988,7 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
             if (g_marks_alpha < 0.999f && r->stride >= 20) { DWORD *c = (DWORD *)(buf + o + 16); *c = (*c & 0xffffff) | (DWORD)((*c >> 24) * g_marks_alpha + 0.5f) << 24; }
         }
         /* (my arrow as the map screen's: its facing from the plugin's arrow, which points up in its picture) */
-        if (!dot[i] && g_game_arrow && r->stride >= 28 && g_t[T_MARKER] && g_t[T_ARROW]) {
+        if (mine && g_game_arrow && r->stride >= 28 && g_t[T_MARKER] && g_t[T_ARROW]) {
             if (pass == 0) continue;
             float vmin = 1e9f, vmax = -1e9f, tx = 0, ty = 0, bx = 0, by = 0; int nt = 0, nb = 0;
             for (UINT o = 0; o < r->bytes; o += r->stride) { float v = ((float *)(buf + o))[6]; vmin = fminf(vmin, v); vmax = fmaxf(vmax, v); }
@@ -1083,7 +1092,8 @@ static void draw_track(const maff_t *m, const place_t *p, int when) {
  * reads them from the game's list and places them as the tracked target), inside the crop (none past its edge) */
 #define MAXPTS 64
 static struct { int n; float uv[MAXPTS][2]; int icon[MAXPTS]; } g_pts;
-static float g_pts_k = 1;
+static float g_pts_k = 1, g_pts_a = 1;
+EXPORT void mmn_points_alpha(float a) { g_pts_a = a < 0 ? 0 : a > 1 ? 1 : a; }
 /* (a diagnosis) the last drawing of them: calls, drawn, past the crop, no icon; the first one's place (canvas texels),
  * the map's middle there, and the frame */
 static struct { int calls, drawn, crop, notex; float tx, ty, cx, cy; unsigned at; } g_ptsd;
@@ -1106,12 +1116,17 @@ static void draw_points(const maff_t *m, const place_t *p) {
         if (i == 0) { g_ptsd.tx = tx; g_ptsd.ty = ty; g_ptsd.cx = p->cx; g_ptsd.cy = p->cy; }
         if (crop_dist(tx, ty, p->cx, p->cy, p->hx, p->hy, p->rr) > 0) { g_ptsd.crop++; continue; }
         g_ptsd.drawn++;
-        float x0 = tx - s / 2, y0 = ty - s / 2; DWORD cc = col(0x80808080u);
+        /* (the game's icons hold their alpha as it does, 0x80 for solid, doubled as drawn: solid at 0xff here (at 0x80,
+         * the first version's, they were half see-through); hdui's HD copies hold it whole, so not doubled) */
+        int hd = tex_hd(ti) != (IDirect3DBaseTexture8 *)g_t[ti];
+        IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_ALPHAOP, hd ? D3DTOP_MODULATE : D3DTOP_MODULATE2X);
+        float x0 = tx - s / 2, y0 = ty - s / 2; DWORD cc = col((DWORD)(g_pts_a * 255 + 0.5f) << 24 | 0x808080u);
         vtx_t q[4] = { { x0 * g_okx, y0 * g_oky, 0, 1, cc, 0, 0 }, { (x0 + s) * g_okx, y0 * g_oky, 0, 1, cc, 1, 0 },
                        { x0 * g_okx, (y0 + s) * g_oky, 0, 1, cc, 0, 1 }, { (x0 + s) * g_okx, (y0 + s) * g_oky, 0, 1, cc, 1, 1 } };
         IDirect3DDevice8_SetTexture(g_dev, 0, tex_hd(ti));
         strip(q, 4);
     }
+    IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_ALPHAOP, D3DTOP_MODULATE2X);
 }
 /* the map points to show: n of them (no more than 64), their map points (u, v pairs) and icons; their size (1: the
  * game's map screen's, a little smaller) */

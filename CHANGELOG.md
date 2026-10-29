@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.25.0 (2026-10-29)
+
+- The game's map points are solid, as the game's map screen draws them (they were half see-through), and have an
+  opacity setting ("Point icon opacity" in `/xm`, Map, or `/xm points <0..1>`).
+- Your current target no longer shows as your own marker on the maps with "the game's map arrow" on: only your own
+  mark (the one in the map's middle) is drawn as the map screen's marker; the target keeps the Minimap plugin's.
+- Your marker's arrow on the big map no longer has a thin line beside it (its picture's neighbour, enlarged).
+
 ## 0.24.7 (2026-10-29)
 
 - `/xm points dump` also says how the map points were drawn: where each lands, and how many were past the map's

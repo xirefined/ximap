@@ -235,6 +235,8 @@ local function tab_map(env, s, plugin)
         imgui.Indent();
         ch, v = fslider('Point icon size##mmn_psize', s.points_size or 1, 0.5, 3, '%.2f', '1: a little smaller than the game\'s map screen\'s.');
         if (ch) then s.points_size = v; env.save(); end
+        ch, v = fslider('Point icon opacity##mmn_palpha', s.points_opacity or 1, 0, 1, '%.2f', '1: solid, as the game\'s map screen draws them.');
+        if (ch) then s.points_opacity = v; env.save(); end
         imgui.Unindent();
     end
 

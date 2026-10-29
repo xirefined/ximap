@@ -38,7 +38,7 @@
 
 addon.name      = 'ximap';
 addon.author    = 'petreman';
-addon.version   = '0.24.7';
+addon.version   = '0.25.0';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = 'https://github.com/petreman/ximap';
 
@@ -116,6 +116,7 @@ ffi.cdef[[
     void mmn_track(int on, float u, float v, uint32_t colour);
     void mmn_points(int n, const float* uv, const int* icon, float k);
     int mmn_points_state(void);
+    void mmn_points_alpha(float a);
     void mmn_points_debug(double* out);
     int mmn_map_follow(uintptr_t obj, int map);
     int mmn_map_point(double* out, int n);
@@ -175,6 +176,7 @@ local defaults = T{
     track_size = 1,                           -- the tracked target's marker's size (1: the compass's own)
     track_distance = true,                    -- the distance to it beside its name (measured by xirange, when loaded)
     map_points = true,                        -- the game's map points (home points, survival guides, ...) on the maps
+    points_opacity = 1,                       -- their icons' opacity (0..1)
     points_size = 1,                          -- their icons' size (1: a little smaller than the map screen's)
     map_follow = true,                        -- the game's map screen: its marker for you kept where you are
     track_color = 0xc02080f0,                 -- the tracked target's marker (ARGB; 0x80 a channel's own): the compass's
@@ -771,6 +773,7 @@ ashita.events.register('command', 'mmn_command', function (e)
     elseif (c == 'zonewrap' and (v == 'on' or v == 'off')) then s.zone_wrap = v == 'on'; save();
     elseif (c == 'trackdist' and (v == 'on' or v == 'off')) then s.track_distance = v == 'on'; save();
     elseif (c == 'points' and (v == 'on' or v == 'off')) then s.map_points = v == 'on'; save();
+    elseif (c == 'points' and tonumber(v) ~= nil) then s.points_opacity = math.max(0, math.min(1, tonumber(v))); save();   -- (their opacity)
     elseif (c == 'points' and v == 'dump') then          -- (a diagnosis: where the map points are, or are not, found)
         local path = dir .. '\\pointsdump.txt';
         local o = track.points_dump(lib, path, zone);

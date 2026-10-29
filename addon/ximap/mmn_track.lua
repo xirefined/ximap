@@ -343,6 +343,7 @@ function track.update(lib, s, zone)
         pts_uv[2 * i - 2], pts_uv[2 * i - 1], pts_icon[i - 1] = fit.a * p[1] + fit.b, fit.c * p[2] + fit.d, p[3];
     end
     lib.mmn_points(n, pts_uv, pts_icon, s.points_size or 1);
+    lib.mmn_points_alpha(s.points_opacity or 1);
     local nm = track.index ~= nil and track.name(track.index) or '';
     local d = s.track_distance ~= false and xr_distance(track.index) or xr_distance(nil);
     if (nm ~= '' and d ~= '' and s.track_distance ~= false) then nm = nm .. '  ' .. d; end
