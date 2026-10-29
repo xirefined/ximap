@@ -1,106 +1,80 @@
 # ximap
 
-A minimap that looks like it belongs in FINAL FANTASY XI. ximap is an Ashita v4 addon that takes the **Minimap**
-plugin's map (by atom0s) and puts it inside the game's own interface, in a window just like the game's.
+A minimap that looks like it belongs in FINAL FANTASY XI: the Minimap plugin's map, in a window just like the game's.
 
-(Formerly minimapnative: its old commands, `/mmn` and `/minimapnative`, still work for now.)
+## What you get
 
-## Why you'd want it
-
-- **It looks like part of the game.** The map sits in a real game-style window: the same background, silver lines,
-  corners and title letters as the game's own windows, in whichever window type you've chosen in the game's config.
-- **Menus go over it.** It's drawn into the game's interface layer, so opening a menu covers the map the way game
-  windows cover each other, instead of the map floating on top of everything.
-- **It can replace the compass.** Optionally, the map takes the compass's place, with the day, time and place shown
-  in its bottom row, and appears and disappears whenever the game would show its compass.
-- **It knows when to get out of the way.** It hides in menus, fights, cutscenes and more, as you choose, and remembers
-  your zoom in each zone. This is what the minimapcontrol addon did; ximap does it built in (and reads your
-  minimapcontrol settings the first time).
-- **The game's map points:** home points, survival guides and zone changes show on the map with the same icons as
-  the game's map screen. Open the game's map screen (Commands > Map) once for them to appear.
-- **A live marker on the game's own map:** with the map screen open (Commands > Map), your marker moves as you do.
-- **Extras in the game's style:** zoom buttons with the game's own click, compass letters on the map's edge, the
-  Wide Scan tracking arrow (with the distance to it, if you also use xirange), the zone's name and weather, a big map for a quick look, and controller support.
-- **Sharp with xihdui.** With [xihdui](https://github.com/petreman/xihdui) loaded, the window is drawn in HD like the
-  rest of the interface. Without it, it matches the game's own windows exactly.
+- The map in a real game-style window, with the background, silver lines and title letters of the window type you
+  chose in the game's config.
+- Menus and game windows open over the map, as game windows cover each other.
+- Optionally, the map in the compass's place, with the day, time, moon and place under it.
+- The map hides in menus, fights, cutscenes and more, as you choose, and keeps your zoom in each zone.
+- Home points, survival guides and zone changes on the map, with the game's own map icons.
+- Zoom buttons with the game's click, compass letters, the Wide Scan tracking arrow and a big map for a quick look.
+- Your marker moves on the game's own map screen while it's open.
+- In HD with [xihdui](https://github.com/petreman/xihdui), like the rest of the interface.
 
 ## Requirements
 
-- [Ashita v4](https://www.ashitaxi.com/).
-- The **Minimap** plugin, which comes with Ashita (`/load minimap`).
-- Optional: [xihdui](https://github.com/petreman/xihdui) for HD, and [xirange](https://github.com/petreman/xirange)
-  for the distance to your tracked target.
-- Not together with **minimapcontrol**: ximap does its job, and the two would fight over the map.
-
-It works with the game's own Direct3D 8, and with the common ways players run it on newer graphics (DXVK, d3d8to9,
-dgVoodoo2): its tests pass on each of them.
-
-**Linux, Steam Deck and macOS:** it uses nothing Windows-only beyond what Ashita itself needs, so it should work
-wherever Ashita v4 runs, including under Wine, Proton or CrossOver. It hasn't been tested there yet; if you try it,
-please say how it went in an [issue](https://github.com/petreman/ximap/issues).
+- [Ashita v4](https://www.ashitaxi.com/), with its **Minimap** plugin loaded (`/load minimap`).
+- Not with **minimapcontrol**: ximap does its job, and the two would fight over the map.
+- Optional: [xihdui](https://github.com/petreman/xihdui) for HD, [xirange](https://github.com/petreman/xirange) for
+  the distance to your tracked target.
+- Works with the game's own Direct3D 8 and with the common replacements for it (DXVK, d3d8to9, dgVoodoo2).
 
 ## Install
 
-1. Download `ximap-<version>.zip` from the [releases](https://github.com/petreman/ximap/releases).
-2. Extract it into your Ashita folder. It lands in `addons\ximap`.
-3. In game: `/addon load ximap`. To load it every time, add `/addon load ximap` to your Ashita startup script
-   (in place of minimapcontrol's line, if you had one).
+1. Download `ximap-<version>.zip` from [Releases](https://github.com/petreman/ximap/releases) (not the green
+   Code button).
+2. Extract it into your Ashita folder: the one with `ashita-cli.exe`, `addons` and `scripts` in it (on HorizonXI:
+   `HorizonXI\Game`). It lands in `addons\ximap`.
+3. In game: `/addon load ximap`. To load it every time, add that line to your Ashita script.
 
-ximap reads the window's pictures and sounds from your own game files when it loads. Nothing from the game is
-included in the download, and no game files are changed.
+## Update
 
-## Using it
+Extract the new zip over your `addons\ximap` folder, then `/addon reload ximap`. Your settings are kept, in
+`ashita\config\addons\ximap`. Coming from minimapnative (ximap's former name)? Load ximap instead: your settings are
+copied over once.
 
-Type `/xm` (or `/ximap`) to open the settings window. Hover over any setting to see what it does. The tabs:
-
-- **Window**: replace the compass, where the map sits (or drag it while the settings are open), its size and shape,
-  padding, title and opacity.
-- **Contents**: the day, time and place, the zoom buttons and their sounds, the zone's name, text size.
-- **Map**: zoom, turning the map, rounded corners, border and edge shading, compass letters, the tracking marker,
-  and the dots.
-- **Showing**: how the window opens and closes, and when the map is shown.
-- **Big map**: a large see-through map in the middle of the screen (`/xm big`, or the controller's Start button).
-- **Status**: what ximap is doing right now.
-
-The mouse wheel over the map zooms it. With a controller, the zoom buttons are part of the game's own Y-button
-cycle.
-
-### Commands
+## Use
 
 | Command | What it does |
 |---|---|
-| `/xm` | Open or close the settings |
-| `/xm status` | What ximap is doing, and why the map last hid |
-| `/xm on`, `/xm off` | Turn ximap on or off (off: the plugin draws its map itself) |
-| `/xm compass replace`, `/xm compass keep` | Replace the game's compass with the map, or keep it |
-| `/xm big` | Open or close the big map |
+| `/xm` | Open or close the settings (hover over a setting to see what it does) |
+| `/xm compass replace` / `keep` | Put the map in the compass's place, or keep the compass |
+| `/xm big` | Open or close the big map (or the controller's Start button) |
 | `/xm size <n>` | The map's size |
+| `/xm status` | What ximap is doing, and why the map last hid |
 
-Every setting has a command too; the full list is in [TECHNICAL.md](TECHNICAL.md#each-feature-in-detail).
+The mouse wheel over the map zooms it. Every setting and command: [docs/commands.md](docs/commands.md).
+
+## Troubleshooting
+
+- **Nothing happens after `/addon load ximap`:** check the folder is `addons\ximap` (not `addons\ximap\ximap` or
+  `addons\ximap-main`).
+- **"ximap-<version>.dll is missing" (or it won't load):** your antivirus may have removed it. Restore it and add
+  an exception for `addons\ximap`.
+- **No map at all:** load the Minimap plugin (`/load minimap`), and unload minimapcontrol if you use it.
+- **No home points or survival guides:** open the game's map screen (Commands > Map) once; they show from then on.
+- **A problem to report:** open an [issue](https://github.com/petreman/ximap/issues) with your ximap and Ashita
+  versions, your graphics setup (DXVK, dgVoodoo2, or the game's own) and the output of `/xm status`.
+
+## Uninstall
+
+`/addon unload ximap`, delete `addons\ximap`, and remove the line from your Ashita script.
 
 ## Good to know
 
-**Game updates.** ximap finds what it needs in the game's code and files when it loads. If a game update changes
-something it relies on, parts of it may stop working until a new version.
+- Works on its own, and with the rest of the suite: xihdui, ximap, xirange, xiperf, imguiscale. To load them all,
+  in this order:
+  `/addon load imguiscale`, `/addon load xiperf`, `/addon load xihdui`, `/addon load xirange`, `/addon load ximap`
+- Like every addon that changes the game, it's outside Square Enix's terms of service. Use at your own risk.
+- Linux/Wine: untested; reports welcome.
 
-**Square Enix's terms.** Like every Ashita addon that changes how the game draws, this is outside what Square Enix's
-terms of service allow. Use it at your own risk.
+## Credits and licence
 
-## How AI was used
-
-- **Code: AI-written.** All of ximap's code was written by Claude (Anthropic's Claude Code), directed, checked in
-  game and approved by the project's author.
-- **Art: none generated or upscaled by AI.** Everything ximap draws is the game's own art (read from your game files,
-  never shipped), the Minimap plugin's map and dots, or plain shapes. Where every piece comes from:
-  [ASSETS.md](ASSETS.md).
-
-## Licence and credits
-
-MIT licence (see [LICENSE](LICENSE)), by petreman.
-
-- The **Minimap** plugin is by atom0s.
-- The rules for when the map shows, and the game's menu names, come from **minimapcontrol** by onimitch (MIT;
-  `addon\ximap\LICENSE-minimapcontrol.txt`).
-- FINAL FANTASY XI and its art belong to Square Enix.
-
-How it works, building from source and testing: [TECHNICAL.md](TECHNICAL.md). What changed: [CHANGELOG.md](CHANGELOG.md).
+MIT ([LICENSE](LICENSE)), by petreman. The code is written by Claude (Anthropic) and checked in game by the author;
+no art is AI-generated. The Minimap plugin is by atom0s; when the map shows, and the game's menu names, come from
+minimapcontrol by onimitch (MIT, `addon\ximap\LICENSE-minimapcontrol.txt`); where every picture comes from:
+[ASSETS.md](ASSETS.md). FINAL FANTASY XI and its art belong to Square Enix. How it works and how to build it:
+[TECHNICAL.md](TECHNICAL.md). Changes: [CHANGELOG.md](CHANGELOG.md).
