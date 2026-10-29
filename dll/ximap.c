@@ -177,7 +177,7 @@ static const int SH_DP[DAT_SHEETS] = { DP_TITLE, DP_ROUND, DP_FONT, DP_CURSOR, D
 /* hdui's HD pictures of the sheets drawn on the screen, outside the game's canvas, where hdui does not swap them in
  * (it looks only at the canvas): read from its pack (hdui_textures.bin: 'HDR1' or 'HDR2', u32 count; each entry the
  * game's texture's width, height, format and FNV-1a hash of its level 0 (the DAT's blocks: our datpiece hash), in
- * HDR2 a kind (int32), then the HD width, height, levels (0x100: one level of DXT5 blocks) and each level's BGRA
+ * HDR2 a text set (int32, -1 none: not which copy it is), then the HD width, height, levels (0x100: one level of DXT5 blocks) and each level's BGRA
  * rows or blocks). The marker sheets, the orbs, the tracking arrow and the days' balls (hdui's "parts": the window's
  * bottom row is in the canvas, but hdui's own swap did not reach it); the same layout, larger */
 static IDirect3DTexture8 *g_hdt[DAT_SHEETS];
@@ -217,7 +217,8 @@ static void hd_load(void) {
         long bytes = 0;
         for (int l = 0; l < lv; l++) { uint32_t lw = b[0] >> l ? b[0] >> l : 1, lh = b[1] >> l ? b[1] >> l : 1; bytes += dxt ? (long)(lw / 4) * (lh / 4) * 16 : (long)lw * lh * 4; }
         int s = -1;
-        (void)kind;                              /* (an entry's faded copy or extra comes after it: the first is the one) */
+        (void)kind;                              /* (an entry's faded copy or extra comes after it, the same texture's: the
+                                                    first is the one, as hdui.c reads the pack; nothing in an entry says) */
         for (unsigned k = 0; k < sizeof WANT / sizeof *WANT; k++) {
             int i = WANT[k]; const datpiece_t *p = &g_sheet_dat[i];
             DWORD fmt = DP_SIZE[SH_DP[i]].dxt == 1 ? 0x31545844u : 0x33545844u;
@@ -1228,6 +1229,10 @@ static void draw_news(const maff_t *m, const place_t *p) {
     ui_states(0);
     IDirect3DDevice8_SetTexture(g_dev, 0, g_t[T_NEWS]);
     IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
+    /* (each cell sampled clear of its neighbours, not wrapped: the E's foot showed the S's top below it as a line) */
+    IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
+    IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
+    float e = cell_inset(g_t[T_NEWS], 0.5f, s * g_okx);
     for (int i = 0; i < (g_news_on == 2 ? 1 : 4); i++) {
         /* the direction on the plugin's screen (the map's mapping turned round), then turned as the marks are */
         float ox = (d * DU[i] - b * DV[i]) / det, oy = (-c * DU[i] + a * DV[i]) / det;
@@ -1238,8 +1243,9 @@ static void draw_news(const maff_t *m, const place_t *p) {
         for (int k = 0; k < 24; k++) { float t = (lo + hi) / 2; if (crop_dist(p->cx + dx * t, p->cy + dy * t, p->cx, p->cy, p->hx, p->hy, p->rr) > 0) hi = t; else lo = t; }
         float x0 = p->cx + dx * lo - s / 2, y0 = p->cy + dy * lo - s / 2;
         DWORD col0 = col(i == 0 ? 0xc0804141u : 0xc0616161u);
-        vtx_t q[4] = { { x0 * g_okx, y0 * g_oky, 0, 1, col0, CU[i] / 32, CV[i] / 32 }, { (x0 + s) * g_okx, y0 * g_oky, 0, 1, col0, (CU[i] + 16) / 32, CV[i] / 32 },
-                       { x0 * g_okx, (y0 + s) * g_oky, 0, 1, col0, CU[i] / 32, (CV[i] + 16) / 32 }, { (x0 + s) * g_okx, (y0 + s) * g_oky, 0, 1, col0, (CU[i] + 16) / 32, (CV[i] + 16) / 32 } };
+        float u0 = CU[i] / 32 + e, v0 = CV[i] / 32 + e, u1 = (CU[i] + 16) / 32 - e, v1 = (CV[i] + 16) / 32 - e;
+        vtx_t q[4] = { { x0 * g_okx, y0 * g_oky, 0, 1, col0, u0, v0 }, { (x0 + s) * g_okx, y0 * g_oky, 0, 1, col0, u1, v0 },
+                       { x0 * g_okx, (y0 + s) * g_oky, 0, 1, col0, u0, v1 }, { (x0 + s) * g_okx, (y0 + s) * g_oky, 0, 1, col0, u1, v1 } };
         strip(q, 4);
     }
 }

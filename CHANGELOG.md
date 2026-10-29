@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.25.5 (2026-10-29)
+
+- The compass's letters on the map's edge are sampled clear of their neighbours on the game's sheet.
+- `replay.exe letters=<0|1|2>,<size>`: the compass's letters in a replay.
+
 ## 0.25.4 (2026-10-29)
 
 - The vignette is clean at the map's corners: the small map's last texel round its edge showed the map undarkened
