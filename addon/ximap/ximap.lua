@@ -38,7 +38,7 @@
 
 addon.name      = 'ximap';
 addon.author    = 'petreman';
-addon.version   = '0.25.0';
+addon.version   = '0.25.1';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = 'https://github.com/petreman/ximap';
 
@@ -71,6 +71,8 @@ ffi.cdef[[
     void mmn_zone_wrap(int on);
     void mmn_marks(float dot, float outline, float arrow);
     void mmn_dot_kinds(int on, uint32_t monsters, uint32_t npcs, uint32_t players);
+    void mmn_target_kind(int k);
+    int mmn_marks_mine(void);
     void mmn_player_arrow(int game);
     void mmn_hd_pack(const char* path);
     void mmn_weather(int on);
@@ -222,6 +224,19 @@ local st = { cw = 0, ch = 0, bw = 0, bh = 0, found = 0, map = false, frames = 0 
 local sent = { scale = nil, x = nil, y = nil };   -- what the plugin was last told
 
 local points_told = false;                       -- (said once a session: the map points kept)
+-- the current target's kind, as the dots' (0 monster, 1 NPC, 2 player; -1 none)
+local function target_kind()
+    local ok, k = pcall(function ()
+        local mm = AshitaCore:GetMemoryManager();
+        local idx = mm:GetTarget():GetTargetIndex(0);
+        if (idx == nil or idx == 0) then return -1; end
+        local fl = mm:GetEntity():GetSpawnFlags(idx);
+        if (bit.band(fl, 0x10) ~= 0) then return 0; end
+        if (bit.band(fl, 0x01) ~= 0) then return 2; end
+        return 1;
+    end);
+    return ok and k or -1;
+end
 local function say(m) print(chat.header(addon.name):append(chat.message(m))); end
 local function warn(m) print(chat.header(addon.name):append(chat.error(m))); end
 local function save() settings.save(); end
@@ -624,6 +639,7 @@ present = function ()
         dot_kinds = { at = os.clock(), rgb('monsters', 255, 0, 0), rgb('npcs', 0, 255, 0), rgb('players', 0, 0, 255) };
     end
     lib.mmn_dot_kinds(s.game_dots ~= false and 1 or 0, dot_kinds[1], dot_kinds[2], dot_kinds[3]);
+    lib.mmn_target_kind(target_kind());          -- (the plugin draws the target as a crosshair: drawn as its dot, of this kind)
     lib.mmn_player_arrow(s.player_arrow == 'game' and 1 or 0);
     lib.mmn_weather(s.label_weather ~= false and 1 or 0);
     local mp, mw = moon_phase();

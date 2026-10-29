@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.25.1 (2026-10-29)
+
+- Targeting changes nothing on the maps: the Minimap plugin draws the target as a crosshair, which ximap took for your
+  own arrow when the target stood near you (a second marker on you, the target gone from its place). Your arrow is now
+  the one largest mark in the map's middle only, and the target's crosshair is drawn as the dot it was (the game's orb
+  of its kind, with "the game's dots" on).
+- The thin light line beside your marker on the big map is gone: it was the arrow's pale base, standing just clear of
+  the ball; it is tucked under the ball now. Its picture is also sampled clear of its neighbours at any size.
+- Home points' crystals stand upright (the game's picture leans 45 degrees).
+- The map points are solid with xihdui's pictures too.
+
 ## 0.25.0 (2026-10-29)
 
 - The game's map points are solid, as the game's map screen draws them (they were half see-through), and have an
