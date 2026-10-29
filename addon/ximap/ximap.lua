@@ -38,7 +38,7 @@
 
 addon.name      = 'ximap';
 addon.author    = 'petreman';
-addon.version   = '0.25.6';
+addon.version   = '0.26.0';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = 'https://github.com/petreman/ximap';
 
@@ -122,6 +122,7 @@ ffi.cdef[[
     void mmn_points_debug(double* out);
     int mmn_map_follow(uintptr_t obj, int map);
     int mmn_map_point(double* out, int n);
+    void mmn_empty(int on, float x, float y, float heading, int turn);
     void mmn_turn(int turn);
     void mmn_style(float radius, uint32_t border, float border_w, float vignette);
 ]]
@@ -286,7 +287,27 @@ end
 local sent_zoom = nil;
 -- (shown: open, and not while the game's own map screen is)
 local dot_kinds = nil;                         -- (the plugin's colours for monsters, NPCs, players: RGB)
-local function big_shown() return big and not control.map_open(); end
+local function big_shown() return big and not st.empty and not control.map_open(); end
+-- no map from the plugin (its "hide unknown maps" on, it draws nothing in a zone whose map you have not found; or the
+-- zone has none): after half a second of none, the DLL draws an empty map in its place, so that the window stays (and,
+-- replacing the compass, the only compass there is), and the big map stays closed. Not for a while after zoning (no
+-- map while the zone loads)
+local nomap_since, zoned_at = nil, -10;
+local function empty_update()
+    local want = s.on and plugin.loaded() and not st.map and (zone or 0) ~= 0 and os.clock() - zoned_at > 3;
+    if (not want) then nomap_since = nil; else nomap_since = nomap_since or os.clock(); end
+    st.empty = want and os.clock() - nomap_since > 0.5;
+    if (st.empty) then big = false; end
+    local x, y, h = 0, 0, 0;
+    if (st.empty) then                           -- (me on it: my place and facing)
+        pcall(function ()
+            local idx = AshitaCore:GetMemoryManager():GetParty():GetMemberTargetIndex(0);
+            local e = AshitaCore:GetMemoryManager():GetEntity();
+            x, y, h = e:GetLocalPositionX(idx), e:GetLocalPositionY(idx), e:GetHeading(idx);
+        end);
+    end
+    lib.mmn_empty(st.empty and 1 or 0, x or 0, y or 0, h or 0, s.turn == 'me' and 1 or 0);
+end
 local function zooms()
     local zs = tonumber(zone and s.zoom[tostring(zone)]) or tonumber(s.default_zoom) or 1;
     local zb = tonumber(zone and s.big_zoom[tostring(zone)]) or zs / 2;
@@ -402,6 +423,7 @@ local function status_lines()
         out[#out + 1] = ('Some of the game\'s window pieces could not be read from its files in %s\\ROM (window pieces %08x, sheets %x): the window is not drawn without them.'):fmt(st.ffxi or '?', st.dat or 0, st.sheets or 0);
     end
     out[#out + 1] = st.map and ('The map is in the game\'s interface (%dx%d interface units, %d x %d on screen).'):fmt(st.cw, st.ch, st.bw, st.bh)
+        or st.empty and 'No map from the plugin here (you have not found this zone\'s map, or it has none): an empty map in its place, and no big map.'
         or 'No map drawn by the plugin yet (hidden, loading, or the plugin is off).';
     out[#out + 1] = ('Window type %d (the one the game\'s windows are drawn in).'):fmt(st.type or 1);
     if (hidden.why ~= nil) then
@@ -548,6 +570,7 @@ end);
 ashita.events.register('packet_in', 'mmn_packet_in', function (e)
     if (s == nil) then return; end
     track.packet_in(e);
+    if (e.id == control.ZONE_OUT or e.id == control.ZONE_IN) then zoned_at = os.clock(); end
     if (e.id == control.ZONE_OUT) then
         if (lib ~= nil) then lib.mmn_label_forget(); lib.mmn_zoning(1); end   -- (the old zone's line not shown in the new one; the game's
         -- own line, drawn for a moment without its compass while zoning, kept hidden replacing it, until the compass is back)
@@ -581,6 +604,7 @@ end);
 present = function ()
     if (lib == nil or s == nil) then return; end
     read_status();
+    empty_update();
     place();
     -- (the compass replaced: shown as the game shows its compass, never in a cutscene, whatever the rules)
     local m = motion();
@@ -602,7 +626,7 @@ present = function ()
     sync_zoom();
     lib.mmn_effect(effect and 1 or 0, fade > 0.5 and 1 or 0);
     apply_config((effect and hold) and 1 or fade);
-    map_shown = s.on and st.map and fade > 0.01;
+    map_shown = s.on and (st.map or st.empty) and fade > 0.01;
     -- (why it last went, for /xm status: what hid it, and for how long)
     local ev = control.in_event();
     local fight = s.replace_compass and not ev and control.engaged();
@@ -775,7 +799,8 @@ ashita.events.register('command', 'mmn_command', function (e)
         lib.mmn_prof(1); perf = { t0 = os.clock(), lua = 0, max = 0, n = 0 };
         say('Measuring for ten seconds: play as usual (open menus, move about).');
     elseif (c == 'zone' and (v == 'on' or v == 'off')) then s.zone_name = v == 'on'; save();
-    elseif (c == 'big' and lib ~= nil) then big = not big;   -- (the big map, open or closed)
+    elseif (c == 'big' and lib ~= nil) then             -- (the big map, open or closed; none without a map)
+        if (st.empty) then say('No big map here: you have not found this zone\'s map.'); else big = not big; end
     elseif (c == 'zonetrace' and lib ~= nil) then       -- (a diagnosis: the next zoning's draws in the compass's place)
         local path = dir .. '\\zonetrace.txt';
         if (lib.mmn_zonetrace(path, 0) ~= 0) then say('Tracing the next zoning (40 seconds from it) to ' .. path .. '.'); end

@@ -117,6 +117,9 @@ typedef struct { D3DPRIMITIVETYPE pt; UINT count, stride, off, bytes; states_t s
 typedef struct { rec_t r[MAXREC]; uint8_t v[RECBYTES]; int n; UINT used; float map[4]; int have_map, map_rec; } frame_t;
 static frame_t g_fr[2];
 static int g_cur;                            /* g_fr[g_cur] is being recorded; the other is drawn */
+/* no map from the plugin (it hides itself where you have not found the map, or the zone has none): a frame of our own
+ * in its place, an empty map (see empty_frame); on, and my facing on its screen (x right, y down) */
+static frame_t g_efr; static int g_empty; static float g_emp_dir[2] = { 0, -1 };
 
 static void states_get(states_t *s) {
     IDirect3DDevice8 *d = g_dev;
@@ -969,6 +972,14 @@ static float arrow_smooth(const uint8_t *buf, UINT bytes, UINT stride) {
 }
 static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
     static uint8_t buf[4 * 64 * 40];
+    /* (the empty map: no marks of the plugin's; me, as the map screen draws me, in the middle, turned as the marks are) */
+    if (f == &g_efr) {
+        if (!g_t[T_MARKER] || !g_t[T_ARROW]) return;
+        float dx = g_emp_dir[0] * p->c + g_emp_dir[1] * p->s, dy = -g_emp_dir[0] * p->s + g_emp_dir[1] * p->c;
+        /* (as long as the plugin's arrow is at its own size: about 14 canvas texels) */
+        draw_player(p->cx * g_okx, p->cy * g_oky, dx, dy, (col(0xff000000u) >> 24) / 255.0f * g_marks_alpha, 14 * g_arrow_k * g_okx);
+        return;
+    }
     static signed char dot[MAXREC];              /* (each mark a dot (its texture tiny) or not: the arrow) */
     for (int i = 0; i < f->n && i < MAXREC; i++) {
         D3DSURFACE_DESC d; IDirect3DBaseTexture8 *t = f->r[i].st.tex[0];
@@ -1811,12 +1822,114 @@ EXPORT void mmn_track_name(const char *name) { snprintf(g_name, sizeof g_name, "
 #include "buttons.h"
 #define NAME_ROOM 14                         /* the row the tracked target's name takes below the buttons' */
 
+/* --- the empty map --------------------------------------------------------------------------------------------------
+ * Where the plugin draws no map (it hides itself in a zone whose map you have not found, with its "hide unknown maps"
+ * on; or the zone has none), the addon says so, and a map of our own stands in for the plugin's: a quad as the
+ * plugin's, in its place, of a parchment cell repeated, a square grid. Everything after it is as with the plugin's
+ * map: the window and its rows stay (replacing the compass, it is the only compass there is), the letters on its
+ * edge, my arrow in its middle (the plugin draws none: draw_marks draws it); the grid moves under me as I walk, turns
+ * with me if the map does, and zooms with the map's zoom. EMP_CELL: a square's side (yalms), EMP_CELLS: how many
+ * across the map at zoom 1 */
+#define EMP_CELL 20.0f
+#define EMP_CELLS 6.0f
+#define GT 64
+static IDirect3DTexture8 *g_gtex;            /* (the parchment cell: a square, its edge the grid's line; all its levels) */
+static float g_emp[4];                       /* my place (yalms: east, north), my facing (radians: 0 east, clockwise), turned with me */
+/* on: the plugin draws no map; x, y: my place (yalms, x east, y north); heading: my facing (the game's: radians from
+ * east, clockwise as seen from above); turn: the map turned with me (up my facing) */
+EXPORT void mmn_empty(int on, float x, float y, float heading, int turn) {
+    g_empty = on; g_emp[0] = x; g_emp[1] = y; g_emp[2] = heading; g_emp[3] = (float)turn;
+    g_emp_dir[0] = turn ? 0 : cosf(heading); g_emp_dir[1] = turn ? -1 : sinf(heading);
+}
+static uint32_t emp_texel(int x, int y, int n) {
+    /* (parchment: a warm tan, a little uneven (two hashes, fine and coarse), the line along the cell's edge a darker brown) */
+    float fx = (x + 0.5f) / n, fy = (y + 0.5f) / n;
+    uint32_t hsh = (uint32_t)(x * 73856093u ^ y * 19349663u ^ n * 83492791u); hsh ^= hsh >> 13; hsh *= 0x5bd1e995u; hsh ^= hsh >> 15;
+    /* (the paper the game's maps' own (their most common colours, F0E0B0 to E8D090), the line their grid's brown) */
+    float grain = ((hsh & 255) / 255.0f - 0.5f) * 0.025f;
+    float r = 0.94f + grain, g = 0.86f + grain, b = 0.65f + grain * 0.8f;
+    float ex = fminf(fx, 1 - fx) * GT, ey = fminf(fy, 1 - fy) * GT;          /* (how far from the cell's edge, top level's texels) */
+    float line = fminf(fmaxf(1.25f - fminf(ex, ey), 0), 1) * 0.5f;           /* (a line about two texels wide across the seam) */
+    r += (0.55f - r) * line; g += (0.42f - g) * line; b += (0.22f - b) * line;
+    int R = (int)(fminf(fmaxf(r, 0), 1) * 255 + 0.5f), G = (int)(fminf(fmaxf(g, 0), 1) * 255 + 0.5f), B = (int)(fminf(fmaxf(b, 0), 1) * 255 + 0.5f);
+    return 0xff000000u | (uint32_t)R << 16 | (uint32_t)G << 8 | (uint32_t)B;
+}
+static int grid_make(void) {
+    if (FAILED(IDirect3DDevice8_CreateTexture(g_dev, GT, GT, 0, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &g_gtex))) { g_gtex = NULL; return 0; }
+    static uint32_t px[GT * GT], half[GT * GT];
+    for (int y = 0; y < GT; y++) for (int x = 0; x < GT; x++) px[y * GT + x] = emp_texel(x, y, GT);
+    DWORD lv = IDirect3DTexture8_GetLevelCount(g_gtex);
+    for (DWORD l = 0, n = GT; l < lv; l++, n /= 2) {
+        if (l > 0) {                             /* (each level the one above it averaged, 2x2: the line fades as it thins) */
+            for (DWORD y = 0; y < n; y++) for (DWORD x = 0; x < n; x++) {
+                uint32_t s[4] = { px[(2 * y) * (2 * n) + 2 * x], px[(2 * y) * (2 * n) + 2 * x + 1], px[(2 * y + 1) * (2 * n) + 2 * x], px[(2 * y + 1) * (2 * n) + 2 * x + 1] };
+                uint32_t o = 0xff000000u;
+                for (int c = 0; c < 24; c += 8) o |= ((((s[0] >> c) & 255) + ((s[1] >> c) & 255) + ((s[2] >> c) & 255) + ((s[3] >> c) & 255) + 2) / 4) << c;
+                half[y * n + x] = o;
+            }
+            memcpy(px, half, n * n * sizeof *px);
+        }
+        D3DLOCKED_RECT lr;
+        if (FAILED(IDirect3DTexture8_LockRect(g_gtex, l, &lr, NULL, 0))) continue;
+        for (DWORD y = 0; y < n; y++) memcpy((uint8_t *)lr.pBits + y * lr.Pitch, px + y * n, n * sizeof *px);
+        IDirect3DTexture8_UnlockRect(g_gtex, l);
+    }
+    return 1;
+}
+/* the empty map's frame: its quad where the plugin would draw its map (the small map's place and square, screen
+ * pixels), the mask over it 0..1, the map texture's place: my place in cells, EMP_CELLS / the zoom across, turned
+ * so that my facing is up if the map turns with me (u east, v south); NULL: no place for it yet */
+static const frame_t *empty_frame(void) {
+    if (g_lsize <= 0 || !g_cw || !g_bbw || !g_dev) return NULL;
+    if (!g_gtex && !grid_make()) return NULL;
+    frame_t *f = &g_efr; rec_t *r = &f->r[0];
+    if (f->n == 0) {                             /* (its states once: drawn as the plugin's map is, one texture) */
+        IDirect3DDevice8 *d = g_dev;
+        g_self++;
+        states_t keep; states_get(&keep);
+        ui_states(0);
+        IDirect3DDevice8_SetTexture(d, 0, (IDirect3DBaseTexture8 *)g_gtex); IDirect3DDevice8_SetTexture(d, 1, NULL);
+        IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_COLOROP, D3DTOP_MODULATE);
+        IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_ALPHAOP, D3DTOP_MODULATE);
+        IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
+        IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
+        IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_MIPFILTER, D3DTEXF_LINEAR);
+        IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
+        IDirect3DDevice8_SetTextureStageState(d, 1, D3DTSS_COLOROP, D3DTOP_DISABLE);
+        IDirect3DDevice8_SetTextureStageState(d, 1, D3DTSS_ALPHAOP, D3DTOP_DISABLE);
+        IDirect3DDevice8_SetTextureStageState(d, 2, D3DTSS_COLOROP, D3DTOP_DISABLE);
+        IDirect3DDevice8_SetVertexShader(d, D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX2);
+        states_get(&r->st);
+        states_set(&keep); states_release(&keep);
+        g_self--;
+        r->pt = D3DPT_TRIANGLESTRIP; r->count = 2; r->stride = sizeof(mvtx_t); r->off = 0; r->bytes = 4 * sizeof(mvtx_t);
+        f->n = 1; f->map_rec = 0; f->have_map = 1; f->used = r->bytes;
+    }
+    float sx = g_bbw / (float)g_cw, sy = g_bbh / (float)g_ch, S = fmaxf(g_lsize, g_lheight);
+    float x0 = g_lx * sx, y0 = g_ly * sy, w = S * sx, h = S * sy;
+    float hs = 0.5f * EMP_CELLS / (g_zp > 0.01f ? g_zp : 1), cu = g_emp[0] / EMP_CELL, cv = -g_emp[1] / EMP_CELL;
+    float ph = g_emp[3] != 0 ? g_emp[2] + 1.5707963f : 0, c = cosf(ph), s = sinf(ph);
+    mvtx_t *v = (mvtx_t *)f->v;
+    for (int i = 0; i < 4; i++) {
+        float ex = (i & 1) ? 1.0f : -1.0f, ey = (i & 2) ? 1.0f : -1.0f;
+        v[i] = (mvtx_t){ x0 + (ex + 1) / 2 * w, y0 + (ey + 1) / 2 * h, 0, 1, 0xffffffffu,
+                         cu + hs * (ex * c - ey * s), cv + hs * (ex * s + ey * c), (ex + 1) / 2, (ey + 1) / 2 };
+    }
+    f->map[0] = x0; f->map[1] = y0; f->map[2] = x0 + w; f->map[3] = y0 + h;
+    return f;
+}
+static void empty_release(void) {
+    if (g_efr.n) { states_release(&g_efr.r[0].st); g_efr.n = 0; }
+    if (g_gtex) { IDirect3DTexture8_Release(g_gtex); g_gtex = NULL; }
+}
+
 /* our draws in the canvas: the window, the map in it, the window's lines and title over its edge */
 static void draw_ours_(void);
 static int g_hr_only;                        /* (draw_ours: the big map's data only) */
 static void draw_ours(void) { LONGLONG t0 = g_prof ? pf_now() : 0; draw_ours_(); if (t0) g_pf_ours += pf_now() - t0; }
 static void draw_ours_(void) {
     const frame_t *f = &g_fr[g_cur ^ 1];
+    if (g_on && g_empty && (!f->have_map || f->map_rec < 0) && !(f = empty_frame())) return;   /* (no map of the plugin's: ours, empty) */
     if (!g_on || !f->have_map || f->map_rec < 0 || !g_cw || !g_bbw) return;
     textures_make();                             /* (once, after the game's files are read) */
     float sx = g_bbw / (float)g_cw, sy = g_bbh / (float)g_ch;
@@ -2488,6 +2601,7 @@ EXPORT int mmn_uninstall(void) {
     release_all(); g_hr.on = g_hr.after = 0;
     /* (the textures and what was read from the game's files kept: the DLL stays loaded, and they are used again) */
     for (int i = 0; i < 2; i++) if (g_vtexs[i]) { IDirect3DTexture8_Release(g_vtexs[i]); g_vtexs[i] = NULL; }
+    empty_release();
     return clean;
 }
 /* the Window Effect: on (else the window just as it is, shown or not by its alpha), and whether it is wanted shown (it

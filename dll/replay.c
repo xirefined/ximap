@@ -21,6 +21,8 @@
  * hdui:      hduistate=<n>,<steps a tick> (hdui's shared state, live and timing the Window Effect)
  *            marks=<dots' size>,<outline>,<arrow's size>, moon=<0..100>,<waxing>, bigview=<x>,<y>,<size>,<zoom ratio>,<opacity> (bigturn: with the camera), effect=<step>,<opening> (the Window Effect held at a step), zone=<text> (the zone's name above the map), zonepad=, zonewrap,
  *            letters=<0 none|1 all|2 north>,<size> (the compass's letters on the map's edge)
+ *            empty=<x>,<y>,<facing>[,turn] (the plugin's map not drawn, as where you have not found it: ximap's empty
+ *            map, me at x, y yalms facing that many degrees from east, clockwise; turn: the map turned with me)
  * The frame is played three times (the map is held from one frame and drawn in the next); the third is saved. A line
  * "LAYOUT window ... map ... buttons ..." reports where things went (tests\test_layout.py reads it). */
 #define COBJMACROS
@@ -446,6 +448,10 @@ int main(int argc, char **argv) {
     void (*trackf)(int, float, float, DWORD) = mm ? (void *)GetProcAddress(mm, "mmn_track") : NULL;
     int (*mapptf)(double *, int) = mm ? (void *)GetProcAddress(mm, "mmn_map_point") : NULL;
     void (*namef)(const char *) = mm ? (void *)GetProcAddress(mm, "mmn_track_name") : NULL;
+    int empty = 0;
+    void (*emptyf)(int, float, float, float, int) = mm ? (void *)GetProcAddress(mm, "mmn_empty") : NULL;
+    for (int a = 4; a < argc; a++) { float ex, ey, eh; char et[8] = "";
+        if (sscanf(argv[a], "empty=%f,%f,%f,%7s", &ex, &ey, &eh, et) >= 3) { empty = 1; if (emptyf) emptyf(1, ex, ey, eh * 0.01745329f, !strcmp(et, "turn")); } }
     /* point=<du>,<dv>,<icon>: one of the game's map points (icon 0-3: home point, survival guide, zone change, atmos)
      * that far from the map point under the player; up to 8 */
     float pdu[8], pdv[8]; int picon[8], npt = 0;
@@ -545,6 +551,7 @@ int main(int argc, char **argv) {
                         }
                     }
                     if (forcemap && plugin && stride >= 20) for (unsigned i = 0; i < nv; i++) wds[i * stride / 4 + 4] |= 0xff000000;
+                    if (empty && plugin) nv = 0;                     /* (the plugin hid itself: none of its draws) */
                     if (!shader && !(fvf & 1) && (fvf & D3DFVF_POSITION_MASK) == D3DFVF_XYZRHW && nv) IDirect3DDevice8_DrawPrimitiveUP(dev, pt, cnt, vbuf, stride);
                 }
             } else if (c == 'E') {

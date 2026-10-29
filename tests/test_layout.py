@@ -266,6 +266,18 @@ def main():
         out = replay([cap, dll, 'replace', HD, 'hduiafter', 'restack'], 180)
         check('hdui loaded after, ximap back above it: the line under the compass read', 'the line under the compass: ""' not in out)
 
+    def empty():
+        # no map from the plugin (with its "hide unknown maps", a zone whose map you have not found): the window as it
+        # was, an empty map in it (the paper's colour), and replacing the compass, still in its place (0.25 hid them)
+        E = run(dll, cap, PLACE + [LABEL, 'empty=10,30,-90'], 'empty')
+        check('no map from the plugin: the window and the map\'s place as with it', E and E['win'] == base['win'] and E['map'] == base['map'] and E['windows'] > 0,
+              E and str((E['win'], E['map'])))
+        paper = [pixel(E, mx + ms * a, my + ms * b) for a, b in ((0.3, 0.3), (0.62, 0.71), (0.8, 0.2))] if E else []
+        check('... an empty map in it: the paper\'s colour', any(abs(p[2] - 240) < 14 and abs(p[1] - 219) < 14 and abs(p[0] - 166) < 14 for p in paper), str(paper))
+        # (its size as the addon always sends it: the empty map has no plugin's map to take one from)
+        R0, R = (run(dll, cap, ['replace', 'x=400', 'y=150', 'size=107'] + o) for o in ([], ['empty=10,30,-90']))
+        check('... replacing the compass: the window still in the compass\'s place', R and R0 and R['win'] == R0['win'] and R['windows'] > 0, R and R0 and str((R['win'], R0['win'])))
+
     def nobig():
         # replacing the compass, the compass not drawn (a menu over it): the small map gone with it, the big map still shown
         nc = named_capture('20261025_212403')
@@ -326,7 +338,7 @@ def main():
             effect_replace, hdui_state, replace]
            + ([with_hdui([HD], 'hdui loaded first'), with_hdui([HD, 'hduiafter'], 'hdui loaded after'),
                with_hdui([HD, 'hduiafter', 'restack'], 'hdui loaded after, ximap back above it'), hdui_line] if hd else [])
-           + [nobig, zoning, chat, zoomlag] + [churn(o, w) for o, w in (('churn=30', (6, 0)), ('churnstay=20', (26, 20)), ('churnproto=20', (6, 0)))]
+           + [empty, nobig, zoning, chat, zoomlag] + [churn(o, w) for o, w in (('churn=30', (6, 0)), ('churnstay=20', (26, 20)), ('churnproto=20', (6, 0)))]
            + ([each(d) for d in all_captures()[:30]] if len(sys.argv) <= 2 else []))
 
     print('all passed' if fails == 0 else '%d failed' % fails)

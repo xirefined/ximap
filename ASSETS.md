@@ -35,6 +35,7 @@ Every picture ximap puts on screen, how it is made, and who or what made each pa
 | The buttons' hover | game's | the game's se000001, converted to hover.wav at 48 kHz in the addon's folder on this PC the first time; never in this repository |
 | Opening and closing | drawn | the game's Window Effect as measured from its own windows' drawing (the window grown from its middle, a fading copy past it), done by the DLL with the window's own pieces |
 | Rounded corners, border, vignette | drawn | plain shapes: the crop's outline (corner arcs, up to a circle), a band of the chosen colour along it, and a darkening toward the edge inside it (a small texture the DLL computes) |
+| The empty map (a zone whose map you have not found) | drawn | a square grid on plain paper: a 64x64 texture the DLL computes (a tan in the game's maps' own colours, a little uneven, a brown line along its edge), repeated; the arrow in its middle is the game's own map-screen marker (its red orb and the tracking arrow, from its sheets) |
 
 ## Provenance
 
@@ -45,7 +46,7 @@ Every picture ximap puts on screen, how it is made, and who or what made each pa
 | Time, place and name text, day orb, compass letters, tracking marker, cursor | yes: Square Enix's font and interface sheets (the game's, at run time) | yes: placed, sized and animated by the DLL as the game does | no | no |
 | Click and hover sounds | yes: Square Enix's sounds (the game's, on this PC) | yes: copied or converted, and played, by the DLL | no | no |
 | Map, dots, arrow | yes: the game's maps (or a map pack), atom0s's plugin art | yes: redrawn, cropped and moved into the interface layer by the DLL | no | no |
-| Rounded corners, border, vignette | no | yes: drawn by the DLL | no | no |
+| Rounded corners, border, vignette, the empty map's grid | no | yes: drawn by the DLL | no | no |
 | Code (DLL, addon, tools, tests) and these notes | design decisions and checks: the project's author; the visibility rules and the game's menu names and memory patterns: minimapcontrol (onimitch, MIT, see `addon\ximap\LICENSE-minimapcontrol.txt`) | yes: written by Claude | no | no |
 
 The addon reads the game's window textures from the game's own files each time it loads (read-only, kept in memory:

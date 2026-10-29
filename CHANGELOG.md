@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.26.0 (2026-10-29)
+
+- "Hide maps I have not found" no longer hides the whole window. The Minimap plugin draws nothing at all in a zone
+  whose map you don't have, so the window went too, and with the map replacing the compass, so did the compass. Now
+  ximap draws an empty map in its place: a parchment grid that moves under you as you walk and turns with you if the
+  map does, with your arrow in the middle and the compass letters on its edge. The window, the time and place, and the
+  zoom buttons stay as they were. The big map doesn't open there. The same goes for a zone that has no map.
+- `replay.exe empty=<x>,<y>,<facing>[,turn]`: the plugin's map left out, as in such a zone.
+
 ## 0.25.6 (2026-10-29)
 
 - With xihdui, no dark line along parts of the small map's edge (or inside its border): xihdui's canvas is 4 times the

@@ -118,6 +118,7 @@ ffi.load = function () return {
         return 4
     end,
     mmn_track = function (on, u, v, c) cfg.track = { on, u, v } end,
+    mmn_empty = function (on, x, y, h, turn) empty_sent = { on, x, y, h, turn } end,
     mmn_points = function (n, uv, icon, k) cfg.points = n end,
     mmn_points_state = function () return 0 end,
     mmn_points_alpha = function (a) cfg.points_alpha = a end,
@@ -138,7 +139,7 @@ ffi.load = function () return {
     mmn_style = function (r, b, bw, v) cfg.style = { r, b, bw, v } end,
     mmn_status = function (o, n)                 -- (as the DLL: 16 values, never more than the room given)
         status_room = n
-        local v = { [0] = 0xfff, 3394, 988, 3754, 1348, 1010, 568, 0, 0, 0, 0, 3840, 2160, 1, 0xffffffff, 255 }
+        local v = { [0] = 0xfff, 3394, 988, map_drawn == false and 0 or 3754, 1348, 1010, 568, 0, 0, 0, 0, 3840, 2160, 1, 0xffffffff, 255 }
         for i = 0, math.min(n, 16) - 1 do o[i] = v[i] end
         return 16
     end,
@@ -540,6 +541,22 @@ do   -- the game's map screen: its marker kept live only on the player's own map
     ctl.menu_stand_in = nil; tick()
     for k, f in pairs(saved) do mem[k] = f end
     tr._mp_pts.g = nil
+end
+do   -- no map from the plugin (a zone whose map you have not found): the empty map in its place, and no big map
+    tick()
+    check('the plugin drawing its map: no empty map', empty_sent and empty_sent[1] == 0)
+    map_drawn = false
+    local t = os.clock(); repeat tick() until empty_sent[1] == 1 or os.clock() - t > 5
+    check('... none from it for half a second: the empty map, me on it', empty_sent[1] == 1 and empty_sent[2] == player_x and empty_sent[3] == player_y)
+    events.command({ command = '/xm big', blocked = false }); tick()
+    check('... the big map not opened', big_sent[1] == 0 and said:find('No big map', 1, true) ~= nil)
+    events.command({ command = '/xm turn me', blocked = false }); tick()
+    check('... turned with me if the map is', empty_sent[5] == 1)
+    events.command({ command = '/xm turn north', blocked = false })
+    events.packet_in({ id = package.loaded['mmn_control'].ZONE_IN, data = string.rep('\0', 0x40) }); tick()
+    check('... just after zoning: not (no map while the zone loads)', empty_sent[1] == 0)
+    map_drawn = nil; tick()
+    check('the plugin drawing again: no empty map', empty_sent[1] == 0)
 end
 do   -- replacing the compass: the menus still followed (the big map hides on the game's map screen)
     local ctl = package.loaded['mmn_control']
