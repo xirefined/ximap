@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.24.3 (2026-10-29)
+
+- Older versions' DLLs are removed again: 0.24.2 listed the addon's folder with `ashita.fs.get_directory`, which
+  lists folders, so it found none. It uses `ashita.fs.get_dir` (files).
+
 ## 0.24.2 (2026-10-29)
 
 - Each zone's zoom stays as you set it: zoning with the big map open no longer saved the big map's zoom as the small

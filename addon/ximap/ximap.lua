@@ -38,7 +38,7 @@
 
 addon.name      = 'ximap';
 addon.author    = 'petreman';
-addon.version   = '0.24.2';
+addon.version   = '0.24.3';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = 'https://github.com/petreman/ximap';
 
@@ -223,7 +223,8 @@ local function save() settings.save(); end
 
 -- older versions' DLLs in the addon's folder, removed (those not loaded: a loaded one is pinned until the game closes)
 local function remove_old_dlls()
-    local ok, files = pcall(function () return ashita.fs.get_directory(dir .. '\\', '.*\\.dll$'); end);   -- (the DLLs; ours told by name)
+    -- (the DLLs; ours told by name. get_dir lists files; get_directory lists folders)
+    local ok, files = pcall(function () return ashita.fs.get_dir(dir .. '\\', '.*\\.dll$', true); end);
     if (not ok or type(files) ~= 'table') then return; end
     for _, f in ipairs(files) do
         local name = tostring(f):gsub('^.*[\\/]', '');
