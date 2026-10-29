@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.25.2 (2026-10-29)
+
+- The time, moon and place below the map: all on one row beside the zoom buttons when they fit there; otherwise the
+  time and the moon beside the buttons and the place on a row of its own below; with no buttons, one row (time, moon,
+  place).
+- Zoning in, the game's time and place no longer show in the compass's place: the game slides them up with the chat
+  log, above where the compass was last seen, out of the area ximap hid. The line is now followed by its day's orb.
+- Zoning in with "replace the compass" on, the chat log is drawn whole: the compass's last place lay inside it then,
+  and its top trim, corner and the first letters of its rows were hidden with the compass until the zone loaded.
+- The tracked target's distance shows when it is far off too: xirange measures only what the game has loaded, near
+  you; further off it is measured from where the target's tracking says it is.
+- Tracked names from the game's lists are spaced as the game shows them ("Huge Hornet", not "HugeHornet").
+
 ## 0.25.1 (2026-10-29)
 
 - Targeting changes nothing on the maps: the Minimap plugin draws the target as a crosshair, which ximap took for your

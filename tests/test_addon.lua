@@ -281,7 +281,8 @@ events.d3d_present()
 check('tracked, but the map not learned yet: no marker', cfg.track and cfg.track[1] == 0)
 for i = 1, 12 do player_x = i * 1.5; player_y = i * (i % 3); events.d3d_present() end
 check('the map learned: the target at its map point', cfg.track[1] == 1 and math.abs(cfg.track[2] - 0.749) < 1e-4 and math.abs(cfg.track[3] - 0.251) < 1e-4)
-check('a target tracked before any Wide Scan list: its name from the zone\'s list in the game\'s files', cfg.name == 'Leech')
+check('a target tracked before any Wide Scan list: its name from the zone\'s list in the game\'s files', (cfg.name or ''):match('^Leech') ~= nil)
+check('... and its distance from where its track says it is (xirange not loaded)', (cfg.name or ''):match('^Leech  %d+%.%d$') ~= nil)
 events.packet_out({ id = 0x0F6, data = '' }); events.d3d_present()
 check('the game\'s track cancelled: no marker', cfg.track[1] == 0)
 check('the compass letters on, at their own size', cfg.compass and cfg.compass[1] == 1 and cfg.compass[2] == 1 and cfg.compass[3] == 1)
@@ -498,6 +499,10 @@ do   -- the game's map points, read from its memory (here a stand-in: its global
     os.remove(file); tr.points_file = nil; c.mask = 0; c.loaded = false; tr._mp_pts.key = nil
     for k, f2 in pairs(saved) do mem[k] = f2 end
     tr._mp_pts.g = nil
+end
+do   -- a name from the game's lists, spaced as it shows it
+    local sp = package.loaded['mmn_track']._spaced
+    check("names from the game's lists spaced: HugeHornet, Goblin_Smithy", sp('HugeHornet') == 'Huge Hornet' and sp('Goblin_Smithy') == 'Goblin Smithy' and sp('Leech') == 'Leech')
 end
 do   -- the tracked target's distance, from xirange's shared block (here a stand-in in memory)
     local ffi, tr = require('ffi'), package.loaded['mmn_track']

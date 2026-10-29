@@ -103,7 +103,7 @@ def main():
     check('no buttons: none shown, the window no taller', L and L['shown'] == 0 and L['win'][3] <= Y1, L and str(L['win']))
 
 
-    L0 = run(dll, cap, PLACE)
+    L0 = run(dll, cap, PLACE + ['nolabel'])
     check('no line, no name: the window shorter than with the line beside the buttons or the same', L0 and L0['win'][3] <= Y1 + 0.01, L0 and str(L0['win']))
 
     named = run(dll, cap, PLACE + [LABEL, 'track=0.1,0.1', 'name=Goblin_Smithy'])
@@ -221,6 +221,15 @@ def main():
     if os.path.exists(zc):
         r = subprocess.run([REPLAY, zc, os.path.join(OUT, 'z.bmp'), dll, 'replace', 'zoning=87.5,343.86'], capture_output=True, text=True, timeout=180, cwd=os.path.dirname(REPLAY))
         check("just after a zone change: the dial seen, the window drawn in the compass's place", 'shown 1 windows 2' in r.stdout, r.stdout[-200:])
+
+    # zoning in, the compass last seen where the chat log stands now (the game slides it up at zone-in): the zoning's
+    # hide leaves the chat log whole, its trim and its rows' first letters (0.19.11 to 0.25.1 hid them till the zone loaded)
+    kc = named_capture('20261029_095037')
+    if os.path.exists(kc):
+        A = run(dll, kc, ['replace'], 'chat0')
+        B = run(dll, kc, ['replace', 'zoning=87.5,540'], 'chat1')
+        diff = sum(1 for x in range(16, 400, 3) for y in range(492, 556, 2) if pixel(A, x, y) != pixel(B, x, y)) if A and B else -1
+        check('zoning in, the compass last seen inside the chat log: the chat log drawn whole', diff == 0, 'pixels changed: %d' % diff)
 
     # the big map opening: the plugin takes its new zoom frames after it is told; the small map's zoom held till then
     r = subprocess.run([REPLAY, cap, os.path.join(OUT, 'z.bmp'), dll, 'zoomlag'], capture_output=True, text=True, timeout=180, cwd=os.path.dirname(REPLAY))

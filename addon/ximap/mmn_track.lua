@@ -346,6 +346,20 @@ function track.update(lib, s, zone)
     lib.mmn_points_alpha(s.points_opacity or 1);
     local nm = track.index ~= nil and track.name(track.index) or '';
     local d = s.track_distance ~= false and xr_distance(track.index) or xr_distance(nil);
+    -- (xirange measures only what the game has loaded, near you; a target further off (Wide Scan's, most often): from
+    -- where its track says it is, as xirange shows it)
+    if (d == '' and s.track_distance ~= false and track.index ~= nil and os.clock() - track.heard < QUIET and track.x ~= nil) then
+        local px, py = player();
+        if (px ~= nil) then
+            local pz = nil;
+            pcall(function ()
+                local mm = AshitaCore:GetMemoryManager();
+                pz = mm:GetEntity():GetLocalPositionZ(mm:GetParty():GetMemberTargetIndex(0));
+            end);
+            local dz = (pz ~= nil and track.z ~= nil) and (pz - track.z) or 0;
+            d = ('%.1f'):fmt(math.sqrt((px - track.x) ^ 2 + (py - track.y) ^ 2 + dz ^ 2));
+        end
+    end
     if (nm ~= '' and d ~= '' and s.track_distance ~= false) then nm = nm .. '  ' .. d; end
     lib.mmn_track_name(nm);
 end
@@ -376,10 +390,16 @@ end
 
 -- the target's name: from the entity list, as the Wide Scan list gave it, or from the zone's list in the game's files
 -- (a target tracked from before the addon loaded, far away)
+-- a name as the game's lists keep it (Wide Scan's, the zone's: "HugeHornet", "Goblin_Smithy"), as it shows it
+local function spaced(n)
+    if (n == nil) then return nil; end
+    return (n:gsub('_', ' '):gsub('(%l)(%u)', '%1 %2'));
+end
+track._spaced = spaced   -- (for the test)
 function track.name(index)
     local ok, n = pcall(function () return AshitaCore:GetMemoryManager():GetEntity():GetName(index); end);
     local function real(x) return type(x) == 'string' and x ~= '' and x:lower() ~= 'none' and x or nil; end   -- ("none": an empty slot)
-    return real(ok and n) or real(track.names[index]) or real(zone_name(index)) or '';
+    return real(ok and n) or spaced(real(track.names[index])) or spaced(real(zone_name(index))) or '';
 end
 
 -- the game's track packets, and its Wide Scan list (0x0F4: an entry's index at 0x04, its name at 0x0C, 16 bytes)
@@ -391,6 +411,7 @@ function track.packet_in(e)
     end
     if (e.id == 0x0F5 and e.size >= 0x18) then
         track.x = struct.unpack('f', e.data, 0x04 + 1);
+        track.z = struct.unpack('f', e.data, 0x08 + 1);
         track.y = struct.unpack('f', e.data, 0x0C + 1);
         track.index = struct.unpack('H', e.data, 0x12 + 1);
         track.heard = os.clock();

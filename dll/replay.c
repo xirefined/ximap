@@ -12,6 +12,7 @@
  *            churnproto=<n> (staying, and speaking the shared protocol: ours leaves the chains under them)
  * the files: dat=<the game's folder>, type=<1..8> with nofind (that window type, not the capture's)
  * the look:  pad=, title=<word|->, alpha=<0..1>, x= y= size= height= (canvas texels), pads=<l>,<t>,<r>,<b>,<under> (-1: pad's), radius=, border=<AARRGGBB>, bw=,
+ *            at=<n> (the capture's frames played on to its n-th: one of a many-frame capture, as it went),
  *            vignette=<0..1>, frame=<0..1> (the window's opacity), text=<0.4..2>, nobuttons,
  *            nolabel, camera (the map turned to the camera), turn=<degrees> (the plugin's map turned)
  * the state: forcemap (the plugin's draws opaque), squaremask, hover=<0|1>, press=<0|1>, cursor=<0|1>,
@@ -463,6 +464,8 @@ int main(int argc, char **argv) {
     int passes = 3, prof = 0;                    /* bench=<n>: the frame played n times; prof: ximap's time on it */
     for (int a = 4; a < argc; a++) { if (!strncmp(argv[a], "bench=", 6)) passes = atoi(argv[a] + 6); if (!strcmp(argv[a], "prof")) prof = 1; }
     if (passes < 3) passes = 3;
+    int at = 0;                                  /* at=<n>: the last pass plays on through the capture's frames to its n-th */
+    for (int a = 4; a < argc; a++) if (!strncmp(argv[a], "at=", 3)) at = atoi(argv[a] + 3);
     void (*proff)(int) = strcmp(argv[3], "-") ? (void *)GetProcAddress(GetModuleHandleA(argv[3]), "mmn_prof") : NULL;
     int (*profr)(double *, int) = strcmp(argv[3], "-") ? (void *)GetProcAddress(GetModuleHandleA(argv[3]), "mmn_prof_read") : NULL;
     LARGE_INTEGER qf, q0, q1; QueryPerformanceFrequency(&qf);
@@ -474,7 +477,7 @@ int main(int argc, char **argv) {
             if (mp[0]) { float uv[16]; for (int i = 0; i < npt; i++) { uv[2 * i] = (float)mp[1] + pdu[i]; uv[2 * i + 1] = (float)mp[2] + pdv[i]; } ptsf(npt, uv, picon, 1); }
         }
         IDirect3DDevice8_BeginScene(dev);
-        char *p = text;
+        char *p = text; int fr = 0;
         while (*p) {
             char *e = strchr(p, '\n'); if (e) *e = 0;
             char c = p[0];
@@ -547,6 +550,11 @@ int main(int argc, char **argv) {
                 IDirect3DDevice8_BeginScene(dev);
             } else if (c == 'F') {
                 IDirect3DDevice8_EndScene(dev);
+                if (pass == passes - 1 && fr < at && e) {   /* (on to the next frame: this one shown, as the game would) */
+                    IDirect3DDevice8_Present(dev, NULL, NULL, NULL, NULL);
+                    fr++; IDirect3DDevice8_BeginScene(dev);
+                    *e = '\n'; p = e + 1; continue;
+                }
                 if (pass < passes - 1) IDirect3DDevice8_Present(dev, NULL, NULL, NULL, NULL);
                 if (e) *e = '\n';
                 break;

@@ -1848,23 +1848,34 @@ static void draw_ours_(void) {
     int lab = win && (ltime[0] || lplace[0] || lorb >= 0 || lmoon[0]) && g_t[T_FONT];
     int name = g_track.on && g_name[0] && g_t[T_FONT] && win;
     /* the text's size: the game's own times the size chosen (tk), whatever the window's width: never larger with a
-     * wider window. Beside the buttons the line is smaller if it must be (tl); if it would be under three quarters of
-     * tk there, it gets a row of its own, where it is smaller still only if it must be */
+     * wider window. With the buttons: the whole line beside them if it fits there at that size (or nine tenths of
+     * it); else the orb, time
+     * and moon beside them and the place on a row of its own below (both smaller if they must be, alike); and if the
+     * time and moon would be under three quarters of tk there, the whole line on a row of its own (smaller still only
+     * if it must be). Without the buttons: the whole line in a row of its own, the time, the moon, then the place */
     int beside = btns;
     float bm = fmaxf(pad_of(PAD_B), 2);          /* (below the bottom rows: the bottom's padding) */
     float tk = g_text_k, tl = tk;
     float lx0 = X0 + 8, lx1 = beside ? X1 - 8 - BTN + 2 - BTN_STEP - 5 : X1 - 8;
-    int lown = !beside;
+    int lown = !beside, lsplit = 0;              /* (lsplit: the place on its own row, the rest beside the buttons) */
     if (lab) {
-        float need = (lorb >= 0 ? 12 : 0) + (ltime[0] ? text_width(ltime, 99) : 0) + (ltime[0] && lplace[0] ? 6 : 0) + (lplace[0] ? text_width(lplace, 99) : 0)
-                   + (lmoon[0] ? 4 + 12 + text_width(lmoon, 99) : 0);
+        float needa = (lorb >= 0 ? 12 : 0) + (ltime[0] ? text_width(ltime, 99) : 0) + (lmoon[0] ? ((ltime[0] || lorb >= 0) ? 4 : 0) + 12 + text_width(lmoon, 99) : 0);
+        float needp = lplace[0] ? text_width(lplace, 99) : 0;
+        float need = needa + (needa > 0 && lplace[0] ? 6 : 0) + needp;
         if (need * tl > lx1 - lx0) {
-            tl = (lx1 - lx0) / need;
-            if (beside && tl < tk * 0.75f) { lown = 1; lx1 = X1 - 8; tl = fminf(tk, (lx1 - lx0) / need); }
+            /* (a little smaller to keep it on one row: nine tenths of tk; a font a few texels wider (hdui's) should not
+             * move the place to a row of its own and the window with it) */
+            if (beside && need * tk * 0.9f <= lx1 - lx0) tl = (lx1 - lx0) / need;
+            else if (beside && needa > 0 && lplace[0] && needa * tk * 0.75f <= lx1 - lx0) {
+                lsplit = 1; tl = fminf(tk, fminf((lx1 - lx0) / needa, ((X1 - 8) - lx0) / needp));
+            } else {
+                tl = (lx1 - lx0) / need;
+                if (beside && tl < tk * 0.75f) { lown = 1; lx1 = X1 - 8; tl = fminf(tk, (lx1 - lx0) / need); }
+            }
         }
     }
     float tn = lab ? tl : tk;                    /* (the name the line's size: all the window's text alike) */
-    float labrow = lab && lown ? ceilf(NAME_ROOM * tl) : 0, namerow = name ? ceilf(NAME_ROOM * tn) : 0;
+    float labrow = lab && (lown || lsplit) ? ceilf(NAME_ROOM * tl) : 0, namerow = name ? ceilf(NAME_ROOM * tn) : 0;
     /* the zone's name above the map, in a row of its own: its padding (or the window's) above its text and below it
      * (at least 7 with a title, whose letters reach that far below the window's top) */
     int wx = g_wx_on && g_weather >= 0 && g_weather < 8 && g_elt[g_weather] && win;   /* (the weather's icon, left of the name) */
@@ -1961,7 +1972,9 @@ static void draw_ours_(void) {
             lx += 12 * tl;
             draw_text(lx, ly, lmoon, lx1, 0xc0808080, tl); lx += text_width(lmoon, 99) * tl;
         }
-        if (lplace[0]) {
+        if (lplace[0] && lsplit)                 /* (on its own row below the buttons', at the left) */
+            draw_text(lx0, floorf(Y1 - namerow - bm - 11 * tl) + 0.5f, lplace, X1 - 8, 0xc0808080, tl);
+        else if (lplace[0]) {
             float pw = text_width(lplace, 99) * tl;
             float px = (ltime[0] || lorb >= 0 || lmoon[0]) ? floorf(lx + fmaxf((lx1 - lx - pw) / 2, 2 * tl)) + 0.5f : lx;
             draw_text(px, ly, lplace, lx1, 0xc0808080, tl);
@@ -2100,8 +2113,25 @@ static HRESULT hk_DrawPrimitiveUP_(int inst, IDirect3DDevice8 *self, D3DPRIMITIV
         if (t && IDirect3DBaseTexture8_GetType(t) == D3DRTYPE_TEXTURE && SUCCEEDED(IDirect3DTexture8_GetLevelDesc((IDirect3DTexture8 *)t, 0, &td)))
             line = (td.Width == 256 && td.Height == 256) || (td.Width == 64 && td.Height == 64);
         if (line && !g_rt_bb) { int kk = tex_kind(t); if (kk == 100 || kk == 101) line = 0; }   /* (the menu cursor: 64x64 too) */
-        if (!dial && x1 - x0 <= 130 && y1 - y0 <= 100 && x0 >= cx - 90 && y0 >= cy - 50 && y1 <= cy + (line ? 120 : 44) && (x1 <= cx + 90 || (y0 >= cy + 18 && x1 <= cx + 260))) {
-            if (zt_on()) { fprintf(g_zt, "  skip (zoning)\n"); }
+        /* (the line followed by its row: the game slides it up with the chat log, which at zone-in can stand higher than
+         * where the compass was last seen, and the line rose out of the area above (a trace: from 401 to 369, 70 above
+         * the compass's middle, 2 to 8 a frame). Its day's orb (a 64x64 picture drawn about 10 across, left of the time)
+         * marks the row; the orb comes after the letters, so they are matched with the row of a frame or two ago, a
+         * step's slide (up to 12) above or below it; everything small on that row from the orb on is the line's) */
+        static float zr_y0, zr_y1, zr_x0; static unsigned zr_at;
+        float w = x1 - x0, h = y1 - y0;
+        /* (the chat log never: at zone-in it stands where the compass was last seen (the compass's middle inside it), and
+         * its top trim, its corner and the first letters of its rows went with the area below. Its top is known by its
+         * background (a window's, wider than 300), drawn before its pieces and letters; and the line, above it, by the
+         * frame before's: nothing starting at or below that top is hidden (the line, sliding up, crosses it: its top above) */
+        static float zc_top; static unsigned zc_at;
+        if (!g_rt_bb && t && w > 300 && x0 <= cx && x1 >= cx && tex_kind(t) == 0) { zc_top = y0; zc_at = g_presents; }
+        int chat = zc_at && g_presents - zc_at <= 2 && y0 >= zc_top - 1;
+        int orb = !dial && !chat && line && td.Width == 64 && w >= 8 && w <= 14 && h >= 8 && h <= 14 && x0 >= cx - 90 && x0 <= cx + 90;
+        if (orb) { zr_y0 = y0; zr_y1 = y1; zr_x0 = x0; zr_at = g_presents; }
+        int onrow = !dial && !chat && zr_at && g_presents - zr_at <= 2 && h <= 16 && y0 >= zr_y0 - 12 && y1 <= zr_y1 + 6 && x0 >= zr_x0 - 2 && x1 <= cx + 260;
+        if (orb || onrow || (!dial && !chat && x1 - x0 <= 130 && y1 - y0 <= 100 && x0 >= cx - 90 && y0 >= cy - 50 && y1 <= cy + (line ? 120 : 44) && (x1 <= cx + 90 || (y0 >= cy + 18 && x1 <= cx + 260)))) {
+            if (zt_on()) { fprintf(g_zt, "  skip (zoning%s)\n", orb ? ", the line's orb" : onrow ? ", the line's row" : ""); }
             return D3D_OK;
         }
     }
