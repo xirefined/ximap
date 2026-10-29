@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.25.6 (2026-10-29)
+
+- With xihdui, no dark line along parts of the small map's edge (or inside its border): xihdui's canvas is 4 times the
+  game's, and its pixels aren't the screen's, so the window's background stayed over the sharp map's edge where the
+  two missed. The canvas is cleared half a texel further out, and the sharp map, or its border, reaches as far.
+
 ## 0.25.5 (2026-10-29)
 
 - The compass's letters on the map's edge are sampled clear of their neighbours on the game's sheet.

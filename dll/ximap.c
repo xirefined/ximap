@@ -757,12 +757,16 @@ static void map_vertex(mvtx_t *o, float x, float y, const maff_t *m, const place
 }
 static DWORD with_alpha(DWORD c, float a) { DWORD x = (DWORD)((c >> 24) * a + 0.5f); return (x > 255 ? 255 : x) << 24 | (c & 0xffffff); }
 static float g_map_alpha = -1, g_marks_alpha = 1;   /* (the big map's opacity over the plugin's: -1, 1 as the plugin's) */
+/* the sharp map's map and border reach this much further out, solid, than the canvas's (texels): the canvas is cleared
+ * as far, so that its window background never stays over their edge (see clear_alpha's call) */
+#define GROW 0.5f
+static float g_grow;
 static void draw_map(const rec_t *r, const uint8_t *v, const maff_t *m, const place_t *p) {
     DWORD c = ((const mvtx_t *)v)->c;
     if (g_map_alpha >= 0) c = (c & 0xffffff) | (DWORD)(g_map_alpha * 255 + 0.5f) << 24;
     float o[NOUT][2], e[NOUT][2];
-    outline(p->cx, p->cy, p->hx, p->hy, p->rr, 0, o);
-    outline(p->cx, p->cy, p->hx, p->hy, p->rr, -0.75f, e);             /* (a soft edge, three quarters of a texel) */
+    outline(p->cx, p->cy, p->hx, p->hy, p->rr, -g_grow, o);
+    outline(p->cx, p->cy, p->hx, p->hy, p->rr, -g_grow - 0.75f, e);    /* (a soft edge, three quarters of a texel) */
     states_set(&r->st);
     mvtx_t fan[NOUT + 2], ring[2 * NOUT + 2];
     map_vertex(&fan[0], p->cx, p->cy, m, p, c);
@@ -839,8 +843,9 @@ static void vignette(const place_t *p) {
     strip(q, 4);
 }
 static void border(const place_t *p) {
-    band(p, 0.25f, -g_border_w, g_border, g_border);
-    band(p, -g_border_w, -g_border_w - 0.75f, g_border, g_border & 0xffffff);
+    float w = g_border_w + g_grow;
+    band(p, 0.25f, -w, g_border, g_border);
+    band(p, -w, -w - 0.75f, g_border, g_border & 0xffffff);
 }
 
 /* the dots and the arrow: moved with the map (the plugin's middle to ours, the plugin's scale to ours), each keeping
@@ -1356,9 +1361,11 @@ static void draw_sharp(void) {
     g_okx = g_hr.sx; g_oky = g_hr.sy;
     float a = g_alpha; g_alpha = g_hr.d;          /* (the map's fade, as in the canvas) */
     if (g_big.on) { g_map_alpha = g_alpha; g_marks_alpha = g_alpha; }
+    g_grow = GROW;
     draw_map(g_hr.mr, g_hr.mv, &g_hr.m, &g_hr.p);
     if (g_vignette > 0.004f) vignette(&g_hr.p);
     if ((g_border >> 24) && g_border_w > 0) { flat_states(); border(&g_hr.p); }
+    g_grow = 0;
     draw_marks(g_hr.f, g_hr.sx, g_hr.sy, &g_hr.p);
     draw_points(&g_hr.m, &g_hr.p); draw_track(&g_hr.m, &g_hr.p, 0);
     g_map_alpha = -1; g_marks_alpha = 1;
@@ -1957,8 +1964,10 @@ static void draw_ours_(void) {
     draw_points(&m, &p); draw_track(&m, &p, 0);
     g_map_alpha = -1; g_marks_alpha = 1;
     /* the map's place in the canvas cleared to alpha 0 (to the border's outer edge when it is opaque), for the sharp
-     * map drawn on the screen before the canvas is copied over it */
-    clear_alpha(&p, (g_border >> 24) == 0xff && g_border_w > 0 ? -g_border_w : 0);
+     * map drawn on the screen before the canvas is copied over it; half a texel wider, the sharp map's map or border
+     * solid as far: with xihdui the canvas is 4 times the game's, its pixels not the screen's, and where the edge fell
+     * short the window's background stayed over the sharp map's edge, a dark line along part of it */
+    clear_alpha(&p, ((g_border >> 24) == 0xff && g_border_w > 0 ? -g_border_w : 0) - GROW);
     g_hr.on = 1; g_hr.f = f; g_hr.mr = mr; g_hr.mv = mv; g_hr.m = m; g_hr.p = p; g_hr.sx = sx; g_hr.sy = sy; g_hr.d = g_alpha;
     g_alpha = a_all * g_win_k;
     if (win && g_win_k > 0.004f) { trim_square(rc, X0, Y0, X1, Y1); g_stats[3]++; }
