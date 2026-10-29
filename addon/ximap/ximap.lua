@@ -38,7 +38,7 @@
 
 addon.name      = 'ximap';
 addon.author    = 'petreman';
-addon.version   = '0.26.0';
+addon.version   = '0.26.1';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = 'https://github.com/petreman/ximap';
 
@@ -123,6 +123,7 @@ ffi.cdef[[
     int mmn_map_follow(uintptr_t obj, int map);
     int mmn_map_point(double* out, int n);
     void mmn_empty(int on, float x, float y, float heading, int turn);
+    void mmn_empty_dots(int n, const float* uv, const int* kind, float am, float an, float ap);
     void mmn_turn(int turn);
     void mmn_style(float radius, uint32_t border, float border_w, float vignette);
 ]]
@@ -287,17 +288,47 @@ end
 local sent_zoom = nil;
 -- (shown: open, and not while the game's own map screen is)
 local dot_kinds = nil;                         -- (the plugin's colours for monsters, NPCs, players: RGB)
-local function big_shown() return big and not st.empty and not control.map_open(); end
+local function big_shown() return big and not control.map_open(); end
 -- no map from the plugin (its "hide unknown maps" on, it draws nothing in a zone whose map you have not found; or the
 -- zone has none): after half a second of none, the DLL draws an empty map in its place, so that the window stays (and,
--- replacing the compass, the only compass there is), and the big map stays closed. Not for a while after zoning (no
--- map while the zone loads)
+-- replacing the compass, the only compass there is). The dots the plugin would draw are found here (the entities the
+-- game has drawn, of the kinds the plugin shows) and drawn on it; a target is tracked on it at once, its map known
+-- exactly. Not for a while after zoning (no map while the zone loads)
+local EMPTY_CELL = 20;                           -- (the empty map's square, yalms: the DLL's EMP_CELL; u = x / it, v = -y / it)
 local nomap_since, zoned_at = nil, -10;
+local ed_at, ed_uv, ed_kind = -1, ffi.new('float[1024]'), ffi.new('int[512]');
+local function empty_dots()
+    if (os.clock() - ed_at < 0.05) then return; end   -- (twenty times a second: the dots stay on the map between)
+    ed_at = os.clock();
+    local t = plugin.read_ini() or {};
+    local o = s.opacity or {};
+    local function kind_a(sec, op)                -- (as the plugin: not shown, or its colour's alpha times the opacity set)
+        local e = t['entity.' .. sec];
+        if (e ~= nil and tonumber(e.visible) == 0) then return 0; end
+        return (tonumber(e and e.a) or 255) / 255 * (op or 1);
+    end
+    local n = 0;
+    pcall(function ()
+        local mm = AshitaCore:GetMemoryManager();
+        local e, me = mm:GetEntity(), mm:GetParty():GetMemberTargetIndex(0);
+        for i = 0, 2303 do
+            if (n >= 512) then break; end
+            if (i ~= me and bit.band(e:GetRenderFlags0(i) or 0, 0x200) ~= 0) then
+                local fl = e:GetSpawnFlags(i) or 0;
+                ed_uv[2 * n], ed_uv[2 * n + 1] = e:GetLocalPositionX(i) / EMPTY_CELL, -e:GetLocalPositionY(i) / EMPTY_CELL;
+                ed_kind[n] = bit.band(fl, 0x10) ~= 0 and 0 or bit.band(fl, 0x01) ~= 0 and 2 or 1;
+                n = n + 1;
+            end
+        end
+    end);
+    lib.mmn_empty_dots(n, ed_uv, ed_kind, kind_a('monsters', o.monsters), kind_a('npcs', o.npcs), kind_a('players', o.players));
+end
 local function empty_update()
     local want = s.on and plugin.loaded() and not st.map and (zone or 0) ~= 0 and os.clock() - zoned_at > 3;
     if (not want) then nomap_since = nil; else nomap_since = nomap_since or os.clock(); end
     st.empty = want and os.clock() - nomap_since > 0.5;
-    if (st.empty) then big = false; end
+    track.exact = st.empty and { a = 1 / EMPTY_CELL, b = 0, c = -1 / EMPTY_CELL, d = 0 } or nil;
+    if (st.empty) then empty_dots(); end
     local x, y, h = 0, 0, 0;
     if (st.empty) then                           -- (me on it: my place and facing)
         pcall(function ()
@@ -423,7 +454,7 @@ local function status_lines()
         out[#out + 1] = ('Some of the game\'s window pieces could not be read from its files in %s\\ROM (window pieces %08x, sheets %x): the window is not drawn without them.'):fmt(st.ffxi or '?', st.dat or 0, st.sheets or 0);
     end
     out[#out + 1] = st.map and ('The map is in the game\'s interface (%dx%d interface units, %d x %d on screen).'):fmt(st.cw, st.ch, st.bw, st.bh)
-        or st.empty and 'No map from the plugin here (you have not found this zone\'s map, or it has none): an empty map in its place, and no big map.'
+        or st.empty and 'No map from the plugin here (you have not found this zone\'s map, or it has none): an empty map in its place.'
         or 'No map drawn by the plugin yet (hidden, loading, or the plugin is off).';
     out[#out + 1] = ('Window type %d (the one the game\'s windows are drawn in).'):fmt(st.type or 1);
     if (hidden.why ~= nil) then
@@ -799,8 +830,7 @@ ashita.events.register('command', 'mmn_command', function (e)
         lib.mmn_prof(1); perf = { t0 = os.clock(), lua = 0, max = 0, n = 0 };
         say('Measuring for ten seconds: play as usual (open menus, move about).');
     elseif (c == 'zone' and (v == 'on' or v == 'off')) then s.zone_name = v == 'on'; save();
-    elseif (c == 'big' and lib ~= nil) then             -- (the big map, open or closed; none without a map)
-        if (st.empty) then say('No big map here: you have not found this zone\'s map.'); else big = not big; end
+    elseif (c == 'big' and lib ~= nil) then big = not big;   -- (the big map, open or closed)
     elseif (c == 'zonetrace' and lib ~= nil) then       -- (a diagnosis: the next zoning's draws in the compass's place)
         local path = dir .. '\\zonetrace.txt';
         if (lib.mmn_zonetrace(path, 0) ~= 0) then say('Tracing the next zoning (40 seconds from it) to ' .. path .. '.'); end

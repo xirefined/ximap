@@ -274,6 +274,10 @@ def main():
               E and str((E['win'], E['map'])))
         paper = [pixel(E, mx + ms * a, my + ms * b) for a, b in ((0.3, 0.3), (0.62, 0.71), (0.8, 0.2))] if E else []
         check('... an empty map in it: the paper\'s colour', any(abs(p[2] - 240) < 14 and abs(p[1] - 219) < 14 and abs(p[0] - 166) < 14 for p in paper), str(paper))
+        B = run(dll, cap, PLACE + ['empty=10,30,-90', 'bigview=320,90,380,1,1'], 'emptybig')
+        bp, bq = (B and pixel(B, 330, 280)), (B and E and (pixel(B, 316, 280), pixel(E, 316, 280)))
+        check('... the big map shown (paper in it), without the grid\'s band round its edge (outside it, as without it)',
+              bp and abs(bp[2] - 240) < 16 and abs(bp[1] - 219) < 16 and abs(bp[0] - 166) < 16 and bq[0] == bq[1], str((bp, bq)))
         # (its size as the addon always sends it: the empty map has no plugin's map to take one from)
         R0, R = (run(dll, cap, ['replace', 'x=400', 'y=150', 'size=107'] + o) for o in ([], ['empty=10,30,-90']))
         check('... replacing the compass: the window still in the compass\'s place', R and R0 and R['win'] == R0['win'] and R['windows'] > 0, R and R0 and str((R['win'], R0['win'])))

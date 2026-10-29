@@ -256,7 +256,7 @@ local function tab_map(env, s, plugin)
     if (ch) then s.dot_outline = v; env.save(); end
     ch, v = fslider('My arrow size##mmn_arrowk', s.arrow_size or 1, 0.5, 3, '%.2f', 'Your own arrow. 1: the plugin\'s size.');
     if (ch) then s.arrow_size = v; env.save(); end
-    ch, v = check('Hide maps I have not found##mmn_hide', main_val('hide_unknown_maps', 0) == 1, 'Until you have a zone\'s map: an empty grid in its place, with your arrow and the compass letters (no dots, no big map). The window stays.');
+    ch, v = check('Hide maps I have not found##mmn_hide', main_val('hide_unknown_maps', 0) == 1, 'Until you have a zone\'s map: an empty grid in its place, with your arrow, the dots and the compass letters. The window stays.');
     if (ch) then set_ini('main', 'hide_unknown_maps', on_off(v)); plugin.command(('/minimap hideunknown %d'):fmt(on_off(v))); end
     for _, e in ipairs({ { 'monsters', 'Monsters', 'cm', 'drawmonsters' }, { 'npcs', 'NPCs', 'cn', 'drawnpcs' }, { 'players', 'Players', 'cp', 'drawplayers' } }) do
         local sec = 'entity.' .. e[1];

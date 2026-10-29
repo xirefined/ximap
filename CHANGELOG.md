@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.26.1 (2026-10-29)
+
+- On the empty map (a zone whose map you haven't found): the monsters', NPCs' and players' dots, in the plugin's
+  colours or as the game's orbs, as the plugin shows them (its kinds shown or hidden, their opacities).
+- Tracking a target works there: its marker on the map or at its edge, and its name in the window. Its place is
+  known on the empty map at once (on a real map it is learned as you move), and never kept as the zone's.
+- The big map opens there too, showing the empty map, without the band of grid letters and numbers round its edge.
+- `replay.exe edot=<x>,<y>,<kind>`: an entity on the empty map.
+
 ## 0.26.0 (2026-10-29)
 
 - "Hide maps I have not found" no longer hides the whole window. The Minimap plugin draws nothing at all in a zone

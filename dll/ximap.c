@@ -120,6 +120,17 @@ static int g_cur;                            /* g_fr[g_cur] is being recorded; t
 /* no map from the plugin (it hides itself where you have not found the map, or the zone has none): a frame of our own
  * in its place, an empty map (see empty_frame); on, and my facing on its screen (x right, y down) */
 static frame_t g_efr; static int g_empty; static float g_emp_dir[2] = { 0, -1 };
+/* the entities on it, as the addon finds them (the plugin draws none): each one's map point (u, v, as the empty map's
+ * texture) and kind (0 monster, 1 NPC, 2 player); each kind's colour's alpha (0: not shown) */
+#define EMP_DOTS 512
+#define EMP_DOT 2.1f                         /* (a dot's side, canvas texels: the plugin's, measured in a replay) */
+static float g_ed_uv[2 * EMP_DOTS], g_ed_a[3]; static unsigned char g_ed_kind[EMP_DOTS]; static int g_ed_n;
+EXPORT void mmn_empty_dots(int n, const float *uv, const int *kind, float am, float an, float ap) {
+    if (n < 0) n = 0;
+    if (n > EMP_DOTS) n = EMP_DOTS;
+    for (int i = 0; i < n; i++) { g_ed_uv[2 * i] = uv[2 * i]; g_ed_uv[2 * i + 1] = uv[2 * i + 1]; g_ed_kind[i] = (unsigned char)(kind[i] < 0 || kind[i] > 2 ? 1 : kind[i]); }
+    g_ed_n = n; g_ed_a[0] = am; g_ed_a[1] = an; g_ed_a[2] = ap;
+}
 
 static void states_get(states_t *s) {
     IDirect3DDevice8 *d = g_dev;
@@ -974,6 +985,47 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
     static uint8_t buf[4 * 64 * 40];
     /* (the empty map: no marks of the plugin's; me, as the map screen draws me, in the middle, turned as the marks are) */
     if (f == &g_efr) {
+        /* (the entities' dots: each map point to the plugin's screen, as the tracked target's (see draw_track), then
+         * turned and moved as the marks are; the game's orbs, or plain squares in the plugin's colours; an outline first) */
+        maff_t m;
+        if (g_ed_n && map_affine(f->v, sizeof(mvtx_t), sx, sy, &m)) {
+            float a = m.g[0][1], b = m.g[0][2], c = m.g[1][1], d = m.g[1][2], det = a * d - b * c;
+            int orbs = g_orbs && g_t[T_MRED] && g_t[T_MGREEN] && g_t[T_MBLUE];
+            for (int pass = g_dot_ol > 0 ? 0 : 1; pass < 2 && fabsf(det) > 1e-12f; pass++) {
+                int last = -1;
+                for (int i = 0; i < g_ed_n; i++) {
+                    int k = g_ed_kind[i];
+                    if (g_ed_a[k] <= 0.004f) continue;
+                    float du = g_ed_uv[2 * i] - m.g[0][0], dv = g_ed_uv[2 * i + 1] - m.g[1][0];
+                    float x = m.px + (d * du - b * dv) / det, y = m.py + (-c * du + a * dv) / det;
+                    float ox = (x - p->pcx) / p->k, oy = (y - p->pcy) / p->k;
+                    float nx = p->cx + ox * p->c + oy * p->s, ny = p->cy - ox * p->s + oy * p->c;
+                    if (crop_dist(nx, ny, p->cx, p->cy, p->hx, p->hy, p->rr) > 0) continue;
+                    float h = EMP_DOT / 2 * g_dot_k * p->mf + (pass == 0 ? g_dot_ol : 0);
+                    DWORD al = (DWORD)(fminf(g_ed_a[k], 1) * g_marks_alpha * 255 + 0.5f) << 24;
+                    DWORD cc = pass == 0 ? al : orbs ? al | 0xffffff : al | g_kind_rgb[k];
+                    if ((pass == 0 || !orbs) ? last != 99 : last != k) {   /* (states only as they change) */
+                        if (pass == 0 || !orbs) { flat_states(); last = 99; }
+                        else {
+                            ui_states(0); last = k;
+                            IDirect3DDevice8 *dv8 = g_dev;
+                            IDirect3DDevice8_SetTexture(dv8, 0, tex_hd(T_MRED + k));
+                            IDirect3DDevice8_SetTextureStageState(dv8, 0, D3DTSS_COLOROP, D3DTOP_MODULATE);
+                            IDirect3DDevice8_SetTextureStageState(dv8, 0, D3DTSS_ALPHAOP, D3DTOP_MODULATE);
+                            IDirect3DDevice8_SetTextureStageState(dv8, 0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
+                            IDirect3DDevice8_SetTextureStageState(dv8, 0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
+                            IDirect3DDevice8_SetTextureStageState(dv8, 0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
+                        }
+                    }
+                    cc = col(cc);
+                    vtx_t q[4] = { { (nx - h) * g_okx, (ny - h) * g_oky, 0, 1, cc, 0, 0 }, { (nx + h) * g_okx, (ny - h) * g_oky, 0, 1, cc, 1, 0 },
+                                   { (nx - h) * g_okx, (ny + h) * g_oky, 0, 1, cc, 0, 1 }, { (nx + h) * g_okx, (ny + h) * g_oky, 0, 1, cc, 1, 1 } };
+                    IDirect3DDevice8_DrawPrimitiveUP(g_dev, D3DPT_TRIANGLESTRIP, 2, q, sizeof(vtx_t));
+                }
+            }
+            IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_ADDRESSU, D3DTADDRESS_WRAP);
+            IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_ADDRESSV, D3DTADDRESS_WRAP);
+        }
         if (!g_t[T_MARKER] || !g_t[T_ARROW]) return;
         float dx = g_emp_dir[0] * p->c + g_emp_dir[1] * p->s, dy = -g_emp_dir[0] * p->s + g_emp_dir[1] * p->c;
         /* (as long as the plugin's arrow is at its own size: about 14 canvas texels) */
@@ -1554,7 +1606,7 @@ static void draw_after(void) {
         draw_marks(g_hr.f, g_hr.sx, g_hr.sy, &b);
         g_dot_k = kd; g_dot_ol = ko; g_arrow_k = ka;
         draw_points(&g_hr.m, &b); draw_track(&g_hr.m, &b, 0); draw_track(&g_hr.m, &b, 1);
-        if (g_big.grid) draw_grid(&g_hr.m, &b);
+        if (g_big.grid && g_hr.f != &g_efr) draw_grid(&g_hr.m, &b);   /* (the empty map: no map's squares to name) */
         g_map_alpha = -1; g_marks_alpha = 1;
     }
     g_okx = g_oky = 1; g_alpha = a;

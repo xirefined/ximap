@@ -22,7 +22,8 @@
  *            marks=<dots' size>,<outline>,<arrow's size>, moon=<0..100>,<waxing>, bigview=<x>,<y>,<size>,<zoom ratio>,<opacity> (bigturn: with the camera), effect=<step>,<opening> (the Window Effect held at a step), zone=<text> (the zone's name above the map), zonepad=, zonewrap,
  *            letters=<0 none|1 all|2 north>,<size> (the compass's letters on the map's edge)
  *            empty=<x>,<y>,<facing>[,turn] (the plugin's map not drawn, as where you have not found it: ximap's empty
- *            map, me at x, y yalms facing that many degrees from east, clockwise; turn: the map turned with me)
+ *            map, me at x, y yalms facing that many degrees from east, clockwise; turn: the map turned with me),
+ *            edot=<x>,<y>,<kind> (an entity on it: yalms, 0 monster, 1 NPC, 2 player)
  * The frame is played three times (the map is held from one frame and drawn in the next); the third is saved. A line
  * "LAYOUT window ... map ... buttons ..." reports where things went (tests\test_layout.py reads it). */
 #define COBJMACROS
@@ -452,6 +453,13 @@ int main(int argc, char **argv) {
     void (*emptyf)(int, float, float, float, int) = mm ? (void *)GetProcAddress(mm, "mmn_empty") : NULL;
     for (int a = 4; a < argc; a++) { float ex, ey, eh; char et[8] = "";
         if (sscanf(argv[a], "empty=%f,%f,%f,%7s", &ex, &ey, &eh, et) >= 3) { empty = 1; if (emptyf) emptyf(1, ex, ey, eh * 0.01745329f, !strcmp(et, "turn")); } }
+    /* edot=<x>,<y>,<kind>: an entity on the empty map at x, y yalms (kind 0 monster, 1 NPC, 2 player); up to 16 (its map
+     * point as the addon gives it: x / 20, -y / 20, the DLL's EMP_CELL) */
+    void (*edotsf)(int, const float *, const int *, float, float, float) = mm ? (void *)GetProcAddress(mm, "mmn_empty_dots") : NULL;
+    { float euv[32]; int ek[16], ne = 0;
+      for (int a = 4; a < argc && ne < 16; a++) { float x, y; int k;
+          if (sscanf(argv[a], "edot=%f,%f,%d", &x, &y, &k) == 3) { euv[2 * ne] = x / 20; euv[2 * ne + 1] = -y / 20; ek[ne++] = k; } }
+      if (ne && edotsf) edotsf(ne, euv, ek, 1, 1, 1); }
     /* point=<du>,<dv>,<icon>: one of the game's map points (icon 0-3: home point, survival guide, zone change, atmos)
      * that far from the map point under the player; up to 8 */
     float pdu[8], pdv[8]; int picon[8], npt = 0;

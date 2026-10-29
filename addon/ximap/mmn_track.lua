@@ -301,7 +301,10 @@ function track.update(lib, s, zone)
     if (x == nil) then return; end
     local u, v, map = mp[1], mp[2], mp[3];
     local key = ('%s:%s'):fmt(tostring(zone), tostring(map));
-    if (key ~= fit.map) then                         -- another zone or map: what was kept for the zone, if it still fits
+    if (track.exact ~= nil) then                     -- (the empty map: its mapping known, not learned, nor kept for the zone)
+        fit.map = key; fit.pts = {};
+        fit.a, fit.b, fit.c, fit.d = track.exact.a, track.exact.b, track.exact.c, track.exact.d;
+    elseif (key ~= fit.map) then                     -- another zone or map: what was kept for the zone, if it still fits
         fit.map = key; fit.pts = {}; fit.a = nil;
         local k = zone and s.track_fit and s.track_fit[tostring(zone)];
         if (k ~= nil and math.abs(k.a * x + k.b - u) < 0.01 and math.abs(k.c * y + k.d - v) < 0.01) then
@@ -309,7 +312,7 @@ function track.update(lib, s, zone)
         end
     end
     local last = fit.pts[#fit.pts];
-    if (last == nil or (x - last[1]) ^ 2 + (y - last[2]) ^ 2 > 1) then
+    if (track.exact == nil and (last == nil or (x - last[1]) ^ 2 + (y - last[2]) ^ 2 > 1)) then
         fit.pts[#fit.pts + 1] = { x, y, u, v };
         if (#fit.pts > N) then table.remove(fit.pts, 1); end
         local f = solve(fit.pts);
