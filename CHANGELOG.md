@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.25.3 (2026-10-29)
+
+- Your marker on the maps has the map screen's small gap between the ball and the arrow again (0.25.1 closed it).
+
 ## 0.25.2 (2026-10-29)
 
 - The time, moon and place below the map: all on one row beside the zoom buttons when they fit there; otherwise the

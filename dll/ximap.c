@@ -891,16 +891,16 @@ static void draw_player(float X, float Y, float dx, float dy, float a, float len
      * ball's edge is cut; and not wrapped: the arrow's bottom is the sheet's, at 1.0) */
     IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
     IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
-    /* (the arrow points down in its sheet: down is my facing. Its base, a pale edge in its picture, tucked under the ball
-     * (at 9 of the ball's 6 radius plus the arrow's 5.5 half length: its base 3.5 from the middle): at 10.5, it stood
-     * just clear of the ball's edge, and that pale edge showed as a thin light line along the ball's side) */
-    float cx = X + dx * 9.0f * k, cy = Y + dy * 9.0f * k;
+    /* (the arrow points down in its sheet: down is my facing. Its middle 10.5 out, as the map screen's (measured, 0.19.4):
+     * a small gap between the ball and its base, as the game's; 0.25.1 tucked it under the ball (9), and the user saw
+     * the gap gone) */
+    float cx = X + dx * 10.5f * k, cy = Y + dy * 10.5f * k;
     float q[4][2] = { { cx - rx * w - dx * h, cy - ry * w - dy * h }, { cx + rx * w - dx * h, cy + ry * w - dy * h },
                       { cx - rx * w + dx * h, cy - ry * w + dy * h }, { cx + rx * w + dx * h, cy + ry * w + dy * h } };
     IDirect3DBaseTexture8 *at = tex_hd(T_ARROW);
     float ia = cell_inset(at, 20 / 64.0f, 2 * w);
     put_quad(at, q, 1 / 64.0f + ia, 41 / 64.0f + ia, 21 / 64.0f - ia, 1.0f - ia, ca | 0x803141);
-    /* (the ball over the arrow, hiding its base) */
+    /* (the ball after the arrow) */
     IDirect3DBaseTexture8 *mt = tex_hd(T_MARKER);
     float in = cell_inset(mt, 16 / 64.0f, 2 * S);
     put_quad(mt, o, 32 / 64.0f + in, 16 / 64.0f + in, 48 / 64.0f - in, 32 / 64.0f - in, ca | 0x808080);
