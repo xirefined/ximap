@@ -557,7 +557,14 @@ ashita.events.register('load', 'mmn_load', function ()
     remove_old_dlls();
     track.points_file = ('%s\\config\\addons\\ximap\\mappoints.dat'):fmt(AshitaCore:GetInstallPath():gsub('[\\/]$', ''));   -- (the game's map points, as kept)
     local ok, l = pcall(ffi.load, dir .. '\\' .. dllname);
-    if (not ok) then warn(('ximap could not start: %s could not be loaded (%s).'):fmt(dllname, tostring(l))); return; end
+    if (not ok) then                             -- (what to do about it: the file missing, or there and refused)
+        local f = io.open(dir .. '\\' .. dllname, 'rb');
+        if (f ~= nil) then f:close(); end
+        warn(f == nil
+            and ('ximap could not start: %s is not in its folder. Extract the whole release zip over the addon folder (the DLL goes beside ximap.lua), then /addon reload ximap.'):fmt(dllname)
+            or ('ximap could not start: Windows would not load %s. If your antivirus quarantined or blocked it, allow it, then /addon reload ximap. (%s)'):fmt(dllname, tostring(l)));
+        return;
+    end
     local r = l.mmn_install(ffi.cast('void*', AshitaCore:GetDirect3DDevice()));
     if (r ~= 0) then warn(('ximap could not start (error %d).'):fmt(r)); return; end
     lib = l;

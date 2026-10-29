@@ -8,6 +8,8 @@
   known on the empty map at once (on a real map it is learned as you move), and never kept as the zone's.
 - The big map opens there too, showing the empty map, without the band of grid letters and numbers round its edge.
 - `replay.exe edot=<x>,<y>,<kind>`: an entity on the empty map.
+- When the DLL can't be loaded, the message says what to do: extract the whole zip if the DLL is missing, or allow
+  it in your antivirus if Windows refused it.
 
 ## 0.26.0 (2026-10-29)
 
