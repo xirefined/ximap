@@ -452,29 +452,41 @@ check('/xm compass keep', cfg.replace == 0)
 do   -- the game's map points, read from its memory (here a stand-in: its global, map object, records and labels)
     local tr, mem = package.loaded['mmn_track'], ashita.memory
     local m = {}
-    local function rec(at, t, z, map, x, y) m[at + 2] = t; m[at + 4] = z; m[at + 6] = map; m[at + 8] = x; m[at + 12] = y end
+    local function u32(v) return v < 0 and v + 4294967296 or v end
+    local function rec(at, t, z, map, x, y) m[at] = t * 65536; m[at + 4] = z + map * 65536; m[at + 8] = u32(x); m[at + 12] = u32(y) end
     local saved = { find = mem.find, read_uint32 = mem.read_uint32, read_uint8 = mem.read_uint8, read_uint16 = mem.read_uint16, read_int32 = mem.read_int32 }
     mem.find = function (_, _, pat) return pat:sub(1, 2) == 'A1' and 0x1000 or 0x2000 end
-    m[0x1001] = 0x3000; m[0x3000] = 0x4000; m[0x4000 + 0x6BC] = 0x5000; m[0x4000 + 0x102] = 1; m[0x2003] = 0x6004
+    m[0x1001] = 0x3000; m[0x3000] = 0x4000; m[0x2003] = 0x6004
     for t, icon in pairs({ [0] = 0x0C, [2] = 0x0D, [3] = 0x13, [5] = 0x0E }) do m[0x6000 + t * 8] = icon end
     rec(0x5000, 0, 230, 1, 12500, -3000)         -- (a home point, here)
     rec(0x5014, 2, 230, 1, 0, 1000)              -- (a survival guide, here)
     rec(0x5028, 3, 230, 1, 5, 5)                 -- (a waypoint: its icon not one of ours)
-    rec(0x503C, 0, 230, 0, 1, 1)                 -- (another map of the zone)
+    rec(0x503C, 0, 230, 0, 1, 1)                 -- (another map of the zone: shown too, where it is)
     rec(0x5050, 5, 231, 1, 1, 1)                 -- (another zone)
     local function rd(a) return m[a] or 0 end
     mem.read_uint32, mem.read_uint8, mem.read_uint16, mem.read_int32 = rd, rd, rd, rd
+    local file = install .. '/mappoints.dat'; os.remove(file)
+    tr.points_file = file
     tr._mp_pts.looked = -10
+    check('map points: none before the game has loaded its list (its map screen not opened yet)', #tr._points_read(230) == 0)
+    m[0x4000 + 0x6BC] = 0x5000; m[0x4000 + 0x6B8] = 1; tr._mp_pts.key = nil   -- (the map screen opened: block 0 loaded)
     local l = tr._points_read(230)
-    check("map points: this zone's and map's, with our icons (a home point, a survival guide; not the waypoint)",
-          #l == 2 and l[1][3] == 0 and l[2][3] == 1 and math.abs(l[1][1] - 12.5) < 1e-6 and math.abs(l[1][2] + 3) < 1e-6)
+    check("map points: this zone's, with our icons (home points, a survival guide; not the waypoint)",
+          #l == 3 and l[1][3] == 0 and l[2][3] == 1 and l[3][3] == 0 and math.abs(l[1][1] - 12.5) < 1e-6 and math.abs(l[1][2] + 3) < 1e-6)
     local o = tr.points_dump(nil, install .. '/pointsdump.txt', 230)
     local txt = o and table.concat(o, '\n') or ''
-    check("map points: the diagnosis writes what it found (the global, labels, the zone's records)",
+    check("map points: the diagnosis writes what it found (the global, labels, kept blocks, the zone's records)",
           txt:find('global 00003000', 1, true) ~= nil and txt:find('label icons 0C', 1, true) ~= nil and txt:find('zone 230 map 1', 1, true) ~= nil
-          and txt:find('230:4', 1, true) ~= nil)
+          and txt:find('kept: blocks 1', 1, true) ~= nil)
     os.remove(install .. '/pointsdump.txt')
-    for k, f in pairs(saved) do mem[k] = f end
+    -- the game drops its list (the map screen closed), the addon reloaded: the kept copy still shows them
+    m[0x4000 + 0x6BC] = 0; m[0x4000 + 0x6B8] = 0
+    local c = tr._points_cache; c.mask = 0; c.loaded = false; tr._mp_pts.key = nil
+    local f = io.open(file, 'rb'); local size = f and #f:read('*a') or 0; if f then f:close() end
+    check('map points: the list kept in a file (4 + 20 * 640 bytes)', size == 4 + 20 * 640)
+    check('... and read back with the game\'s gone', #tr._points_read(230) == 3 and c.mask == 1)
+    os.remove(file); tr.points_file = nil; c.mask = 0; c.loaded = false; tr._mp_pts.key = nil
+    for k, f2 in pairs(saved) do mem[k] = f2 end
     tr._mp_pts.g = nil
 end
 do   -- the tracked target's distance, from xirange's shared block (here a stand-in in memory)

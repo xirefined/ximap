@@ -17,7 +17,7 @@ plugin's map (by atom0s) and puts it inside the game's own interface, in a windo
   your zoom in each zone. This is what the minimapcontrol addon did; ximap does it built in (and reads your
   minimapcontrol settings the first time).
 - **The game's map points:** home points, survival guides and zone changes show on the map with the same icons as
-  the game's map screen.
+  the game's map screen. Open the game's map screen (Commands > Map) once for them to appear.
 - **A live marker on the game's own map:** with the map screen open (Commands > Map), your marker moves as you do.
 - **Extras in the game's style:** zoom buttons with the game's own click, compass letters on the map's edge, the
   Wide Scan tracking arrow (with the distance to it, if you also use xirange), the zone's name and weather, a big map for a quick look, and controller support.

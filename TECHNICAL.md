@@ -64,8 +64,11 @@ zone, byte map, byte, int x, int y in thousandths of a yalm, 4 more), at +0x102 
 type's icon number comes from the game's label table (found by `8B 3C D5 ?? ?? ?? ?? EB 08`): 0x0C to 0x0F are the menu
 sheet's `maphp` (home points, telepoints), `mapsg` (survival guides), `mapat` (zone changes) and `sndgls` (Atmos);
 those four are read from the game's files with the window's other pieces, and drawn (hdui's HD copies when its pack
-has them). Waypoints and portals (0x13) use an icon from elsewhere: not shown yet. The records of the zone and map
-you are in are read every two seconds, and each placed on the map as the tracked target is (the map's scale learned
+has them). Waypoints and portals (0x13) use an icon from elsewhere: not shown yet. The game loads that list (all zones', 20 blocks of
+32 records, its resources 0xF600 on) only for its map screen and frees it after (+0x6B8: the blocks it has), so each
+block is copied as it is seen, kept in `config\addons\ximap\mappoints.dat` (a 4-byte block mask, then the 0x3200
+bytes), and read from that copy; `/xm points dump` writes what was found. The records of the zone you are in (all its
+maps: the player's map number is not known with the map screen closed) are read every two seconds, and each placed on the map as the tracked target is (the map's scale learned
 as you walk), inside the crop, on the small map and the big one.
 
 Loading: `/addon unload minimapcontrol` (ximap replaces it), and `/addon load ximap`, before or after xihdui

@@ -38,7 +38,7 @@
 
 addon.name      = 'ximap';
 addon.author    = 'petreman';
-addon.version   = '0.24.4';
+addon.version   = '0.24.5';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = 'https://github.com/petreman/ximap';
 
@@ -483,6 +483,7 @@ ashita.events.register('load', 'mmn_load', function ()
         s.imported = true; save();
     end
     remove_old_dlls();
+    track.points_file = ('%s\\config\\addons\\ximap\\mappoints.dat'):fmt(AshitaCore:GetInstallPath():gsub('[\\/]$', ''));   -- (the game's map points, as kept)
     local ok, l = pcall(ffi.load, dir .. '\\' .. dllname);
     if (not ok) then warn(('ximap could not start: %s could not be loaded (%s).'):fmt(dllname, tostring(l))); return; end
     local r = l.mmn_install(ffi.cast('void*', AshitaCore:GetDirect3DDevice()));

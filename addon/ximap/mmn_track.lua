@@ -77,6 +77,44 @@ track._xr, track._distance = xr, xr_distance   -- (for the test)
 -- (its code looked for every 5 s, at most 3 times a session: code a game update changed is not found by more looks)
 local mp_pts = { g = nil, labels = nil, looked = -10, tries = 0, read = -10, key = nil, list = {} };
 local TYPE_ICON = { [0] = 0x0C, 0x0C, 0x0D, 0x13, 0x10, 0x0E, 0x0F, 0x11, 0x12, 0x0F, 0x13, 0x13 };   -- (as the game's table has them)
+-- The list is the same for every zone (all of them, 20 blocks of 32 records, from the game's files), but the game
+-- loads it only for its map screen and drops it after: so each block is kept as the game is seen to have it (+0x6B8:
+-- the blocks it has), in track.points_file, and the map points come from that copy: seen once on the map screen, any
+-- zone's show from then on.
+local NBLK, BLK = 20, 0x280;
+local cache = { raw = ffi.new('uint8_t[?]', NBLK * BLK), mask = 0, loaded = false };
+local function cache_load()
+    cache.loaded = true;
+    local f = track.points_file and io.open(track.points_file, 'rb');
+    if (f == nil) then return; end
+    local d = f:read('*a'); f:close();
+    if (#d ~= 4 + NBLK * BLK) then return; end
+    cache.mask = d:byte(1) + d:byte(2) * 256 + d:byte(3) * 65536 + d:byte(4) * 16777216;
+    ffi.copy(cache.raw, d:sub(5), NBLK * BLK);
+end
+local function cache_save()
+    local f = track.points_file and io.open(track.points_file, 'wb');
+    if (f == nil) then return; end
+    local m = cache.mask;
+    f:write(string.char(m % 256, math.floor(m / 256) % 256, math.floor(m / 65536) % 256, math.floor(m / 16777216) % 256));
+    f:write(ffi.string(cache.raw, NBLK * BLK)); f:close();
+end
+-- the game's blocks it has now, copied (only those not kept yet: the list does not change)
+local function cache_take(obj)
+    local tab, have = ashita.memory.read_uint32(obj + 0x6BC), ashita.memory.read_uint32(obj + 0x6B8);
+    if (tab == 0 or have == 0) then return false; end
+    local got = false;
+    local w = ffi.cast('uint32_t*', cache.raw);
+    for i = 0, NBLK - 1 do
+        local bitv = 2 ^ i;
+        if (math.floor(have / bitv) % 2 == 1 and math.floor(cache.mask / bitv) % 2 == 0) then
+            for j = 0, BLK / 4 - 1 do w[(i * BLK) / 4 + j] = ashita.memory.read_uint32(tab + i * BLK + j * 4); end
+            cache.mask = cache.mask + bitv; got = true;
+        end
+    end
+    if (got) then cache_save(); end
+    return got;
+end
 local function points_read(zone)
     if (mp_pts.g == nil and mp_pts.tries < 3 and os.clock() - mp_pts.looked > 5) then
         mp_pts.looked = os.clock(); mp_pts.tries = mp_pts.tries + 1;
@@ -85,29 +123,31 @@ local function points_read(zone)
         local l = ashita.memory.find('FFXiMain.dll', 0, '8B3CD5????????EB08', 0, 0);   -- (mov edi, [type * 8 + labels + 4])
         if (l ~= nil and l ~= 0) then mp_pts.labels = ashita.memory.read_uint32(l + 3) - 4; end
     end
-    if (mp_pts.g == nil or zone == nil) then return {}; end
-    local obj = ashita.memory.read_uint32(mp_pts.g);
-    if (obj == 0) then return {}; end
-    local tab, map = ashita.memory.read_uint32(obj + 0x6BC), ashita.memory.read_uint16(obj + 0x102);
-    local key = ('%d:%d'):fmt(zone, map);
+    if (zone == nil) then return {}; end
+    if (not cache.loaded) then cache_load(); end
+    local obj = mp_pts.g ~= nil and ashita.memory.read_uint32(mp_pts.g) or 0;
+    local key = tostring(zone);
     if (key == mp_pts.key and os.clock() - mp_pts.read < 2) then return mp_pts.list; end
+    if (obj ~= 0) then cache_take(obj); end
     mp_pts.key, mp_pts.read, mp_pts.list = key, os.clock(), {};
-    if (tab == 0) then return mp_pts.list; end
-    for i = 0, 639 do
-        local r = tab + i * 20;
-        if (ashita.memory.read_uint16(r + 4) == zone and ashita.memory.read_uint8(r + 6) == map) then
-            local t = ashita.memory.read_uint16(r + 2);
+    if (cache.mask == 0) then return mp_pts.list; end
+    -- the zone's records, of every map of it: the player's map is not known with the map screen closed, and another
+    -- map's points lie where they are in the zone, past this map's edge or off the crop
+    local r16, r32 = ffi.cast('uint16_t*', cache.raw), ffi.cast('int32_t*', cache.raw);
+    for i = 0, NBLK * 32 - 1 do
+        if (r16[i * 10 + 2] == zone) then
+            local t = r16[i * 10 + 1];
             local icon = TYPE_ICON[t];
             if (mp_pts.labels ~= nil and t < 12) then icon = ashita.memory.read_uint8(mp_pts.labels + t * 8); end
             if (icon ~= nil and icon >= 0x0C and icon <= 0x0F) then
-                mp_pts.list[#mp_pts.list + 1] = { ashita.memory.read_int32(r + 8) * 0.001, ashita.memory.read_int32(r + 12) * 0.001, icon - 0x0C };
+                mp_pts.list[#mp_pts.list + 1] = { r32[i * 5 + 2] * 0.001, r32[i * 5 + 3] * 0.001, icon - 0x0C };
             end
         end
     end
     return mp_pts.list;
 end
 local pts_uv, pts_icon = ffi.new('float[128]'), ffi.new('int[64]');
-track._points_read, track._mp_pts = points_read, mp_pts   -- (for the test)
+track._points_read, track._mp_pts, track._points_cache = points_read, mp_pts, cache   -- (for the test)
 -- the game's map screen open: its marker for the player kept where the player is (the game sets it only as it opens;
 -- the DLL calls the game's own code for it, on the map object found above). Only on the player's own map: the one the
 -- screen shows as it opens from the menu (Commands > Map: the player's), noted then with the zone, and followed while
@@ -192,6 +232,8 @@ function track.points_dump(lib, path, zone)
     local x, y = player(); w('player %s %s', tostring(x), tostring(y));
     w('global %s  labels %s', mp_pts.g and ('%08X'):fmt(mp_pts.g) or 'NOT FOUND', mp_pts.labels and ('%08X'):fmt(mp_pts.labels) or 'NOT FOUND');
     if (lib ~= nil) then local st = lib.mmn_points_state(); w('dll: %d points, icons loaded %X', math.floor(st / 16), st % 16); end
+    if (not cache.loaded) then cache_load(); end
+    w('kept: blocks %X in %s', cache.mask, tostring(track.points_file));
     if (mp_pts.labels ~= nil) then
         local t = {};
         for i = 0, 11 do t[#t + 1] = ('%02X'):fmt(ashita.memory.read_uint8(mp_pts.labels + i * 8)); end
@@ -204,25 +246,24 @@ function track.points_dump(lib, path, zone)
             local tab = ashita.memory.read_uint32(obj + 0x6BC);
             w('+FC %d  +100 %d  +102 %d  +6B8 %08X  table %08X', ashita.memory.read_int32(obj + 0xFC), ashita.memory.read_uint16(obj + 0x100),
                 ashita.memory.read_uint16(obj + 0x102), ashita.memory.read_uint32(obj + 0x6B8), tab);
-            if (tab ~= 0) then
-                local n, zones = 0, {};
-                for i = 0, 639 do
-                    local r = tab + i * 20;
-                    local id, z = ashita.memory.read_uint16(r), ashita.memory.read_uint16(r + 4);
-                    if (id ~= 0 or z ~= 0) then n = n + 1; zones[z] = (zones[z] or 0) + 1; end
-                    if (z == zone or i < 8) then
-                        w('  %3d: id %d type %d zone %d map %d arg %d x %d y %d  %08X', i, id, ashita.memory.read_uint16(r + 2), z,
-                            ashita.memory.read_uint8(r + 6), ashita.memory.read_uint8(r + 7), ashita.memory.read_int32(r + 8),
-                            ashita.memory.read_int32(r + 12), ashita.memory.read_uint32(r + 16));
-                    end
-                end
-                local zl = {};
-                for z, c in pairs(zones) do zl[#zl + 1] = ('%d:%d'):fmt(z, c); end
-                table.sort(zl);
-                w('%d records; by zone %s', n, table.concat(zl, ' '));
-            end
+            if (tab ~= 0) then cache_take(obj); end
         end
     end
+    -- the kept copy's records: the zone's, and how many each zone has
+    local r16, r32, u8 = ffi.cast('uint16_t*', cache.raw), ffi.cast('int32_t*', cache.raw), cache.raw;
+    local n, zones = 0, {};
+    for i = 0, NBLK * 32 - 1 do
+        local id, z = r16[i * 10], r16[i * 10 + 2];
+        if (id ~= 0 or z ~= 0) then n = n + 1; zones[z] = (zones[z] or 0) + 1; end
+        if (z == zone and (id ~= 0 or z ~= 0)) then
+            w('  %3d: id %d type %d zone %d map %d arg %d x %d y %d', i, id, r16[i * 10 + 1], z, u8[i * 20 + 6], u8[i * 20 + 7],
+                r32[i * 5 + 2], r32[i * 5 + 3]);
+        end
+    end
+    local zl = {};
+    for z, c in pairs(zones) do zl[#zl + 1] = ('%d:%d'):fmt(z, c); end
+    table.sort(zl);
+    w('%d records kept; by zone %s', n, table.concat(zl, ' '));
     local f = io.open(path, 'w');
     if (f == nil) then return nil; end
     f:write(table.concat(o, '\n'), '\n'); f:close();

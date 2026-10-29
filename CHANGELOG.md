@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.24.5 (2026-10-29)
+
+- The game's map points show: the game loads its list of them only for its map screen, and drops it after, so they
+  never showed. ximap now keeps a copy of the list as the map screen loads it (`config\addons\ximap\mappoints.dat`):
+  open the game's map screen (Commands > Map) once, and every zone's points show from then on.
+- A zone's points are shown for all its maps (the map you are on isn't known with the map screen closed); another map's
+  lie where they are in the zone, mostly past this map's edge.
+
 ## 0.24.4 (2026-10-29)
 
 - `/xm points dump`: writes what the map points' reading finds (the game's list, the zone's records, the icons) to
