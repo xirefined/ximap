@@ -1164,6 +1164,7 @@ static float arrow_smooth(const uint8_t *buf, UINT bytes, UINT stride) {
     while (d < -3.14159265f) d += 6.2831853f;
     return d;
 }
+static int under_point(float x, float y, const maff_t *m, const place_t *p);
 static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
     static uint8_t buf[4 * 64 * 40];
     /* (the empty map: no marks of the plugin's; me, as the map screen draws me, in the middle, turned as the marks are) */
@@ -1186,6 +1187,7 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
                     float ox = (x - p->pcx) / p->k, oy = (y - p->pcy) / p->k;
                     float nx = p->cx + ox * p->c + oy * p->s, ny = p->cy - ox * p->s + oy * p->c;
                     if (crop_dist(nx, ny, p->cx, p->cy, p->hx, p->hy, p->rr) > 0) continue;
+                    if (k == 1 && under_point(nx, ny, &m, p)) continue;   /* (an NPC under a map point's icon: the icon's) */
                     int pk = orbs && k < 3 ? k : 3;     /* (the picture: the kind's orb, or the grey one) */
                     IDirect3DBaseTexture8 *pic = orbx(pk, pass == 0);
                     if (!pic && pass == 0) continue;
@@ -1280,6 +1282,9 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
         float ox = (mx - p->pcx) / p->k, oy = (my - p->pcy) / p->k;   /* (turned back: the map turns, so do they) */
         float nx = p->cx + ox * p->c + oy * p->s, ny = p->cy - ox * p->s + oy * p->c;
         if (crop_dist(nx, ny, p->cx, p->cy, p->hx, p->hy, p->rr) > 0) continue;
+        /* (an NPC's dot under a map point's icon (the home point's crystal, a survival guide): the icon's, not drawn) */
+        if (dot[i] && i != mine && g_tm_ok && dot_kind(*(const DWORD *)(f->v + r->off + 16)) == 1
+            && !trust_at(mx, my, fmaxf(x1 - x0, dot_w)) && under_point(nx, ny, &g_tm, p)) continue;
         int quad = r->pt == D3DPT_TRIANGLESTRIP && r->count == 2;
         DWORD rc = *(const DWORD *)(f->v + r->off + 16);
         /* (a party member's dot (the plugin draws a trust's as an NPC's, a player's as a player's): the one where a
@@ -1442,17 +1447,41 @@ static void draw_points(const maff_t *m, const place_t *p) {
         float h = s / 2, c = 1, sn = 0;
         if ((g_pts.icon[i] & 3) == 0) { h = s * 0.38f; c = 0.70710678f; sn = -0.70710678f; }
         static const float CU[4][2] = { { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } };
+        /* (sampled clear of its edge, not wrapped: the far edge's texels showed as a thin line along the near one,
+         * beside the turned crystal, once no dot was under it) */
+        IDirect3DBaseTexture8 *pt = tex_hd(ti);
+        float e = cell_inset(pt, 1, 2 * h * g_okx);
         vtx_t q[4];
         for (int j = 0; j < 4; j++) {
             float ux = CU[j][0] * h, uy = CU[j][1] * h;
-            q[j] = (vtx_t){ (tx + ux * c - uy * sn) * g_okx, (ty + ux * sn + uy * c) * g_oky, 0, 1, cc, CU[j][0] > 0 ? 1.0f : 0.0f, CU[j][1] > 0 ? 1.0f : 0.0f };
+            q[j] = (vtx_t){ (tx + ux * c - uy * sn) * g_okx, (ty + ux * sn + uy * c) * g_oky, 0, 1, cc, CU[j][0] > 0 ? 1.0f - e : e, CU[j][1] > 0 ? 1.0f - e : e };
         }
-        IDirect3DDevice8_SetTexture(g_dev, 0, tex_hd(ti));
+        IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
+        IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
+        IDirect3DDevice8_SetTexture(g_dev, 0, pt);
         strip(q, 4);
     }
+    IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_ADDRESSU, D3DTADDRESS_WRAP);
+    IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_ADDRESSV, D3DTADDRESS_WRAP);
 }
 /* the map points to show: n of them (no more than 64), their map points (u, v pairs) and icons; their size (1: the
  * game's map screen's, a little smaller) */
+/* a dot at (x, y) (our canvas texels, placed and turned) under one of the map points' icons, shown: not drawn, the
+ * icon is its place's (the home point's crystal, a survival guide's book: NPCs, the plugin draws them as dots too,
+ * and the dot showed under the icon) */
+static int under_point(float x, float y, const maff_t *m, const place_t *p) {
+    if (!g_pts.n || g_pts_a <= 0.004f) return 0;
+    float a = m->g[0][1], b = m->g[0][2], c = m->g[1][1], d = m->g[1][2], det = a * d - b * c, r = 10 * g_pts_k * 0.4f;
+    if (fabsf(det) < 1e-12f) return 0;
+    for (int i = 0; i < g_pts.n; i++) {
+        if (!g_t[T_PHP + (g_pts.icon[i] & 3)]) continue;
+        float du = g_pts.uv[i][0] - m->g[0][0], dv = g_pts.uv[i][1] - m->g[1][0];
+        float px = m->px + (d * du - b * dv) / det, py = m->py + (-c * du + a * dv) / det;
+        float ox = (px - p->pcx) / p->k, oy = (py - p->pcy) / p->k;
+        if (hypotf(p->cx + ox * p->c + oy * p->s - x, p->cy - ox * p->s + oy * p->c - y) <= r) return 1;
+    }
+    return 0;
+}
 EXPORT void mmn_points(int n, const float *uv, const int *icon, float k) {
     n = n < 0 ? 0 : n > MAXPTS ? MAXPTS : n;
     for (int i = 0; i < n; i++) { g_pts.uv[i][0] = uv[2 * i]; g_pts.uv[i][1] = uv[2 * i + 1]; g_pts.icon[i] = icon[i]; }

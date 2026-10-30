@@ -40,7 +40,7 @@
 
 addon.name      = 'ximap';
 addon.author    = 'petreman';
-addon.version   = '0.26.12';
+addon.version   = '0.26.13';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = 'https://github.com/petreman/ximap';
 

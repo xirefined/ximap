@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.26.13 (2026-10-30)
+
+- No NPC dot under a map point's icon: a home point (or a survival guide) is an NPC, so its dot showed under the
+  crystal (or the book). An NPC's dot under a shown icon isn't drawn; monsters, players and the party still are.
+- No thin line beside the home point's crystal: its picture is drawn turned, and its far edge showed along the near one.
+
 ## 0.26.12 (2026-10-30)
 
 - The dots stay upright however the map turns (with you or with the camera), as your own ball does: only their

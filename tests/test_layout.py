@@ -280,6 +280,13 @@ def main():
         dc, dm = D and pixel(D, mx + ms / 2 + 8.9 + 3.7, my + ms / 2 - 8.9 - 3.7), D and pixel(D, mx + ms / 2 + 8.9, my + ms / 2 - 8.9)
         check('... its dots round, outline and all (paper at the corner of a dot\'s square, the dot in its middle)',
               dc and dm and dc[2] > 200 and dc[1] > 180 and dm[2] - dm[1] > 40, str((dc, dm)))
+        # (an NPC under a home point's crystal (the home point is one): its dot not drawn, the icon is its (0.26.13); an
+        # NPC beside it drawn. The crystal half a square above me: the dot's place, a little left of the crystal's middle)
+        P0, P1 = (run(dll, cap, PLACE + ['empty=10,30,-90', 'orbs=ff0000,00ff00,0000ff'] + o, n) for o, n in
+                  ((['point=0,-0.5,0'], 'pt0'), (['point=0,-0.5,0', 'edot=10,40,1'], 'pt1')))
+        sp = (mx + ms / 2 - 2.0, my + ms / 2 - 8.9)
+        check('... an NPC\'s dot under a home point\'s crystal: not drawn (as without the NPC)', P0 and P1 and pixel(P0, *sp) == pixel(P1, *sp),
+              P0 and P1 and str((pixel(P0, *sp), pixel(P1, *sp))))
         B = run(dll, cap, PLACE + ['empty=10,30,-90', 'bigview=320,90,380,1,1'], 'emptybig')
         bp, bq = (B and pixel(B, 330, 280)), (B and E and (pixel(B, 316, 280), pixel(E, 316, 280)))
         check('... the big map shown (paper in it), without the grid\'s band round its edge (outside it, as without it)',
