@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.26.8 (2026-10-30)
+
+- The dots are solid at full opacity: the game's orbs are partly see-through in their own pictures, and the map
+  showed through every dot. Now only the opacity set (or the plugin's) makes them see-through. Your own marker on
+  ximap's maps too (the game's map screen draws it a little see-through, and the dots showed through it).
+- With xihdui, its HD orbs keep their detail: the dots' pictures were made 32 texels across whatever the orb, and are
+  now as large as the orb needs (128 for xihdui's 64), with smaller levels for drawing them small. xihdui's pack has
+  HD red and green orbs, not blue: players' dots stay the game's. The party's dot is made from an HD orb.
+
 ## 0.26.7 (2026-10-30)
 
 - The party's dots are the game's own orb, recoloured: a grey copy of its blue orb, shading and all, in the party's

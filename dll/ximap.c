@@ -932,7 +932,9 @@ static float cell_inset(IDirect3DBaseTexture8 *t, float cell, float px) {
  * arrow's length there (pixels), which the whole marker (the orb's back to the arrow's tip: 22 units) is as long as */
 static void draw_player(float X, float Y, float dx, float dy, float a, float len) {
     float k = len / 22, S = 12 * k / 2, w = 10 * k / 2, h = 11 * k / 2, rx = dy, ry = -dx;
-    DWORD ca = (DWORD)(a * 0x66 + 0.5f) << 24;
+    /* (at full opacity, solid: 80, doubled by the game's states; the map screen draws it at 66, a little see-through,
+     * and on our maps the dots showed through it) */
+    DWORD ca = (DWORD)(a * 0x80 + 0.5f) << 24;
     ui_states(0);
     IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
     float o[4][2] = { { X - S, Y - S }, { X + S, Y - S }, { X - S, Y + S }, { X + S, Y + S } };
@@ -957,18 +959,22 @@ static void draw_player(float X, float Y, float dx, float dy, float a, float len
     IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_ADDRESSV, D3DTADDRESS_WRAP);
 }
 /* --- the dots' pictures, made from the game's orbs ------------------------------------------------------------------
- * Each orb (hdui's HD one where hdui is loaded) put in the middle of a square OX texels across with a margin of OXP
- * all round, empty: drawn OX / OXI times the dot's size so the orb itself is the dot's size. With it, two more:
+ * Each orb (hdui's HD one where hdui is loaded) put in the middle of a square with an empty margin an eighth of it all
+ * round: drawn OX / OXI (4/3) times the dot's size so the orb itself is the dot's size. The square is as large as the
+ * orb needs (32 texels for the game's 8, 128 for hdui's 64; 256 at most), with all its smaller levels, so an HD orb
+ * keeps its detail and a large one drawn small is smooth. The orb is made solid: its alpha against its most (the
+ * game's orbs are partly see-through in their own pictures), so a dot at full opacity hides what is under it, and only
+ * the opacity set (or the plugin's) makes it see-through; its edge stays smooth. With it, two more:
  *   - a grey copy of the blue orb, its shading kept (its brightest texel white): tinted by the vertex colour, the orb
  *     in any colour (the party's; every kind's with the game's orbs off);
- *   - a ring for each, in the margin: an outline hugging the orb's edge, OXR texels (about a screen pixel at the dots'
- *     size), drawn under it in black. Only round the orb, never under it: the orb's own colours stay (a dark orb drawn
- *     larger under it darkened the whole dot, its edges see-through)
+ *   - a ring for each, in the margin: an outline hugging the orb's edge, OXR of 32 texels across (about a screen pixel
+ *     at the dots' size), drawn under it in black. Only round the orb, never under it: the orb's own colours stay (a
+ *     dark orb drawn larger under it darkened the whole dot, its edges see-through)
  * g_ox[k][0]: the picture, [1]: its ring; k 0..2 the kinds' orbs, 3 the grey one. Made again when the source changes */
-#define OX 32
-#define OXP 4
-#define OXI (OX - 2 * OXP)
+#define OX 32                                /* (the ratio, as if 32 across: the orb 24, the margin 4) */
+#define OXI 24
 #define OXR 2.6f
+#define OXMAX 256
 static IDirect3DTexture8 *g_ox[4][2]; static IDirect3DBaseTexture8 *g_ox_src[4];
 /* a texture's top level as A8R8G8B8 (malloc'd; NULL if its format is not one known: A8R8G8B8, DXT1, DXT3, DXT5) */
 static uint32_t *tex_rgba(IDirect3DBaseTexture8 *b, int *w, int *h) {
@@ -1005,33 +1011,58 @@ static uint32_t *tex_rgba(IDirect3DBaseTexture8 *b, int *w, int *h) {
     *w = d.Width; *h = d.Height;
     return o;
 }
-static IDirect3DTexture8 *ox_upload(const uint32_t *px) {
+/* a square picture of side s uploaded with all its levels (each the one above averaged, its colours by their alpha) */
+static IDirect3DTexture8 *ox_upload(const uint32_t *px, int s) {
     IDirect3DTexture8 *t = NULL; D3DLOCKED_RECT lr;
-    if (FAILED(IDirect3DDevice8_CreateTexture(g_dev, OX, OX, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &t))) return NULL;
-    if (SUCCEEDED(IDirect3DTexture8_LockRect(t, 0, &lr, NULL, 0))) {
-        for (int y = 0; y < OX; y++) memcpy((uint8_t *)lr.pBits + y * lr.Pitch, px + y * OX, OX * 4);
-        IDirect3DTexture8_UnlockRect(t, 0);
+    if (FAILED(IDirect3DDevice8_CreateTexture(g_dev, s, s, 0, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &t))) return NULL;
+    static uint32_t lv[OXMAX * OXMAX], nx[OXMAX * OXMAX];
+    memcpy(lv, px, (size_t)s * s * 4);
+    DWORD n = IDirect3DTexture8_GetLevelCount(t);
+    for (DWORD l = 0, w = s; l < n; l++, w /= 2) {
+        if (l > 0) {
+            for (DWORD y = 0; y < w; y++) for (DWORD x = 0; x < w; x++) {
+                float c[4] = { 0, 0, 0, 0 };
+                for (int j = 0; j < 4; j++) {
+                    uint32_t p = lv[(2 * y + (j >> 1)) * (2 * w) + 2 * x + (j & 1)]; float a = (p >> 24) / 255.0f;
+                    c[0] += a * (p >> 16 & 255); c[1] += a * (p >> 8 & 255); c[2] += a * (p & 255); c[3] += a;
+                }
+                float a = c[3] / 4;
+                nx[y * w + x] = (uint32_t)(a * 255 + 0.5f) << 24 | (c[3] > 0 ? (uint32_t)(c[0] / c[3] + 0.5f) << 16 | (uint32_t)(c[1] / c[3] + 0.5f) << 8 | (uint32_t)(c[2] / c[3] + 0.5f) : 0);
+            }
+            memcpy(lv, nx, (size_t)w * w * 4);
+        }
+        if (SUCCEEDED(IDirect3DTexture8_LockRect(t, l, &lr, NULL, 0))) {
+            for (DWORD y = 0; y < w; y++) memcpy((uint8_t *)lr.pBits + y * lr.Pitch, lv + y * w, w * 4);
+            IDirect3DTexture8_UnlockRect(t, l);
+        }
     }
     return t;
 }
 static void ox_release(int k) { for (int j = 0; j < 2; j++) if (g_ox[k][j]) { IDirect3DTexture8_Release(g_ox[k][j]); g_ox[k][j] = NULL; } g_ox_src[k] = NULL; }
 /* k's picture (ring 0) or its ring (1), made if need be; NULL: none (the orbs not read) */
 static IDirect3DBaseTexture8 *orbx(int k, int ring) {
-    IDirect3DBaseTexture8 *src = tex_hd(k < 3 ? T_MRED + k : T_MBLUE);
+    /* (the grey one from an orb hdui has in HD, the blue one first: only its shading is kept; xihdui's pack has the
+     * red and the green ones, not the blue (2026-10-30)) */
+    int src_t = k < 3 ? T_MRED + k : T_MBLUE;
+    if (k == 3) for (int t = T_MBLUE; t >= T_MRED; t--) if (tex_hd(t) && tex_hd(t) != g_t[t]) { src_t = t; break; }
+    IDirect3DBaseTexture8 *src = tex_hd(src_t);
     if (!src) return NULL;
     if (g_ox_src[k] != src || !g_ox[k][0]) {
         ox_release(k); g_ox_src[k] = src;
         int w, h; uint32_t *in = tex_rgba(src, &w, &h);
         if (!in) return NULL;
-        static uint32_t pic[OX * OX]; static float al[OX * OX];
+        int S = 32; while (S < OXMAX && S * OXI / OX < (w > h ? w : h)) S *= 2;   /* (the orb at least its own size) */
+        int P = S * (OX - OXI) / 2 / OX, I = S - 2 * P;
+        static uint32_t pic[OXMAX * OXMAX]; static float al[OXMAX * OXMAX];
         float vmax = 1;
         if (k == 3) for (int i = 0; i < w * h; i++) if ((in[i] >> 24) > 128) {
             unsigned r = in[i] >> 16 & 255, g = in[i] >> 8 & 255, b = in[i] & 255, v = r > g ? (r > b ? r : b) : (g > b ? g : b);
             if (v > vmax) vmax = (float)v;
         }
-        for (int y = 0; y < OX; y++) for (int x = 0; x < OX; x++) {   /* (the orb, bilinear, into the middle) */
-            float sx = (x - OXP + 0.5f) / OXI * w - 0.5f, sy = (y - OXP + 0.5f) / OXI * h - 0.5f, c[4] = { 0, 0, 0, 0 };
-            if (x < OXP || y < OXP || x >= OX - OXP || y >= OX - OXP) { pic[y * OX + x] = 0; al[y * OX + x] = 0; continue; }
+        float amax = 0.05f;
+        for (int y = 0; y < S; y++) for (int x = 0; x < S; x++) {   /* (the orb, bilinear, into the middle) */
+            float sx = (x - P + 0.5f) / I * w - 0.5f, sy = (y - P + 0.5f) / I * h - 0.5f, c[4] = { 0, 0, 0, 0 };
+            if (x < P || y < P || x >= S - P || y >= S - P) { pic[y * S + x] = 0; al[y * S + x] = 0; continue; }
             int x0 = (int)floorf(sx), y0 = (int)floorf(sy); float fx = sx - x0, fy = sy - y0;
             for (int j = 0; j < 4; j++) {
                 int xx = x0 + (j & 1), yy = y0 + (j >> 1); xx = xx < 0 ? 0 : xx >= w ? w - 1 : xx; yy = yy < 0 ? 0 : yy >= h ? h - 1 : yy;
@@ -1040,28 +1071,28 @@ static IDirect3DBaseTexture8 *orbx(int k, int ring) {
             }
             float a = c[3], r = a > 0 ? c[0] / a : 0, g = a > 0 ? c[1] / a : 0, b = a > 0 ? c[2] / a : 0;
             if (k == 3) { float v = fminf((r > g ? (r > b ? r : b) : (g > b ? g : b)) * 255 / vmax, 255); r = g = b = v; }
-            al[y * OX + x] = a;
-            pic[y * OX + x] = (uint32_t)(a * 255 + 0.5f) << 24 | (uint32_t)(r + 0.5f) << 16 | (uint32_t)(g + 0.5f) << 8 | (uint32_t)(b + 0.5f);
+            al[y * S + x] = a; amax = fmaxf(amax, a);
+            pic[y * S + x] = (uint32_t)(r + 0.5f) << 16 | (uint32_t)(g + 0.5f) << 8 | (uint32_t)(b + 0.5f);
         }
         free(in);
+        /* (solid: its alpha against its most, a little more so that all of it short of its edge is whole) */
+        for (int i = 0; i < S * S; i++) { al[i] = fminf(al[i] / amax * 1.25f, 1); pic[i] |= (uint32_t)(al[i] * 255 + 0.5f) << 24; }
         g_self++;
-        g_ox[k][0] = ox_upload(pic);
-        /* (the ring: the orb's alpha grown by OXR, less its own, against the orb's most: solid, though the orbs are
-         * partly see-through) */
-        float amax = 0.05f;
-        for (int i = 0; i < OX * OX; i++) amax = fmaxf(amax, al[i]);
-        for (int y = 0; y < OX; y++) for (int x = 0; x < OX; x++) {
+        g_ox[k][0] = ox_upload(pic, S);
+        /* (the ring: the orb's alpha grown by OXR (of 32), less its own) */
+        float R = OXR * S / OX; int Ri = (int)ceilf(R + 0.5f);
+        for (int y = 0; y < S; y++) for (int x = 0; x < S; x++) {
             float m = 0;
-            for (int dy = -3; dy <= 3; dy++) for (int dx = -3; dx <= 3; dx++) {
+            for (int dy = -Ri; dy <= Ri && m < 1; dy++) for (int dx = -Ri; dx <= Ri; dx++) {
                 int xx = x + dx, yy = y + dy;
-                if (xx < 0 || yy < 0 || xx >= OX || yy >= OX) continue;
-                float dd = sqrtf((float)(dx * dx + dy * dy)), wt = fminf(fmaxf(OXR + 0.5f - dd, 0), 1);
-                m = fmaxf(m, al[yy * OX + xx] * wt);
+                if (xx < 0 || yy < 0 || xx >= S || yy >= S) continue;
+                float wt = fminf(fmaxf(R + 0.5f - sqrtf((float)(dx * dx + dy * dy)), 0), 1);
+                m = fmaxf(m, al[yy * S + xx] * wt);
             }
-            float r = fminf(fmaxf((m - al[y * OX + x]) / amax, 0), 1);
-            pic[y * OX + x] = (uint32_t)(r * 255 + 0.5f) << 24;
+            float r = fminf(fmaxf(m - al[y * S + x], 0), 1);
+            pic[y * S + x] = (uint32_t)(r * 255 + 0.5f) << 24;
         }
-        g_ox[k][1] = ox_upload(pic);
+        g_ox[k][1] = ox_upload(pic, S);
         g_self--;
     }
     return (IDirect3DBaseTexture8 *)g_ox[k][ring ? 1 : 0];
@@ -1079,6 +1110,7 @@ static void ox_states(IDirect3DBaseTexture8 *t) {
     IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_ALPHAARG2, D3DTA_DIFFUSE);
     IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
     IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
+    IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_MIPFILTER, D3DTEXF_LINEAR);   /* (its levels: an HD orb drawn small) */
     IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
     IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
     IDirect3DDevice8_SetTextureStageState(d, 1, D3DTSS_COLOROP, D3DTOP_DISABLE);
