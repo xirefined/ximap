@@ -31,6 +31,8 @@ try {
     }
     wsl -e luajit test_addon.lua | Out-Null
     if ($LASTEXITCODE) { throw 'addon test failed (tests\test_addon.lua)' }
+    wsl -e luajit test_xireport.lua | Out-Null
+    if ($LASTEXITCODE) { throw 'report test failed (tests\test_xireport.lua)' }
     & .\test_gdip.exe | Out-Null                 # (the plugin's map built through gdiphook.h, against real GDI+)
     if ($LASTEXITCODE) { throw 'GDI+ test failed (tests\test_gdip.exe)' }
     $ffxi = if ($env:MMN_FFXI) { $env:MMN_FFXI } else { Join-Path (Split-Path $Ashita -Parent) 'SquareEnix\FINAL FANTASY XI' }

@@ -45,6 +45,7 @@ Extract the new zip over your `addons\ximap` folder, then `/addon reload ximap`.
 | `/xm big` | Open or close the big map (or the controller's Start button) |
 | `/xm size <n>` | The map's size |
 | `/xm status` | What ximap is doing, and why the map last hid |
+| `/xm report` | Copies a bug report to the clipboard |
 
 The mouse wheel over the map zooms it. Every setting and command: [docs/commands.md](docs/commands.md).
 
@@ -56,8 +57,9 @@ The mouse wheel over the map zooms it. Every setting and command: [docs/commands
   an exception for `addons\ximap`.
 - **No map at all:** load the Minimap plugin (`/load minimap`), and unload minimapcontrol if you use it.
 - **No home points or survival guides:** open the game's map screen (Commands > Map) once; they show from then on.
-- **A problem to report:** open an [issue](https://github.com/petreman/ximap/issues) with your ximap and Ashita
-  versions, your graphics setup (DXVK, dgVoodoo2, or the game's own) and the output of `/xm status`.
+- **A problem to report:** type `/xm report`, open a [new issue](https://github.com/petreman/ximap/issues/new/choose)
+  and paste it (it's on the clipboard, and in `addons\ximap\report.txt`). It holds the versions, your graphics setup
+  and ximap's state, and no paths or names.
 
 ## Uninstall
 

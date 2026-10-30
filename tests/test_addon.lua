@@ -634,6 +634,19 @@ do   -- the suite's update check (xiupdate.lua): its command answered here, neve
     events.command({ command = '/xm update', blocked = false })
     check('/xm update: the check\'s state said (xiupdate)', said:find('Update check', 1, true) ~= nil and not said_usage())
 end
+do   -- the suite's bug report (xireport.lua): written beside the addon with ximap's state and settings, no names
+    said = ''
+    events.command({ command = '/xm report', blocked = false })
+    local p = addon.path .. '\\report.txt'
+    local f = io.open(p, 'r')
+    if (f == nil) then p = addon.path .. '/report.txt'; f = io.open(p, 'r') end   -- (WSL's view of the Windows folder)
+    local text = f and f:read('*a') or ''
+    if (f) then f:close() end
+    os.remove(addon.path .. '\\report.txt'); os.remove(addon.path .. '/report.txt')
+    check('/xm report: written and said where to paste it', text:find('^ximap ') ~= nil and said:find('issues', 1, true) ~= nil and not said_usage())
+    check('... with ximap\'s state and settings, and not your name', text:find('Window type', 1, true) ~= nil
+          and text:find('setting size = ', 1, true) ~= nil and text:find('Tester', 1, true) == nil)
+end
 do   -- replacing the compass: the menus still followed (the big map hides on the game's map screen)
     local ctl = package.loaded['mmn_control']
     compass_seen = 1.0

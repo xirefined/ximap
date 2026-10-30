@@ -10,6 +10,7 @@
 *
 *   /xm                       opens the settings window
 *   /xm status                what ximap is doing
+*   /xm report                what a bug report needs (no paths or names), on the clipboard and in report.txt
 *   /xm size <n> | pad <n>    the map's size (its width) and the room around it, in the game's interface units
 *   /xm height <n> | square   the map's height apart from its width, or square again
 *   /xm title <word>          the window's title ("none" for none)
@@ -55,6 +56,7 @@ local ui       = require 'mmn_ui';
 local buttons  = require 'mmn_buttons';
 local track    = require 'mmn_track';
 local update   = require 'xiupdate';               -- (the suite's: a newer release on GitHub told in the chat, once)
+local report   = require 'xireport';               -- (the suite's /xm report: what an issue needs, on the clipboard)
 
 ffi.cdef[[
     int mmn_install(void* dev);
@@ -248,7 +250,7 @@ local function target_kind()
     return ok and k or -1;
 end
 local function say(m) print(chat.header(addon.name):append(chat.message(m))); end
-local function warn(m) print(chat.header(addon.name):append(chat.error(m))); end
+local function warn(m) print(chat.header(addon.name):append(chat.error(m))); report.note(m); end
 local function save() settings.save(); end
 
 -- older versions' DLLs in the addon's folder, removed (those not loaded: a loaded one is pinned until the game closes)
@@ -895,6 +897,10 @@ ashita.events.register('command', 'mmn_command', function (e)
                     place = { 'label_place', 'The place' }, moon = { 'label_moon', "The moon's phase" } };
     if (c == '') then ui.open[1] = not ui.open[1];
     elseif (c == 'status') then for _, l in ipairs(status_lines()) do say(l); end
+    elseif (c == 'report') then
+        local lines = status_lines();
+        for _, l in ipairs(report.settings(s)) do lines[#lines + 1] = 'setting ' .. l; end
+        say(report.run({ name = 'ximap', version = addon.version, dir = dir, lines = lines }));
     elseif (c == 'on' or c == 'off') then s.on = c == 'on'; save(); say(s.on and 'On.' or 'Off: the plugin draws its map itself.');
     elseif (c == 'size') then num('size', "The map's size", 40, 260, true, ' interface units');
     elseif (c == 'pad') then num('pad', 'The padding', 0, 40, true, ' interface units');
@@ -958,5 +964,5 @@ ashita.events.register('command', 'mmn_command', function (e)
     elseif (c == 'trace' and lib ~= nil) then           -- (a diagnosis: 5 seconds of the plugin's map as read, the big map open)
         local path = dir .. '\\trace.txt';
         if (lib.mmn_trace(path, 600) ~= 0) then say('Tracing the big map for 600 frames (open it, and move) to ' .. path .. '.'); end
-    else say('/xm, /xm status, /xm on | off, /xm size <n>, /xm height <n> | square, /xm pad <n>, /xm title <word> | none, /xm radius <n>, /xm vignette <0..1>, /xm border <RRGGBB> | off, /xm turn north | me | camera, /xm buttons on | off, /xm compass on | north | off | replace | keep, /xm frame <0..1>, /xm text <0.4..2>, /xm effect game | fade | instant, /xm time on | off, /xm place on | off, /xm moon on | off, /xm zone on | off, /xm zonepad <n> | -1, /xm zonewrap on | off, /xm trackdist on | off, /xm points on | off | <0..1> | size <n> | bigsize <n>, /xm follow on | off, /xm party on | off | <RRGGBB>, /xm update on | off | now, /xm shiftdrag on | off, /xm perf, /xm big'); end
+    else say('/xm, /xm status, /xm report, /xm on | off,/xm size <n>, /xm height <n> | square, /xm pad <n>, /xm title <word> | none, /xm radius <n>, /xm vignette <0..1>, /xm border <RRGGBB> | off, /xm turn north | me | camera, /xm buttons on | off, /xm compass on | north | off | replace | keep, /xm frame <0..1>, /xm text <0.4..2>, /xm effect game | fade | instant, /xm time on | off, /xm place on | off, /xm moon on | off, /xm zone on | off, /xm zonepad <n> | -1, /xm zonewrap on | off, /xm trackdist on | off, /xm points on | off | <0..1> | size <n> | bigsize <n>, /xm follow on | off, /xm party on | off | <RRGGBB>, /xm update on | off | now, /xm shiftdrag on | off, /xm perf, /xm big'); end
 end);

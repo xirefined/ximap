@@ -23,6 +23,7 @@ cycle, and Start opens the big map.
 |---|---|
 | `/xm` | Open or close the settings |
 | `/xm status` | What ximap is doing, and why the map last hid |
+| `/xm report` | Copies a bug report (versions, your graphics setup, ximap's state and settings; no paths or names) to the clipboard and saves it to report.txt |
 | `/xm on`, `/xm off` | Turn ximap on or off (off: the Minimap plugin draws its map itself) |
 | `/xm compass replace`, `/xm compass keep` | Put the map in the compass's place, or keep the compass |
 | `/xm compass on`, `north`, `off` | The compass letters on the map's edge: all four, N only, or none |

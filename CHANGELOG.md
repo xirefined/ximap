@@ -2,6 +2,11 @@
 
 ## 0.26.14 (2026-10-30)
 
+- `/xm report`: what a bug report needs, copied to the clipboard and saved to report.txt: the versions (ximap,
+  Ashita, the game's build, Windows or Wine), the CPU, which Direct3D 8 the game runs on, the suite's DLLs loaded,
+  `/xm status`, the settings, ximap's last warnings and Ashita's last logged errors. No paths and no names
+  (xireport.lua, the same in every addon of the suite). GitHub issues open on a form asking for it.
+
 - The map points' icons (home points' crystals, survival guides, maws...) have a size for each map: the small map's
   (Map, Map points) and now the big map's own (Big map), 0.5 to 3. `/xm points size <n>` and `/xm points bigsize <n>`.
   The big map took the small map's before.
