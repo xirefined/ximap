@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.26.14 (2026-10-30)
+
+- The map points' icons (home points' crystals, survival guides, maws...) have a size for each map: the small map's
+  (Map, Map points) and now the big map's own (Big map), 0.5 to 3. `/xm points size <n>` and `/xm points bigsize <n>`.
+  The big map took the small map's before.
+
 ## 0.26.13 (2026-10-30)
 
 - No NPC dot under a map point's icon: a home point (or a survival guide) is an NPC, so its dot showed under the

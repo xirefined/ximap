@@ -103,6 +103,7 @@ ffi.load = function () return {
     mmn_big_turn = function (c) bigturn_sent = c end,
     mmn_big_style = function (b, o, v) bigstyle_sent = { b, o, v } end,
     mmn_big_marks = function (d, o, a) bigmarks_sent = { d, o, a } end,
+    mmn_big_points = function (k) bigpoints_sent = k end,
     mmn_big = function (on, x, y, sz, kz, a, r) big_sent = { on, x, y, sz, kz, a } end,
     mmn_prof = function (on) prof_on = on end,
     mmn_effect_length = function () return 25 end,
@@ -621,6 +622,11 @@ do   -- the setting commands: each said back once set; a value it does not take 
     check('/xm title of 45 letters: refused', cmd('/xm title ' .. string.rep('abcde ', 8)):find('up to 23', 1, true) ~= nil)
     check('/xm zonepad -1: the window\'s; -2: refused', cmd('/xm zonepad -1'):find("window's", 1, true) ~= nil and cmd('/xm zonepad -2'):find('from 0 to 40', 1, true) ~= nil)
     check('/xm buttons maybe: refused', cmd('/xm buttons maybe'):find('on or off', 1, true) ~= nil)
+    check('/xm points size 1.5, bigsize 2: set and said; 9: refused', cmd('/xm points size 1.5'):find('size: 1.5', 1, true) ~= nil and settings_obj.points_size == 1.5
+          and cmd('/xm points bigsize 2'):find('size: 2', 1, true) ~= nil and settings_obj.big_points_size == 2 and cmd('/xm points size 9'):find('from 0.5 to 3', 1, true) ~= nil)
+    events.command({ command = '/xm big', blocked = false }); tick()
+    check('... the big map\'s sent to the DLL', bigpoints_sent == 2)
+    events.command({ command = '/xm big', blocked = false }); cmd('/xm points size 1'); cmd('/xm points bigsize 1'); tick()
     cmd('/xm size ' .. size); cmd('/xm vignette 0.5')
 end
 do   -- the suite's update check (xiupdate.lua): its command answered here, never reaching ximap's own

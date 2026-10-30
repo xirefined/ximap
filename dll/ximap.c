@@ -1581,7 +1581,7 @@ EXPORT void mmn_test_zooms(float span, float zs, float zb, float zp, float *out)
 }
 /* the big map (on): a square on the screen over everything, drawn after the game's interface, no window: its place
  * and size (canvas texels), its zoom against the plugin's, its opacity, its corners */
-static struct { int on, grid, turn, band_style, band_border; float vignette; float x, y, size, kz, alpha, radius, dot_k, dot_ol, arrow_k; } g_big = { .dot_k = 1, .arrow_k = 1 };
+static struct { int on, grid, turn, band_style, band_border; float vignette; float x, y, size, kz, alpha, radius, dot_k, dot_ol, arrow_k, pts_k; } g_big = { .dot_k = 1, .arrow_k = 1, .pts_k = 1 };
 EXPORT void mmn_big(int on, float x, float y, float size, float kz, float alpha, float radius) {
     g_big.on = on; g_big.x = x; g_big.y = y; g_big.size = size; g_big.kz = kz > 0.01f ? kz : 1;
     g_big.alpha = alpha < 0 ? 0 : alpha > 1 ? 1 : alpha; g_big.radius = radius < 0 ? 0 : radius;
@@ -1618,6 +1618,8 @@ EXPORT void mmn_big_marks(float dot, float outline, float arrow) {
     g_big.dot_k = dot < 0.25f ? 0.25f : dot > 4 ? 4 : dot; g_big.arrow_k = arrow < 0.25f ? 0.25f : arrow > 4 ? 4 : arrow;
     g_big.dot_ol = outline < 0 ? 0 : outline > 6 ? 6 : outline;
 }
+/* the big map's map points' icons' size (as mmn_points' k, for the small map) */
+EXPORT void mmn_big_points(float k) { g_big.pts_k = k < 0.25f ? 0.25f : k > 4 ? 4 : k; }
 static void clear_alpha(const place_t *p, float d) {
     float o[NOUT][2];
     outline(p->cx, p->cy, p->hx, p->hy, p->rr, d, o);
@@ -1817,11 +1819,12 @@ static void draw_after(void) {
             vignette(&b);
             g_vignette = kv; g_vslot = 0;
         }
-        float kd = g_dot_k, ko = g_dot_ol, ka = g_arrow_k;   /* (its own dots' and arrow's sizes) */
-        g_dot_k = g_big.dot_k; g_dot_ol = g_big.dot_ol; g_arrow_k = g_big.arrow_k;
+        float kd = g_dot_k, ko = g_dot_ol, ka = g_arrow_k, kp = g_pts_k;   /* (its own dots', arrow's and points' sizes) */
+        g_dot_k = g_big.dot_k; g_dot_ol = g_big.dot_ol; g_arrow_k = g_big.arrow_k; g_pts_k = g_big.pts_k;
         draw_marks(g_hr.f, g_hr.sx, g_hr.sy, &b);
-        g_dot_k = kd; g_dot_ol = ko; g_arrow_k = ka;
-        draw_points(&g_hr.m, &b); draw_track(&g_hr.m, &b, 0); draw_track(&g_hr.m, &b, 1);
+        draw_points(&g_hr.m, &b);
+        g_dot_k = kd; g_dot_ol = ko; g_arrow_k = ka; g_pts_k = kp;
+        draw_track(&g_hr.m, &b, 0); draw_track(&g_hr.m, &b, 1);
         if (g_big.grid && g_hr.f != &g_efr) draw_grid(&g_hr.m, &b);   /* (the empty map: no map's squares to name) */
         g_map_alpha = -1; g_marks_alpha = 1;
     }

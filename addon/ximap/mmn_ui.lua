@@ -233,7 +233,7 @@ local function tab_map(env, s, plugin)
     if (ch) then s.map_points = v; env.save(); end
     if (s.map_points ~= false) then
         imgui.Indent();
-        ch, v = fslider('Point icon size##mmn_psize', s.points_size or 1, 0.5, 3, '%.2f', '1: a little smaller than the game\'s map screen\'s.');
+        ch, v = fslider('Point icon size##mmn_psize', s.points_size or 1, 0.5, 3, '%.2f', 'The small map\'s (the big map has its own, under Big map). 1: a little smaller than the game\'s map screen\'s.');
         if (ch) then s.points_size = v; env.save(); end
         ch, v = fslider('Point icon opacity##mmn_palpha', s.points_opacity or 1, 0, 1, '%.2f', '1: solid, as the game\'s map screen draws them.');
         if (ch) then s.points_opacity = v; env.save(); end
@@ -322,6 +322,8 @@ local function tab_big(env, s)
     if (ch) then s.big_dot_outline = v and 1 or 0; env.save(); end
     ch, v = fslider('My arrow size##mmn_bigarrowk', s.big_arrow_size or 1, 0.25, 3, '%.2f', "Your arrow on the big map (the plugin's, or the map screen's: Map, My arrow). 1: as the small map's at 1.");
     if (ch) then s.big_arrow_size = v; env.save(); end
+    ch, v = fslider('Point icon size##mmn_bigpsize', s.big_points_size or 1, 0.5, 3, '%.2f', "The game's map points on the big map (home points' crystals, survival guides, maws...). 1: as the small map's at 1.");
+    if (ch) then s.big_points_size = v; env.save(); end
 
     head('Squares round it');
     ch, v = check('Shown##mmn_biggrid', s.big_grid ~= false, "A band round the big map split at the map's squares, each with its letter (A to O) or number (1 to 15), so you can read a place's square at a glance. Turned, the squares lean as the map's lines do.");

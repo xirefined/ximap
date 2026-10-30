@@ -47,6 +47,7 @@ cycle, and Start opens the big map.
 | `/xm big` | Open or close the big map |
 | `/xm trackdist on`, `off` | The distance to your Wide Scan target beside its name |
 | `/xm points on`, `off`, `<0..1>` | The game's map points (home points, survival guides, zone changes), and their opacity |
+| `/xm points size <0.5..3>`, `bigsize <0.5..3>` | The map points' icons' size on the small map, and on the big map |
 | `/xm follow on`, `off` | Your marker kept moving on the game's map screen while it's open |
 | `/xm party on`, `off`, `<RRGGBB>` | Your party's and alliance's dots, players and trusts, in a colour of their own (pale blue, as their names), or hidden |
 | `/xm shiftdrag on`, `off` | Shift + drag moves the map with the settings closed |

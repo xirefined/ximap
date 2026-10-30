@@ -40,7 +40,7 @@
 
 addon.name      = 'ximap';
 addon.author    = 'petreman';
-addon.version   = '0.26.13';
+addon.version   = '0.26.14';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = 'https://github.com/petreman/ximap';
 
@@ -120,6 +120,7 @@ ffi.cdef[[
     void mmn_track_name(const char* name);
     void mmn_track(int on, float u, float v, uint32_t colour);
     void mmn_points(int n, const float* uv, const int* icon, float k);
+    void mmn_big_points(float k);
     int mmn_points_state(void);
     void mmn_points_alpha(float a);
     void mmn_points_debug(double* out);
@@ -188,6 +189,7 @@ local defaults = T{
     map_points = true,                        -- the game's map points (home points, survival guides, ...) on the maps
     points_opacity = 1,                       -- their icons' opacity (0..1)
     points_size = 1,                          -- their icons' size (1: a little smaller than the map screen's)
+    big_points_size = 1,                      -- ... on the big map
     map_follow = true,                        -- the game's map screen: its marker for you kept where you are
     track_color = 0xc02080f0,                 -- the tracked target's marker (ARGB; 0x80 a channel's own): the compass's
     track_fit = T{},                          -- per zone: how the world maps onto its map (learned as you move)
@@ -404,6 +406,7 @@ local function sync_zoom()
         lib.mmn_big(1, bx, by, bs, zp / zb, s.big_opacity or 0.85, 0); lib.mmn_big_grid(s.big_grid ~= false and 1 or 0); lib.mmn_big_turn(s.big_turn == 'camera' and 1 or 0);
         lib.mmn_big_style(s.big_band == 'dark' and 0 or 1, s.big_band_border ~= false and 1 or 0, s.big_vignette or 0);
         lib.mmn_big_marks(s.big_dot_size or 1, (s.big_dot_outline or 0) > 0 and OUTLINE or 0, s.big_arrow_size or 1);
+        lib.mmn_big_points(s.big_points_size or 1);
     else lib.mmn_big(0, 0, 0, 0, 1, 1, 0); end
 end
 local function apply_config(alpha)
@@ -927,6 +930,10 @@ ashita.events.register('command', 'mmn_command', function (e)
             local o = track.points_dump(lib, path, zone);
             if (o ~= nil) then for i = 1, math.min(#o, 6) do say(o[i]); end say('Written to ' .. path .. '.'); end
         elseif (v == 'on' or v == 'off') then onoff('map_points', "The game's map points");
+        elseif (v == 'size' or v == 'bigsize') then   -- (their icons' size, on the small map or the big one)
+            v = args[4];
+            if (args[3] == 'size') then num('points_size', "The map points' size", 0.5, 3, false, " (1: a little smaller than the game's map screen's)");
+            else num('big_points_size', "The big map's map points' size", 0.5, 3, false, " (1: a little smaller than the game's map screen's)"); end
         else num('points_opacity', "The map points' opacity", 0, 1); end
     elseif (c == 'party' or c == 'trusts') then   -- (the party's dots, and their colour)
         local h = v and v:gsub('^#', '') or '';
@@ -951,5 +958,5 @@ ashita.events.register('command', 'mmn_command', function (e)
     elseif (c == 'trace' and lib ~= nil) then           -- (a diagnosis: 5 seconds of the plugin's map as read, the big map open)
         local path = dir .. '\\trace.txt';
         if (lib.mmn_trace(path, 600) ~= 0) then say('Tracing the big map for 600 frames (open it, and move) to ' .. path .. '.'); end
-    else say('/xm, /xm status, /xm on | off, /xm size <n>, /xm height <n> | square, /xm pad <n>, /xm title <word> | none, /xm radius <n>, /xm vignette <0..1>, /xm border <RRGGBB> | off, /xm turn north | me | camera, /xm buttons on | off, /xm compass on | north | off | replace | keep, /xm frame <0..1>, /xm text <0.4..2>, /xm effect game | fade | instant, /xm time on | off, /xm place on | off, /xm moon on | off, /xm zone on | off, /xm zonepad <n> | -1, /xm zonewrap on | off, /xm trackdist on | off, /xm points on | off, /xm follow on | off, /xm party on | off | <RRGGBB>, /xm update on | off | now, /xm shiftdrag on | off, /xm perf, /xm big'); end
+    else say('/xm, /xm status, /xm on | off, /xm size <n>, /xm height <n> | square, /xm pad <n>, /xm title <word> | none, /xm radius <n>, /xm vignette <0..1>, /xm border <RRGGBB> | off, /xm turn north | me | camera, /xm buttons on | off, /xm compass on | north | off | replace | keep, /xm frame <0..1>, /xm text <0.4..2>, /xm effect game | fade | instant, /xm time on | off, /xm place on | off, /xm moon on | off, /xm zone on | off, /xm zonepad <n> | -1, /xm zonewrap on | off, /xm trackdist on | off, /xm points on | off | <0..1> | size <n> | bigsize <n>, /xm follow on | off, /xm party on | off | <RRGGBB>, /xm update on | off | now, /xm shiftdrag on | off, /xm perf, /xm big'); end
 end);
