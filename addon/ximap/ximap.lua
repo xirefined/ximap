@@ -40,7 +40,7 @@
 
 addon.name      = 'ximap';
 addon.author    = 'petreman';
-addon.version   = '0.26.9';
+addon.version   = '0.26.10';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = 'https://github.com/petreman/ximap';
 
@@ -297,7 +297,13 @@ end
 local sent_zoom = nil;
 -- (shown: open, and not while the game's own map screen is)
 local dot_kinds = nil;                         -- (the plugin's colours for monsters, NPCs, players: RGB)
-local function big_shown() return big and not control.map_open(); end
+-- no word from the server for a while: disconnected (the game then shows its error, its own windows gone, and the
+-- plugin stops drawing: ximap's window and its big map stayed over the error, the empty map in them). It sends
+-- something several times a second while you play, so 15 s of nothing is not a slow moment; both maps hidden till
+-- the next word
+local heard, LOST = os.clock(), 15;
+local function lost() return os.clock() - heard > LOST; end
+local function big_shown() return big and not control.map_open() and not lost(); end
 -- no map from the plugin (its "hide unknown maps" on, it draws nothing in a zone whose map you have not found; or the
 -- zone has none): after half a second of none, the DLL draws an empty map in its place, so that the window stays (and,
 -- replacing the compass, the only compass there is). The dots the plugin would draw are found here (the entities the
@@ -375,7 +381,7 @@ local function empty_dots()
     lib.mmn_empty_dots(n, ed_uv, ed_kind, kind_a('monsters', o.monsters), kind_a('npcs', o.npcs), kind_a('players', o.players));
 end
 local function empty_update()
-    local want = s.on and plugin.loaded() and not st.map and (zone or 0) ~= 0 and os.clock() - zoned_at > 3;
+    local want = s.on and plugin.loaded() and not st.map and (zone or 0) ~= 0 and os.clock() - zoned_at > 3 and not lost();
     if (not want) then nomap_since = nil; else nomap_since = nomap_since or os.clock(); end
     st.empty = want and os.clock() - nomap_since > 0.5;
     track.exact = st.empty and { a = 1 / EMPTY_CELL, b = 0, c = -1 / EMPTY_CELL, d = 0 } or nil;
@@ -658,6 +664,7 @@ ashita.events.register('unload', 'mmn_unload', function ()
 end);
 
 ashita.events.register('packet_in', 'mmn_packet_in', function (e)
+    heard = os.clock();                          -- (word from the server: not disconnected)
     if (s == nil) then return; end
     track.packet_in(e);
     if (e.id == control.ZONE_OUT or e.id == control.ZONE_IN) then zoned_at = os.clock(); end
@@ -708,13 +715,15 @@ present = function ()
         by = off and 0 or lib.mmn_compass_seen();   -- frame as the compass, and the map is not faded here)
         if (m ~= 'fade') then by = off and 0 or 1; end
     end
+    local gone = lost();                         -- (disconnected: hidden, whatever the rules or the settings window)
+    if (gone) then by = 0; end
     -- (as the game's windows: in the DLL, told here whether it is wanted shown (replacing the compass, the DLL decides by
     -- the compass), the plugin's map kept drawn while it closes)
     local effect = m == 'game';
     local hold = effect and lib.mmn_effect_step() > 0.001;
     -- (shown while the settings window is open, whatever the rules: it shows what is being set)
     -- (the big map open: the plugin's map kept drawn, the small map still as its rules say, by the window's fade)
-    local fade = control.update(s, ui.open[1] and not s.replace_compass, m ~= 'fade' or s.replace_compass, by, hold or big);
+    local fade = control.update(s, ui.open[1] and not s.replace_compass and not gone, m ~= 'fade' or s.replace_compass, by, hold or big);
     sync_zoom();
     lib.mmn_effect(effect and 1 or 0, fade > 0.5 and 1 or 0);
     apply_config((effect and hold) and 1 or fade);
@@ -722,10 +731,10 @@ present = function ()
     -- (why it last went, for /xm status: what hid it, and for how long)
     local ev = control.in_event();
     local fight = s.replace_compass and not ev and control.engaged();
-    local up = s.replace_compass and (not ev and not fight and lib.mmn_compass_seen() > 0.5) or (not s.replace_compass and fade > 0.5);
+    local up = not gone and (s.replace_compass and (not ev and not fight and lib.mmn_compass_seen() > 0.5) or (not s.replace_compass and fade > 0.5));
     if (not up and hidden.since == nil) then
         hidden.since = os.clock();
-        hidden.why = ev and 'the game\'s event flag (a cutscene or other event)' or fight and 'in battle (the battle\'s commands are in the compass\'s place)'
+        hidden.why = gone and ('no word from the server for %d s (disconnected)'):fmt(LOST) or ev and 'the game\'s event flag (a cutscene or other event)' or fight and 'in battle (the battle\'s commands are in the compass\'s place)'
             or (s.replace_compass and 'the game\'s compass went' or ('its rules' .. ((control.menu_name() or '') ~= '' and (' (menu ' .. control.menu_name() .. ')') or '')));
         hidden.long = nil;
     elseif (up and hidden.since ~= nil) then

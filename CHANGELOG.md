@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.26.10 (2026-10-30)
+
+- Disconnected, the maps hide: with no word from the server for 15 s (the game then shows its "no response" error,
+  its own windows gone), the window and the big map stayed over the error, the empty map in them (the plugin stops
+  drawing). They come back with the next word from the server. `/xm status` says why they went.
+
 ## 0.26.9 (2026-10-30)
 
 - ximap tells you in the chat when a newer release is out: it asks GitHub for the latest release at most once a day

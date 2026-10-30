@@ -594,6 +594,20 @@ do   -- no map from the plugin (a zone whose map you have not found): the empty 
     check('the plugin drawing again: no empty map', empty_sent[1] == 0)
     check('... and the tracking back on the mapping learned on the plugin\'s map', package.loaded['mmn_track'].exact == nil)
 end
+do   -- disconnected (no word from the server for 15 s; the game shows its error): both maps hidden, the settings window
+     -- open or not; back with the next packet
+    events.command({ command = '/xm big', blocked = false }); tick()
+    local open = big_sent[1] == 1
+    local real_clock = os.clock
+    local ahead = 0
+    os.clock = function () return real_clock() + ahead end
+    ahead = 20; tick(); tick()
+    check('disconnected: the window hidden and the big map closed', open and big_sent[1] == 0 and cfg.alpha == 0)
+    events.packet_in({ id = 0x01F, data = string.rep('\0', 0x40) }); tick()
+    check('... a packet again: the big map back', big_sent[1] == 1)
+    -- (the clock left 20 s ahead: put back, the addon's timers would wait 20 s)
+    events.command({ command = '/xm big', blocked = false }); tick()
+end
 do   -- the suite's update check (xiupdate.lua): its command answered here, never reaching ximap's own
     said = ''
     events.command({ command = '/xm update', blocked = false })
