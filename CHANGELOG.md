@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.26.5 (2026-10-30)
+
+- Trusts get dots of their own: the Minimap plugin draws them as NPCs (green); ximap draws them in the pale blue of
+  their names (the game's orbs' round shape, with the orbs on), on the empty map and on real maps alike. Their colour,
+  whether they show, and their opacity are in the settings (Map, Dots), or `/xm trusts on | off | <RRGGBB>`. On a real
+  map a dot is known for a trust's once ximap has learned the zone's map (a few steps), as for tracking. Other party
+  members aren't changed yet: the game's own icon for them is still to be seen.
+
 ## 0.26.4 (2026-10-30)
 
 - The empty map's search for newly drawn entities goes by time, not frames: the whole list every 0.75 s, whatever the

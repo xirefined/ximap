@@ -293,6 +293,11 @@ function track.points_dump(lib, path, zone)
     f:write(table.concat(o, '\n'), '\n'); f:close();
     return o;
 end
+-- a place (yalms) as a map point, by the fit (the empty map's own, or the one learned), or nil until there is one
+function track.map_uv(x, y)
+    if (fit.a == nil or x == nil or y == nil) then return nil; end
+    return fit.a * x + fit.b, fit.c * y + fit.d;
+end
 -- once a frame: the fit fed and checked; s: settings (the fits kept per zone), zone
 function track.update(lib, s, zone)
     lib.mmn_map_point(mp, 4);

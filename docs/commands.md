@@ -48,6 +48,7 @@ cycle, and Start opens the big map.
 | `/xm trackdist on`, `off` | The distance to your Wide Scan target beside its name |
 | `/xm points on`, `off`, `<0..1>` | The game's map points (home points, survival guides, zone changes), and their opacity |
 | `/xm follow on`, `off` | Your marker kept moving on the game's map screen while it's open |
+| `/xm trusts on`, `off`, `<RRGGBB>` | Your trusts' dots, in a colour of their own (pale blue, as their names), or hidden |
 | `/xm shiftdrag on`, `off` | Shift + drag moves the map with the settings closed |
 
 `/mmn` and `/minimapnative`, the former name's commands, still work.

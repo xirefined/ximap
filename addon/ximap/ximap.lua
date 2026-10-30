@@ -28,6 +28,7 @@
 *   /xm trackdist on | off    the distance to the tracked target beside its name (measured by xirange)
 *   /xm points on | off       the game's map points (home points, survival guides, zone changes)
 *   /xm follow on | off       the game's own map screen: your marker kept live while it is open
+*   /xm trusts on | off | <RRGGBB>   trusts' dots, in a colour of their own (the plugin draws them as NPCs)
 *   /xm shiftdrag on | off    Shift + drag moves the map, the settings window closed
 *   /xm perf                  ximap's time a frame, measured for ten seconds
 *   /xm on | off              ximap on or off (off: the plugin draws its map itself again)
@@ -38,7 +39,7 @@
 
 addon.name      = 'ximap';
 addon.author    = 'petreman';
-addon.version   = '0.26.4';
+addon.version   = '0.26.5';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = 'https://github.com/petreman/ximap';
 
@@ -124,6 +125,7 @@ ffi.cdef[[
     int mmn_map_point(double* out, int n);
     void mmn_empty(int on, float x, float y, float heading, int turn);
     void mmn_empty_dots(int n, const float* uv, const int* kind, float am, float an, float ap);
+    void mmn_trusts(int on, uint32_t rgb, float alpha, int n, const float* uv);
     void mmn_turn(int turn);
     void mmn_style(float radius, uint32_t border, float border_w, float vignette);
 ]]
@@ -158,6 +160,8 @@ local defaults = T{
     dot_outline = 0,                          -- ... a dark outline round each (interface units, 0 none)
     arrow_size = 1,                           -- my arrow (1: the plugin's size)
     game_dots = true,                         -- the dots as the game's map screen draws them: its red, green and blue orbs
+    trust_dots = true,                        -- trusts' dots shown (the plugin draws them as NPCs: ximap's own kind)
+    trust_color = 'B4F0F0',                   -- ... their colour (RRGGBB): the pale blue of their names
     player_arrow = 'plugin',                  -- my arrow: the 'plugin''s, or the 'game''s map screen's (a red orb, an arrow)
     shift_drag = false,                       -- the map moved by Shift + drag, the settings window closed
     big_opacity = 0.85,                       -- the big map (/xm big, or its key): how see-through
@@ -311,6 +315,28 @@ local function empty_find(e, me)
     end
     ed_cursor = ed_cursor + n; if (ed_cursor >= 2304) then ed_cursor = 0; end
 end
+-- the trusts: party members that are not players (their entities in the game's dynamic range, 0x700 and up, where
+-- players are below it); the plugin draws them as NPCs, ximap in a colour of their own. Their places sent as map
+-- points (the tracking's mapping) each frame: a plugin's dot where one stands is a trust's
+local trust_set, trust_uv = {}, ffi.new('float[12]');
+local function trusts_update()
+    trust_set = {};
+    local n = 0;
+    pcall(function ()
+        local mm = AshitaCore:GetMemoryManager();
+        local p, e = mm:GetParty(), mm:GetEntity();
+        for i = 1, 5 do
+            local idx = p:GetMemberIsActive(i) ~= 0 and p:GetMemberTargetIndex(i) or 0;
+            if (idx ~= nil and idx >= 0x700 and idx < 2304) then
+                trust_set[idx] = true;
+                local u, v = track.map_uv(e:GetLocalPositionX(idx), e:GetLocalPositionY(idx));
+                if (u ~= nil) then trust_uv[2 * n], trust_uv[2 * n + 1] = u, v; n = n + 1; end
+            end
+        end
+    end);
+    local rgb = hex_color(s.trust_color) or 0xFFB4F0F0;
+    lib.mmn_trusts(s.trust_dots ~= false and 1 or 0, bit.band(rgb, 0xffffff), (s.opacity and s.opacity.trusts) or 1, n, trust_uv);
+end
 local function empty_dots()
     pcall(function ()
         local mm = AshitaCore:GetMemoryManager();
@@ -334,7 +360,7 @@ local function empty_dots()
             elseif (n < 512) then
                 local fl = e:GetSpawnFlags(i) or 0;
                 ed_uv[2 * n], ed_uv[2 * n + 1] = e:GetLocalPositionX(i) / EMPTY_CELL, -e:GetLocalPositionY(i) / EMPTY_CELL;
-                ed_kind[n] = bit.band(fl, 0x10) ~= 0 and 0 or bit.band(fl, 0x01) ~= 0 and 2 or 1;
+                ed_kind[n] = trust_set[i] and 3 or bit.band(fl, 0x10) ~= 0 and 0 or bit.band(fl, 0x01) ~= 0 and 2 or 1;
                 n = n + 1;
             end
         end
@@ -660,6 +686,7 @@ end);
 present = function ()
     if (lib == nil or s == nil) then return; end
     read_status();
+    trusts_update();
     empty_update();
     place();
     -- (the compass replaced: shown as the game shows its compass, never in a cutscene, whatever the rules)
@@ -875,10 +902,12 @@ ashita.events.register('command', 'mmn_command', function (e)
         local o = track.points_dump(lib, path, zone);
         if (o ~= nil) then for i = 1, math.min(#o, 6) do say(o[i]); end say('Written to ' .. path .. '.'); end
     elseif (c == 'follow' and (v == 'on' or v == 'off')) then s.map_follow = v == 'on'; save();
+    elseif (c == 'trusts' and (v == 'on' or v == 'off')) then s.trust_dots = v == 'on'; save();   -- (trusts' dots, and their colour)
+    elseif (c == 'trusts' and hex_color(v) ~= nil and #v:gsub('^#', '') == 6) then s.trust_color = v:gsub('^#', ''):upper(); save();
     elseif (c == 'zonepad' and tonumber(v)) then s.zone_pad = math.max(-1, math.min(40, tonumber(v))); save();
     elseif (c == 'effect' and (v == 'game' or v == 'fade' or v == 'instant')) then s.show_motion = v; save();
     elseif (c == 'text' and tonumber(v)) then s.text_size = math.max(0.4, math.min(2, tonumber(v))); save();
     elseif (c == 'compass' and (v == 'on' or v == 'off' or v == 'north')) then s.compass = v ~= 'off'; s.compass_north = v == 'north'; save();
     elseif (c == 'title' and v ~= nil) then s.title = v == 'none' and '' or table.concat(args, ' ', 3):gsub('[^%a ]', ''); save();
-    else say('/xm, /xm status, /xm on | off, /xm size <n>, /xm height <n> | square, /xm pad <n>, /xm title <word> | none, /xm radius <n>, /xm vignette <0..1>, /xm border <RRGGBB> | off, /xm turn north | me | camera, /xm buttons on | off, /xm compass on | north | off | replace | keep, /xm frame <0..1>, /xm text <0.4..2>, /xm effect game | fade | instant, /xm time on | off, /xm place on | off, /xm moon on | off, /xm zone on | off, /xm zonepad <n> | -1, /xm zonewrap on | off, /xm trackdist on | off, /xm points on | off, /xm follow on | off, /xm shiftdrag on | off, /xm perf, /xm big'); end
+    else say('/xm, /xm status, /xm on | off, /xm size <n>, /xm height <n> | square, /xm pad <n>, /xm title <word> | none, /xm radius <n>, /xm vignette <0..1>, /xm border <RRGGBB> | off, /xm turn north | me | camera, /xm buttons on | off, /xm compass on | north | off | replace | keep, /xm frame <0..1>, /xm text <0.4..2>, /xm effect game | fade | instant, /xm time on | off, /xm place on | off, /xm moon on | off, /xm zone on | off, /xm zonepad <n> | -1, /xm zonewrap on | off, /xm trackdist on | off, /xm points on | off, /xm follow on | off, /xm trusts on | off | <RRGGBB>, /xm shiftdrag on | off, /xm perf, /xm big'); end
 end);

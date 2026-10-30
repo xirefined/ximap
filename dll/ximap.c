@@ -121,14 +121,15 @@ static int g_cur;                            /* g_fr[g_cur] is being recorded; t
  * in its place, an empty map (see empty_frame); on, and my facing on its screen (x right, y down) */
 static frame_t g_efr; static int g_empty; static float g_emp_dir[2] = { 0, -1 };
 /* the entities on it, as the addon finds them (the plugin draws none): each one's map point (u, v, as the empty map's
- * texture) and kind (0 monster, 1 NPC, 2 player); each kind's colour's alpha (0: not shown) */
+ * texture) and kind (0 monster, 1 NPC, 2 player, 3 trust); each of the first three kinds' colour's alpha (0: not
+ * shown; the trusts': mmn_trusts) */
 #define EMP_DOTS 512
 #define EMP_DOT 2.1f                         /* (a dot's side, canvas texels: the plugin's, measured in a replay) */
 static float g_ed_uv[2 * EMP_DOTS], g_ed_a[3]; static unsigned char g_ed_kind[EMP_DOTS]; static int g_ed_n;
 EXPORT void mmn_empty_dots(int n, const float *uv, const int *kind, float am, float an, float ap) {
     if (n < 0) n = 0;
     if (n > EMP_DOTS) n = EMP_DOTS;
-    for (int i = 0; i < n; i++) { g_ed_uv[2 * i] = uv[2 * i]; g_ed_uv[2 * i + 1] = uv[2 * i + 1]; g_ed_kind[i] = (unsigned char)(kind[i] < 0 || kind[i] > 2 ? 1 : kind[i]); }
+    for (int i = 0; i < n; i++) { g_ed_uv[2 * i] = uv[2 * i]; g_ed_uv[2 * i + 1] = uv[2 * i + 1]; g_ed_kind[i] = (unsigned char)(kind[i] < 0 || kind[i] > 3 ? 1 : kind[i]); }
     g_ed_n = n; g_ed_a[0] = am; g_ed_a[1] = an; g_ed_a[2] = ap;
 }
 
@@ -877,7 +878,28 @@ static float g_dot_k = 1, g_arrow_k = 1, g_dot_ol = 0;
 /* the dots as the game's map screen draws them (on): its orbs, red for monsters, green for NPCs, blue for players
  * (markred, markgree, markblue, from its files: hdui's HD ones where hdui is loaded). Which a dot is, by its colour:
  * the plugin's colour for each (RGB) */
-static int g_orbs; static DWORD g_kind_rgb[3];
+static int g_orbs; static DWORD g_kind_rgb[4] = { 0, 0, 0, 0xb4f0f0 };  /* (and [3]: the trusts', ximap's own kind) */
+/* the trusts (party members of the game's own, not players; the plugin draws them as NPCs): shown or not, their colour
+ * and its alpha, and where each is (map points, as the tracked target's); a plugin's dot where one stands is theirs */
+static int g_trust_on = 1, g_trust_n; static float g_trust_a = 1, g_trust_uv[2 * 6];
+static maff_t g_tm; static int g_tm_ok;      /* (this draw's map: its map points to the plugin's screen) */
+EXPORT void mmn_trusts(int on, DWORD rgb, float alpha, int n, const float *uv) {
+    g_trust_on = on; g_kind_rgb[3] = rgb & 0xffffff; g_trust_a = alpha < 0 ? 0 : alpha > 1 ? 1 : alpha;
+    g_trust_n = n < 0 ? 0 : n > 6 ? 6 : n;
+    for (int i = 0; i < 2 * g_trust_n; i++) g_trust_uv[i] = uv[i];
+}
+/* a trust within w (the dot's width) of the plugin's screen point x, y (canvas texels) */
+static int trust_at(float x, float y, float w) {
+    if (!g_tm_ok || !g_trust_n) return 0;
+    float a = g_tm.g[0][1], b = g_tm.g[0][2], c = g_tm.g[1][1], d = g_tm.g[1][2], det = a * d - b * c;
+    if (fabsf(det) < 1e-12f) return 0;
+    for (int i = 0; i < g_trust_n; i++) {
+        float du = g_trust_uv[2 * i] - g_tm.g[0][0], dv = g_trust_uv[2 * i + 1] - g_tm.g[1][0];
+        float px = g_tm.px + (d * du - b * dv) / det, py = g_tm.py + (-c * du + a * dv) / det;
+        if (hypotf(px - x, py - y) <= 0.75f * w + 0.5f) return 1;
+    }
+    return 0;
+}
 /* my arrow as the game's map screen draws it (on): its red orb (the marker sheet's), and on its edge the tracking
  * arrow (btwait, one frame) tinted red, pointing as I face (measured from a capture of the map screen: the orb 12
  * units across (its 16-texel cell at 3/4), 66808080; the arrow 10 by 11 (its 20x23 cell at about half), 66803141, its
@@ -996,24 +1018,25 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
             for (int pass = g_dot_ol > 0 ? 0 : 1; pass < 2 && fabsf(det) > 1e-12f; pass++) {
                 int last = -1;
                 for (int i = 0; i < g_ed_n; i++) {
-                    int k = g_ed_kind[i];
-                    if (g_ed_a[k] <= 0.004f) continue;
+                    int k = g_ed_kind[i];           /* (3: a trust, in its own colour, an orb's shape) */
+                    float ka = k < 3 ? g_ed_a[k] : g_trust_on ? g_trust_a : 0;
+                    if (ka <= 0.004f) continue;
                     float du = g_ed_uv[2 * i] - m.g[0][0], dv = g_ed_uv[2 * i + 1] - m.g[1][0];
                     float x = m.px + (d * du - b * dv) / det, y = m.py + (-c * du + a * dv) / det;
                     float ox = (x - p->pcx) / p->k, oy = (y - p->pcy) / p->k;
                     float nx = p->cx + ox * p->c + oy * p->s, ny = p->cy - ox * p->s + oy * p->c;
                     if (crop_dist(nx, ny, p->cx, p->cy, p->hx, p->hy, p->rr) > 0) continue;
                     float h = EMP_DOT / 2 * g_dot_k * p->mf + (pass == 0 ? g_dot_ol : 0);
-                    DWORD al = (DWORD)(fminf(g_ed_a[k], 1) * g_marks_alpha * 255 + 0.5f) << 24;
-                    DWORD cc = pass == 0 ? al : orbs ? al | 0xffffff : al | g_kind_rgb[k];
-                    int tint = pass == 0 || !orbs, want = !shape ? 99 : k + (tint ? 10 : 0);
+                    DWORD al = (DWORD)(fminf(ka, 1) * g_marks_alpha * 255 + 0.5f) << 24;
+                    DWORD cc = pass == 0 ? al : orbs && k < 3 ? al | 0xffffff : al | g_kind_rgb[k];
+                    int tint = pass == 0 || !orbs || k == 3, want = !shape ? 99 : k + (tint ? 10 : 0);
                     if (last != want) {                  /* (states only as they change) */
                         last = want;
                         if (!shape) flat_states();
                         else {
                             ui_states(0);
                             IDirect3DDevice8 *dv8 = g_dev;
-                            IDirect3DDevice8_SetTexture(dv8, 0, tex_hd(T_MRED + k));
+                            IDirect3DDevice8_SetTexture(dv8, 0, tex_hd(k < 3 ? T_MRED + k : T_MBLUE));
                             IDirect3DDevice8_SetTextureStageState(dv8, 0, D3DTSS_COLOROP, tint ? D3DTOP_SELECTARG2 : D3DTOP_MODULATE);
                             IDirect3DDevice8_SetTextureStageState(dv8, 0, D3DTSS_ALPHAOP, D3DTOP_MODULATE);
                             IDirect3DDevice8_SetTextureStageState(dv8, 0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
@@ -1065,6 +1088,8 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
         if (area > mine_area || (area == mine_area && dd < mine_d)) { mine = i; mine_area = area; mine_d = dd; }
     }
     g_mk_mine = mine;
+    /* (the map's mapping, for the trusts' places) */
+    g_tm_ok = f->map_rec >= 0 && f->r[f->map_rec].stride == sizeof(mvtx_t) && map_affine(f->v + f->r[f->map_rec].off, f->r[f->map_rec].stride, sx, sy, &g_tm);
     for (int pass = g_dot_ol > 0 ? 0 : 1; pass < 2; pass++) {   /* (0: the dots' outlines, 1: the marks) */
     const states_t *last = NULL; int last_kind = -2;
     g_mk_n = 0;
@@ -1130,6 +1155,18 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
         /* (a dot as the game's orb: its texture over the whole quad, white under it (black for its outline)) */
         int kind = -1;
         DWORD rc = *(const DWORD *)(f->v + r->off + 16);
+        /* (a trust's dot (the plugin draws it as an NPC's): the one where a trust stands, in the trust colour, or not
+         * drawn if trusts are hidden; with the orbs, the orb's shape in that colour) */
+        int trust = (dot[i] || as_dot) && trust_at(mx, my, fmaxf(x1 - x0, dot_w));
+        if (trust && !g_trust_on) continue;
+        if (trust) {
+            DWORD ta = (DWORD)(fminf(g_trust_a, 1) * 255 + 0.5f);
+            for (UINT o = 0; o < r->bytes; o += r->stride) {
+                DWORD *c = (DWORD *)(buf + o + 16), a = (DWORD)((*c >> 24) * ta / 255);
+                *c = a << 24 | (pass == 0 ? 0 : g_kind_rgb[3]);
+            }
+            if (g_orbs && quad && r->stride >= 28 && g_t[T_MBLUE]) kind = 3;
+        }
         if (as_dot) {                            /* (the target's kind: by its colour, if one of the three, else the addon's) */
             int tk = dot_kind(rc);
             if (tk < 0) tk = g_target_kind;
@@ -1138,13 +1175,13 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
                 for (UINT o = 0; o < r->bytes; o += r->stride) { DWORD *c = (DWORD *)(buf + o + 16); *c = (*c & 0xff000000u) | (pass == 0 ? 0 : g_kind_rgb[tk]); }
             }
         }
-        if (g_orbs && (dot[i] || as_dot) && quad && r->stride >= 28 && g_t[T_MRED + 0]) {
+        if (!trust && g_orbs && (dot[i] || as_dot) && quad && r->stride >= 28 && g_t[T_MRED + 0]) {
             kind = dot_kind(rc);
             if (kind >= 0 && !g_t[T_MRED + kind]) kind = -1;
         }
         if (kind >= 0) for (UINT o = 0; o < r->bytes; o += r->stride) {
             DWORD *c = (DWORD *)(buf + o + 16); float *q = (float *)(buf + o), *q0 = (float *)(f->v + r->off + o);
-            if (pass == 1) *c |= 0xffffff;
+            if (pass == 1 && kind < 3) *c |= 0xffffff;
             q[5] = q0[0] / sx > mx ? 1.0f : 0.0f; q[6] = q0[1] / sy > my ? 1.0f : 0.0f;
         }
         if (as_dot && kind < 0)                  /* (the plugin's own dot: its picture over the whole quad, as its dots) */
@@ -1157,8 +1194,8 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
             if (kind >= 0) {                     /* (the orb's colours and shape, times the vertex's: the plugin's own dots take
                                                     their colour from the vertex alone) */
                 IDirect3DDevice8 *d = g_dev;
-                IDirect3DDevice8_SetTexture(d, 0, tex_hd(T_MRED + kind));
-                IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_COLOROP, D3DTOP_MODULATE);
+                IDirect3DDevice8_SetTexture(d, 0, tex_hd(kind < 3 ? T_MRED + kind : T_MBLUE));   /* (a trust: an orb's shape) */
+                IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_COLOROP, kind < 3 ? D3DTOP_MODULATE : D3DTOP_SELECTARG2);
                 IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
                 IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_COLORARG2, D3DTA_DIFFUSE);
                 IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_ALPHAOP, D3DTOP_MODULATE);

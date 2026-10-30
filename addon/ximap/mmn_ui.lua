@@ -272,10 +272,21 @@ local function tab_map(env, s, plugin)
         if (imgui.Checkbox(e[2] .. '##mmn_v_' .. e[1], vis)) then set_ini(sec, 'visible', on_off(vis[1])); plugin.command(('/minimap %s %d'):fmt(e[4], on_off(vis[1]))); end
         tip('Shown on the map or not.');
     end
+    do                                           -- (the trusts: ximap's own kind, the plugin drawing them as NPCs)
+        local h = tonumber(tostring(s.trust_color or 'B4F0F0'), 16) or 0xB4F0F0;
+        local c = { math.floor(h / 65536) % 256 / 255, math.floor(h / 256) % 256 / 255, h % 256 / 255 };
+        if (imgui.ColorEdit3('##mmn_c_trusts', c, ImGuiColorEditFlags_NoInputs or 32)) then
+            s.trust_color = ('%02X%02X%02X'):fmt(math.floor(c[1] * 255 + 0.5), math.floor(c[2] * 255 + 0.5), math.floor(c[3] * 255 + 0.5)); env.save();
+        end
+        tip('Their colour (by default the pale blue of their names).');
+        imgui.SameLine();
+        ch, v = check('Trusts##mmn_v_trusts', s.trust_dots ~= false, 'Your trusts on the map, in their own colour (the plugin draws them as NPCs, green). Off: not shown.');
+        if (ch) then s.trust_dots = v; env.save(); end
+    end
     imgui.Spacing();
     imgui.TextDisabled('Opacity');
-    for _, o in ipairs({ { 'map', 'Map' }, { 'arrow', 'My arrow' }, { 'monsters', 'Monsters' }, { 'npcs', 'NPCs' }, { 'players', 'Players' } }) do
-        ch, v = fslider(o[2] .. '##mmn_o_' .. o[1], s.opacity[o[1]], 0, 1, '%.2f', 'How see-through, 0 to 1 (the window\'s own is under Window).');
+    for _, o in ipairs({ { 'map', 'Map' }, { 'arrow', 'My arrow' }, { 'monsters', 'Monsters' }, { 'npcs', 'NPCs' }, { 'players', 'Players' }, { 'trusts', 'Trusts' } }) do
+        ch, v = fslider(o[2] .. '##mmn_o_' .. o[1], s.opacity[o[1]] or 1, 0, 1, '%.2f', 'How see-through, 0 to 1 (the window\'s own is under Window).');
         if (ch) then s.opacity[o[1]] = v; env.save(); env.resend(); end
     end
 end

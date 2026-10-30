@@ -30,13 +30,15 @@ ashita = {
 }
 bit = require('bit')
 player_x, player_y = 0, 0
-local entity = setmetatable({ GetLocalPositionX = function (_, i) return i == 1 and player_x or i == 777 and 40 or 0 end,
+local entity = setmetatable({ GetLocalPositionX = function (_, i) return i == 1 and player_x or i == 777 and 40 or i == 0x705 and 10 or 0 end,
                               GetLocalPositionY = function (_, i) return i == 1 and player_y or 0 end,
-                              -- (a monster drawn at 40, 0: entity 777, for the empty map's dots)
-                              GetRenderFlags0 = function (_, i) render_calls = (render_calls or 0) + 1; return i == 777 and 0x200 or 0 end,
+                              -- (a monster drawn at 40, 0: entity 777, for the empty map's dots; the trust 0x705 too)
+                              GetRenderFlags0 = function (_, i) render_calls = (render_calls or 0) + 1; return (i == 777 or (trust_test and i == 0x705)) and 0x200 or 0 end,
                               GetSpawnFlags = function (_, i) return i == 777 and 0x10 or 0 end },
                             { __index = function () return function () return 0 end end })
-local party = { GetMemberTargetIndex = function () return 1 end, GetMemberIsActive = function () return 0 end, GetMemberServerId = function () return 1234 end,
+-- (a trust in the party when trust_test is on: member 1, entity 0x705, drawn at 10, 0)
+local party = { GetMemberTargetIndex = function (_, i) return (trust_test and i == 1) and 0x705 or 1 end,
+                GetMemberIsActive = function (_, i) return (trust_test and i == 1) and 1 or 0 end, GetMemberServerId = function () return 1234 end,
                 GetMemberName = function () return 'Tester' end, GetMemberZone = function () return 249 end }
 local plugin_loaded = true
 game_sound_on = 1
@@ -122,7 +124,11 @@ ffi.load = function () return {
     end,
     mmn_track = function (on, u, v, c) cfg.track = { on, u, v } end,
     mmn_empty = function (on, x, y, h, turn) empty_sent = { on, x, y, h, turn } end,
-    mmn_empty_dots = function (n, uv, kind, am, an, ap) edots_sent = { n, n > 0 and uv[0] or nil, n > 0 and kind[0] or nil } end,
+    mmn_empty_dots = function (n, uv, kind, am, an, ap)
+        edots_sent = { n, n > 0 and uv[0] or nil, n > 0 and kind[0] or nil, kinds = {} }
+        for i = 0, n - 1 do edots_sent.kinds[kind[i]] = uv[2 * i] end
+    end,
+    mmn_trusts = function (on, rgb, a, n, uv) trusts_sent = { on, rgb, a, n, n > 0 and uv[0] or nil } end,
     mmn_points = function (n, uv, icon, k) cfg.points = n end,
     mmn_points_state = function () return 0 end,
     mmn_points_alpha = function (a) cfg.points_alpha = a end,
@@ -567,6 +573,14 @@ do   -- no map from the plugin (a zone whose map you have not found): the empty 
     check('... walking on it: the zone\'s map learned on the plugin\'s map kept as it was',
           kept ~= nil and settings_obj.track_fit['249'].a == kept)
     events.packet_out({ id = 0x0F6, data = '' }); tick()
+    -- (a trust in the party: its own kind and colour; on the empty map a dot of that kind, its place sent as a map point)
+    trust_test = true
+    t = os.clock(); repeat tick() until (edots_sent.kinds[3] ~= nil) or os.clock() - t > 5
+    check('... a trust: a dot of its own kind (3) where it stands (10, 0: u 0.5)', edots_sent.kinds[3] == 0.5)
+    check('... its place, colour and opacity sent (the pale blue of its name)', trusts_sent and trusts_sent[1] == 1 and trusts_sent[2] == 0xB4F0F0 and trusts_sent[4] == 1 and trusts_sent[5] == 0.5)
+    events.command({ command = '/xm trusts 40c0ff', blocked = false }); events.command({ command = '/xm trusts off', blocked = false }); tick()
+    check('/xm trusts <colour>, off: sent', trusts_sent[1] == 0 and trusts_sent[2] == 0x40C0FF)
+    events.command({ command = '/xm trusts on', blocked = false }); trust_test = false; tick()
     events.command({ command = '/xm big', blocked = false }); tick()
     check('... the big map opens all the same', big_sent[1] == 1)
     events.command({ command = '/xm big', blocked = false }); tick()
