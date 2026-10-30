@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.26.7 (2026-10-30)
+
+- The party's dots are the game's own orb, recoloured: a grey copy of its blue orb, shading and all, in the party's
+  colour (they were a flat colour in the orb's shape). With the game's orbs off, the empty map's dots are drawn that
+  way in each kind's colour too.
+- The dots' outline is a thin solid line round each orb's edge, and the dot keeps its colour: it was a larger dark
+  orb drawn under it, which darkened the whole dot through its see-through parts. It is now on or off ("Dot outline",
+  for each map); a width set before counts as on. The plugin's own dots (the game's orbs off, on a real map) keep
+  their old outline.
+
 ## 0.26.6 (2026-10-30)
 
 - The trusts' pale-blue dots are now the party's: your party's and alliance's members in your zone, players and trusts

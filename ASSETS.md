@@ -35,6 +35,7 @@ Every picture ximap puts on screen, how it is made, and who or what made each pa
 | The buttons' hover | game's | the game's se000001, converted to hover.wav at 48 kHz in the addon's folder on this PC the first time; never in this repository |
 | Opening and closing | drawn | the game's Window Effect as measured from its own windows' drawing (the window grown from its middle, a fading copy past it), done by the DLL with the window's own pieces |
 | Rounded corners, border, vignette | drawn | plain shapes: the crop's outline (corner arcs, up to a circle), a band of the chosen colour along it, and a darkening toward the edge inside it (a small texture the DLL computes) |
+| The game's orbs as dots, the party's dots, their outline | game's | the game's map-screen orbs (markred, markgree, markblue; hdui's HD ones where it is loaded), copied by the DLL onto a slightly larger square with an empty margin. The party's is a grey copy of the blue orb (its shading kept) tinted in the party's colour. The outline is a ring computed from each orb's own edge, drawn in black round it |
 | The empty map (a zone whose map you have not found) | drawn | a square grid on plain paper: a 64x64 texture the DLL computes (a tan in the game's maps' own colours, a little uneven, a brown line along its edge), repeated; the arrow in its middle is the game's own map-screen marker (its red orb and the tracking arrow, from its sheets) |
 
 ## Provenance

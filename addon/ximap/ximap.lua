@@ -39,7 +39,7 @@
 
 addon.name      = 'ximap';
 addon.author    = 'petreman';
-addon.version   = '0.26.6';
+addon.version   = '0.26.7';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = 'https://github.com/petreman/ximap';
 
@@ -157,7 +157,7 @@ local defaults = T{
     zone_wrap = false,                        -- ... wrapped at its spaces (or after a dash) when too long, else cut
     label_weather = true,                     -- the weather's icon (as the game's compass shows it), left of the zone's name
     dot_size = 1,                             -- the map's dots (1: the plugin's size)
-    dot_outline = 0,                          -- ... a dark outline round each (interface units, 0 none)
+    dot_outline = 0,                          -- ... a dark outline round each (on: above 0; it was a width before 0.26.7)
     arrow_size = 1,                           -- my arrow (1: the plugin's size)
     game_dots = true,                         -- the dots as the game's map screen draws them: its red, green and blue orbs
     trust_dots = true,                        -- the party's dots shown (players and trusts, and the alliance's: ximap's own kind)
@@ -276,6 +276,9 @@ local function hex_color(h)
 end
 
 local replace_snap;                              -- (below: the game's Window Effect is read there)
+-- the dots' outline, on: the orbs' a ring round their edge (the DLL's); the plugin's own dots' (the orbs off) drawn
+-- this much larger in black under them (canvas texels)
+local OUTLINE = 0.6;
 -- the big map (/xm big, or its key): a large square in the screen's middle over everything, see-through, no window,
 -- its own zoom; the small map stays where it is. Open or not
 local big = false;
@@ -398,7 +401,7 @@ local function sync_zoom()
         local bx, by, bs = big_box();
         lib.mmn_big(1, bx, by, bs, zp / zb, s.big_opacity or 0.85, 0); lib.mmn_big_grid(s.big_grid ~= false and 1 or 0); lib.mmn_big_turn(s.big_turn == 'camera' and 1 or 0);
         lib.mmn_big_style(s.big_band == 'dark' and 0 or 1, s.big_band_border ~= false and 1 or 0, s.big_vignette or 0);
-        lib.mmn_big_marks(s.big_dot_size or 1, s.big_dot_outline or 0, s.big_arrow_size or 1);
+        lib.mmn_big_marks(s.big_dot_size or 1, (s.big_dot_outline or 0) > 0 and OUTLINE or 0, s.big_arrow_size or 1);
     else lib.mmn_big(0, 0, 0, 0, 1, 1, 0); end
 end
 local function apply_config(alpha)
@@ -737,7 +740,7 @@ present = function ()
     if (zn ~= zone_sent) then lib.mmn_zone_name(zn); zone_sent = zn; end
     lib.mmn_zone_pad(s.zone_pad or -1);
     lib.mmn_zone_wrap(s.zone_wrap and 1 or 0);
-    lib.mmn_marks(s.dot_size or 1, s.dot_outline or 0, s.arrow_size or 1);
+    lib.mmn_marks(s.dot_size or 1, (s.dot_outline or 0) > 0 and OUTLINE or 0, s.arrow_size or 1);
     -- (which dot is which: by the plugin's colour for each, read from its settings every few seconds)
     if (dot_kinds == nil or os.clock() - dot_kinds.at > 3) then
         local t = plugin.read_ini();

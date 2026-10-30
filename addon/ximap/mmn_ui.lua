@@ -252,8 +252,8 @@ local function tab_map(env, s, plugin)
     if (pa ~= nil) then s.player_arrow = pa; env.save(); end
     ch, v = fslider('Dot size##mmn_dotk', s.dot_size or 1, 0.5, 3, '%.2f', 'Monsters, NPCs and players on the map. 1: the plugin\'s size.');
     if (ch) then s.dot_size = v; env.save(); end
-    ch, v = fslider('Dot outline##mmn_dotol', s.dot_outline or 0, 0, 3, '%.2f', 'A dark ring round each dot, so it stands out on any part of the map. 0: none.');
-    if (ch) then s.dot_outline = v; env.save(); end
+    ch, v = check('Dot outline##mmn_dotol', (s.dot_outline or 0) > 0, 'A thin dark line round each dot\'s edge, so it stands out on any part of the map; the dot keeps its own colour.');
+    if (ch) then s.dot_outline = v and 1 or 0; env.save(); end
     ch, v = fslider('My arrow size##mmn_arrowk', s.arrow_size or 1, 0.5, 3, '%.2f', 'Your own arrow. 1: the plugin\'s size.');
     if (ch) then s.arrow_size = v; env.save(); end
     ch, v = check('Hide maps I have not found##mmn_hide', main_val('hide_unknown_maps', 0) == 1, 'Until you have a zone\'s map: an empty grid in its place, with your arrow, the dots and the compass letters. The window stays.');
@@ -318,8 +318,8 @@ local function tab_big(env, s)
     head('Dots and my arrow');
     ch, v = fslider('Dot size##mmn_bigdotk', s.big_dot_size or 1, 0.25, 3, '%.2f', "The big map's dots. 1: as the small map's at 1.");
     if (ch) then s.big_dot_size = v; env.save(); end
-    ch, v = fslider('Dot outline##mmn_bigdotol', s.big_dot_outline or 1, 0, 3, '%.2f', "A dark ring round each of the big map's dots. 0: none.");
-    if (ch) then s.big_dot_outline = v; env.save(); end
+    ch, v = check('Dot outline##mmn_bigdotol', (s.big_dot_outline or 1) > 0, "A thin dark line round the edge of each of the big map's dots; the dot keeps its own colour.");
+    if (ch) then s.big_dot_outline = v and 1 or 0; env.save(); end
     ch, v = fslider('My arrow size##mmn_bigarrowk', s.big_arrow_size or 1, 0.25, 3, '%.2f', "Your arrow on the big map (the plugin's, or the map screen's: Map, My arrow). 1: as the small map's at 1.");
     if (ch) then s.big_arrow_size = v; env.save(); end
 

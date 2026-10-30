@@ -956,6 +956,133 @@ static void draw_player(float X, float Y, float dx, float dy, float a, float len
     IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_ADDRESSU, D3DTADDRESS_WRAP);
     IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_ADDRESSV, D3DTADDRESS_WRAP);
 }
+/* --- the dots' pictures, made from the game's orbs ------------------------------------------------------------------
+ * Each orb (hdui's HD one where hdui is loaded) put in the middle of a square OX texels across with a margin of OXP
+ * all round, empty: drawn OX / OXI times the dot's size so the orb itself is the dot's size. With it, two more:
+ *   - a grey copy of the blue orb, its shading kept (its brightest texel white): tinted by the vertex colour, the orb
+ *     in any colour (the party's; every kind's with the game's orbs off);
+ *   - a ring for each, in the margin: an outline hugging the orb's edge, OXR texels (about a screen pixel at the dots'
+ *     size), drawn under it in black. Only round the orb, never under it: the orb's own colours stay (a dark orb drawn
+ *     larger under it darkened the whole dot, its edges see-through)
+ * g_ox[k][0]: the picture, [1]: its ring; k 0..2 the kinds' orbs, 3 the grey one. Made again when the source changes */
+#define OX 32
+#define OXP 4
+#define OXI (OX - 2 * OXP)
+#define OXR 2.6f
+static IDirect3DTexture8 *g_ox[4][2]; static IDirect3DBaseTexture8 *g_ox_src[4];
+/* a texture's top level as A8R8G8B8 (malloc'd; NULL if its format is not one known: A8R8G8B8, DXT1, DXT3, DXT5) */
+static uint32_t *tex_rgba(IDirect3DBaseTexture8 *b, int *w, int *h) {
+    D3DSURFACE_DESC d; D3DLOCKED_RECT lr;
+    if (!b || IDirect3DBaseTexture8_GetType(b) != D3DRTYPE_TEXTURE || FAILED(IDirect3DTexture8_GetLevelDesc((IDirect3DTexture8 *)b, 0, &d))) return NULL;
+    int dxt = d.Format == D3DFMT_DXT1 ? 1 : d.Format == D3DFMT_DXT3 ? 3 : d.Format == D3DFMT_DXT5 ? 5 : 0;
+    if ((!dxt && d.Format != D3DFMT_A8R8G8B8) || d.Width < 4 || d.Height < 4 || d.Width > 1024 || d.Height > 1024) return NULL;
+    uint32_t *o = malloc((size_t)d.Width * d.Height * 4);
+    if (!o) return NULL;
+    if (FAILED(IDirect3DTexture8_LockRect((IDirect3DTexture8 *)b, 0, &lr, NULL, D3DLOCK_READONLY))) { free(o); return NULL; }
+    if (!dxt) for (UINT y = 0; y < d.Height; y++) memcpy(o + y * d.Width, (uint8_t *)lr.pBits + y * lr.Pitch, d.Width * 4);
+    else {
+        int bs = dxt == 1 ? 8 : 16, bw = d.Width / 4, bh = d.Height / 4;
+        uint8_t *blk = malloc((size_t)bw * bh * bs);
+        if (blk) {
+            for (int y = 0; y < bh; y++) memcpy(blk + y * bw * bs, (uint8_t *)lr.pBits + y * lr.Pitch, bw * bs);
+            if (dxt != 5) dxt_decode(blk, d.Width, d.Height, dxt, o);
+            else for (int by = 0; by < bh; by++) for (int bx = 0; bx < bw; bx++) {   /* (DXT5: DXT1's colours, interpolated alpha) */
+                const uint8_t *q = blk + (by * bw + bx) * 16, *cb = q + 8;
+                unsigned a0 = q[0], a1 = q[1], av[8] = { a0, a1 };
+                for (int i = 2; i < 8; i++) av[i] = a0 > a1 ? ((8 - i) * a0 + (i - 1) * a1) / 7 : i < 6 ? ((6 - i) * a0 + (i - 1) * a1) / 5 : i == 6 ? 0 : 255;
+                uint64_t ab = 0; for (int i = 0; i < 6; i++) ab |= (uint64_t)q[2 + i] << (8 * i);
+                unsigned c0 = cb[0] | cb[1] << 8, c1 = cb[2] | cb[3] << 8;
+                uint32_t p[4] = { rgb565(c0), rgb565(c1), mix(rgb565(c0), rgb565(c1), 2, 1, 3), mix(rgb565(c0), rgb565(c1), 1, 2, 3) };
+                for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) {
+                    int t = y * 4 + x;
+                    o[(by * 4 + y) * d.Width + bx * 4 + x] = (p[cb[4 + y] >> (2 * x) & 3] & 0xffffff) | av[(ab >> (3 * t)) & 7] << 24;
+                }
+            }
+            free(blk);
+        }
+    }
+    IDirect3DTexture8_UnlockRect((IDirect3DTexture8 *)b, 0);
+    *w = d.Width; *h = d.Height;
+    return o;
+}
+static IDirect3DTexture8 *ox_upload(const uint32_t *px) {
+    IDirect3DTexture8 *t = NULL; D3DLOCKED_RECT lr;
+    if (FAILED(IDirect3DDevice8_CreateTexture(g_dev, OX, OX, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &t))) return NULL;
+    if (SUCCEEDED(IDirect3DTexture8_LockRect(t, 0, &lr, NULL, 0))) {
+        for (int y = 0; y < OX; y++) memcpy((uint8_t *)lr.pBits + y * lr.Pitch, px + y * OX, OX * 4);
+        IDirect3DTexture8_UnlockRect(t, 0);
+    }
+    return t;
+}
+static void ox_release(int k) { for (int j = 0; j < 2; j++) if (g_ox[k][j]) { IDirect3DTexture8_Release(g_ox[k][j]); g_ox[k][j] = NULL; } g_ox_src[k] = NULL; }
+/* k's picture (ring 0) or its ring (1), made if need be; NULL: none (the orbs not read) */
+static IDirect3DBaseTexture8 *orbx(int k, int ring) {
+    IDirect3DBaseTexture8 *src = tex_hd(k < 3 ? T_MRED + k : T_MBLUE);
+    if (!src) return NULL;
+    if (g_ox_src[k] != src || !g_ox[k][0]) {
+        ox_release(k); g_ox_src[k] = src;
+        int w, h; uint32_t *in = tex_rgba(src, &w, &h);
+        if (!in) return NULL;
+        static uint32_t pic[OX * OX]; static float al[OX * OX];
+        float vmax = 1;
+        if (k == 3) for (int i = 0; i < w * h; i++) if ((in[i] >> 24) > 128) {
+            unsigned r = in[i] >> 16 & 255, g = in[i] >> 8 & 255, b = in[i] & 255, v = r > g ? (r > b ? r : b) : (g > b ? g : b);
+            if (v > vmax) vmax = (float)v;
+        }
+        for (int y = 0; y < OX; y++) for (int x = 0; x < OX; x++) {   /* (the orb, bilinear, into the middle) */
+            float sx = (x - OXP + 0.5f) / OXI * w - 0.5f, sy = (y - OXP + 0.5f) / OXI * h - 0.5f, c[4] = { 0, 0, 0, 0 };
+            if (x < OXP || y < OXP || x >= OX - OXP || y >= OX - OXP) { pic[y * OX + x] = 0; al[y * OX + x] = 0; continue; }
+            int x0 = (int)floorf(sx), y0 = (int)floorf(sy); float fx = sx - x0, fy = sy - y0;
+            for (int j = 0; j < 4; j++) {
+                int xx = x0 + (j & 1), yy = y0 + (j >> 1); xx = xx < 0 ? 0 : xx >= w ? w - 1 : xx; yy = yy < 0 ? 0 : yy >= h ? h - 1 : yy;
+                float wt = ((j & 1) ? fx : 1 - fx) * ((j >> 1) ? fy : 1 - fy); uint32_t p = in[yy * w + xx]; float a = (p >> 24) / 255.0f;
+                c[0] += wt * a * (p >> 16 & 255); c[1] += wt * a * (p >> 8 & 255); c[2] += wt * a * (p & 255); c[3] += wt * a;
+            }
+            float a = c[3], r = a > 0 ? c[0] / a : 0, g = a > 0 ? c[1] / a : 0, b = a > 0 ? c[2] / a : 0;
+            if (k == 3) { float v = fminf((r > g ? (r > b ? r : b) : (g > b ? g : b)) * 255 / vmax, 255); r = g = b = v; }
+            al[y * OX + x] = a;
+            pic[y * OX + x] = (uint32_t)(a * 255 + 0.5f) << 24 | (uint32_t)(r + 0.5f) << 16 | (uint32_t)(g + 0.5f) << 8 | (uint32_t)(b + 0.5f);
+        }
+        free(in);
+        g_self++;
+        g_ox[k][0] = ox_upload(pic);
+        /* (the ring: the orb's alpha grown by OXR, less its own, against the orb's most: solid, though the orbs are
+         * partly see-through) */
+        float amax = 0.05f;
+        for (int i = 0; i < OX * OX; i++) amax = fmaxf(amax, al[i]);
+        for (int y = 0; y < OX; y++) for (int x = 0; x < OX; x++) {
+            float m = 0;
+            for (int dy = -3; dy <= 3; dy++) for (int dx = -3; dx <= 3; dx++) {
+                int xx = x + dx, yy = y + dy;
+                if (xx < 0 || yy < 0 || xx >= OX || yy >= OX) continue;
+                float dd = sqrtf((float)(dx * dx + dy * dy)), wt = fminf(fmaxf(OXR + 0.5f - dd, 0), 1);
+                m = fmaxf(m, al[yy * OX + xx] * wt);
+            }
+            float r = fminf(fmaxf((m - al[y * OX + x]) / amax, 0), 1);
+            pic[y * OX + x] = (uint32_t)(r * 255 + 0.5f) << 24;
+        }
+        g_ox[k][1] = ox_upload(pic);
+        g_self--;
+    }
+    return (IDirect3DBaseTexture8 *)g_ox[k][ring ? 1 : 0];
+}
+/* the states for a dot's picture: tinted by the vertex colour (white: the orb as it is), clamped, smooth */
+static void ox_states(IDirect3DBaseTexture8 *t) {
+    IDirect3DDevice8 *d = g_dev;
+    ui_states(0);
+    IDirect3DDevice8_SetTexture(d, 0, t);
+    IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_COLOROP, D3DTOP_MODULATE);
+    IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+    IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_COLORARG2, D3DTA_DIFFUSE);
+    IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_ALPHAOP, D3DTOP_MODULATE);
+    IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_ALPHAARG1, D3DTA_TEXTURE);
+    IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_ALPHAARG2, D3DTA_DIFFUSE);
+    IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
+    IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
+    IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
+    IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
+    IDirect3DDevice8_SetTextureStageState(d, 1, D3DTSS_COLOROP, D3DTOP_DISABLE);
+}
 static int g_target_kind = -1, g_mk_mine = -1;   /* (the target's kind: 0..2, -1 none; the mark taken for mine, last frame) */
 EXPORT void mmn_target_kind(int k) { g_target_kind = k < 0 || k > 2 ? -1 : k; }
 EXPORT int mmn_marks_mine(void) { return g_mk_mine; }
@@ -1010,17 +1137,16 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
     /* (the empty map: no marks of the plugin's; me, as the map screen draws me, in the middle, turned as the marks are) */
     if (f == &g_efr) {
         /* (the entities' dots: each map point to the plugin's screen, as the tracked target's (see draw_track), then
-         * turned and moved as the marks are; the game's orbs, or plain squares in the plugin's colours; an outline first) */
+         * turned and moved as the marks are; the game's orbs, or the grey orb in the kind's colour (the party's always);
+         * their rings first, with the outline on; plain squares if the orbs could not be read) */
         maff_t m;
         if (g_ed_n && map_affine(f->v, sizeof(mvtx_t), sx, sy, &m)) {
             float a = m.g[0][1], b = m.g[0][2], c = m.g[1][1], d = m.g[1][2], det = a * d - b * c;
-            /* (shape: the orbs' pictures, round; drawn in their colours (orbs on), else their shape alone in the kind's
-             * colour or, for the outline, black, as the plugin's dots are outlined in their own shape) */
-            int shape = g_t[T_MRED] && g_t[T_MGREEN] && g_t[T_MBLUE], orbs = g_orbs && shape;
+            int orbs = g_orbs && g_t[T_MRED] && g_t[T_MGREEN] && g_t[T_MBLUE];
             for (int pass = g_dot_ol > 0 ? 0 : 1; pass < 2 && fabsf(det) > 1e-12f; pass++) {
                 int last = -1;
                 for (int i = 0; i < g_ed_n; i++) {
-                    int k = g_ed_kind[i];           /* (3: a trust, in its own colour, an orb's shape) */
+                    int k = g_ed_kind[i];           /* (3: the party's, in its own colour) */
                     float ka = k < 3 ? g_ed_a[k] : g_trust_on ? g_trust_a : 0;
                     if (ka <= 0.004f) continue;
                     float du = g_ed_uv[2 * i] - m.g[0][0], dv = g_ed_uv[2 * i + 1] - m.g[1][0];
@@ -1028,23 +1154,16 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
                     float ox = (x - p->pcx) / p->k, oy = (y - p->pcy) / p->k;
                     float nx = p->cx + ox * p->c + oy * p->s, ny = p->cy - ox * p->s + oy * p->c;
                     if (crop_dist(nx, ny, p->cx, p->cy, p->hx, p->hy, p->rr) > 0) continue;
-                    float h = EMP_DOT / 2 * g_dot_k * p->mf + (pass == 0 ? g_dot_ol : 0);
+                    int pk = orbs && k < 3 ? k : 3;     /* (the picture: the kind's orb, or the grey one) */
+                    IDirect3DBaseTexture8 *pic = orbx(pk, pass == 0);
+                    if (!pic && pass == 0) continue;
+                    float h = EMP_DOT / 2 * g_dot_k * p->mf * (pic ? (float)OX / OXI : 1);
                     DWORD al = (DWORD)(fminf(ka, 1) * g_marks_alpha * 255 + 0.5f) << 24;
-                    DWORD cc = pass == 0 ? al : orbs && k < 3 ? al | 0xffffff : al | g_kind_rgb[k];
-                    int tint = pass == 0 || !orbs || k == 3, want = !shape ? 99 : k + (tint ? 10 : 0);
+                    DWORD cc = pass == 0 ? al : pk < 3 ? al | 0xffffff : al | g_kind_rgb[k];
+                    int want = !pic ? 99 : pk + 10 * pass;
                     if (last != want) {                  /* (states only as they change) */
                         last = want;
-                        if (!shape) flat_states();
-                        else {
-                            ui_states(0);
-                            IDirect3DDevice8 *dv8 = g_dev;
-                            IDirect3DDevice8_SetTexture(dv8, 0, tex_hd(k < 3 ? T_MRED + k : T_MBLUE));
-                            IDirect3DDevice8_SetTextureStageState(dv8, 0, D3DTSS_COLOROP, tint ? D3DTOP_SELECTARG2 : D3DTOP_MODULATE);
-                            IDirect3DDevice8_SetTextureStageState(dv8, 0, D3DTSS_ALPHAOP, D3DTOP_MODULATE);
-                            IDirect3DDevice8_SetTextureStageState(dv8, 0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
-                            IDirect3DDevice8_SetTextureStageState(dv8, 0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
-                            IDirect3DDevice8_SetTextureStageState(dv8, 0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
-                        }
+                        if (!pic) flat_states(); else ox_states(pic);
                     }
                     cc = col(cc);
                     vtx_t q[4] = { { (nx - h) * g_okx, (ny - h) * g_oky, 0, 1, cc, 0, 0 }, { (nx + h) * g_okx, (ny - h) * g_oky, 0, 1, cc, 1, 0 },
@@ -1052,6 +1171,7 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
                     IDirect3DDevice8_DrawPrimitiveUP(g_dev, D3DPT_TRIANGLESTRIP, 2, q, sizeof(vtx_t));
                 }
             }
+            IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
             IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_ADDRESSU, D3DTADDRESS_WRAP);
             IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_ADDRESSV, D3DTADDRESS_WRAP);
         }
@@ -1128,9 +1248,24 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
         float ox = (mx - p->pcx) / p->k, oy = (my - p->pcy) / p->k;   /* (turned back: the map turns, so do they) */
         float nx = p->cx + ox * p->c + oy * p->s, ny = p->cy - ox * p->s + oy * p->c;
         if (crop_dist(nx, ny, p->cx, p->cy, p->hx, p->hy, p->rr) > 0) continue;
+        int quad = r->pt == D3DPT_TRIANGLESTRIP && r->count == 2;
+        DWORD rc = *(const DWORD *)(f->v + r->off + 16);
+        /* (a party member's dot (the plugin draws a trust's as an NPC's, a player's as a player's): the one where a
+         * member stands, in the party's colour, or not drawn if hidden) */
+        int trust = (dot[i] || as_dot) && trust_at(mx, my, fmaxf(x1 - x0, dot_w));
+        if (trust && !g_trust_on) continue;
+        int tk = -1;                             /* (the target's kind: by its colour, if one of the three, else the addon's) */
+        if (as_dot) { tk = dot_kind(rc); if (tk < 0) tk = g_target_kind; if (tk >= 0) rc = (rc & 0xff000000u) | g_kind_rgb[tk]; }
+        /* (the dot's picture: with the game's orbs, the kind's orb; the party's, the grey orb in its colour (see orbx);
+         * its ring for the outline. Else the plugin's own dot, its outline drawn larger in black under it) */
+        int kind = -1;
+        if ((dot[i] || as_dot) && quad && r->stride >= 28) kind = trust ? 3 : g_orbs ? dot_kind(rc) : -1;
+        IDirect3DBaseTexture8 *pic = kind >= 0 ? orbx(kind, pass == 0) : NULL;
+        if (!pic) kind = -1;
         float k = (dot[i] || as_dot ? g_dot_k : g_arrow_k) * p->mf;   /* (each about its own middle; mf: the plugin's size to the small map's) */
         if (as_dot && x1 - x0 > 1e-4f) k *= dot_w / (x1 - x0);       /* (the target's: a dot's size) */
-        if (pass == 0) { float w = (x1 - x0) * k; k *= w > 0.01f ? (w + 2 * g_dot_ol) / w : 1; }
+        if (kind >= 0) k *= (float)OX / OXI;                         /* (the picture's margin: the orb the dot's size) */
+        else if (pass == 0) { float w = (x1 - x0) * k; k *= w > 0.01f ? (w + 2 * g_dot_ol) / w : 1; }
         for (UINT o = 0; o < r->bytes; o += r->stride) {
             float *q = (float *)(buf + o), dx = (q[0] - mx) * k, dy = (q[1] - my) * k;
             q[0] = (nx + dx * p->c + dy * p->s) * g_okx; q[1] = (ny - dx * p->s + dy * p->c) * g_oky;
@@ -1153,35 +1288,15 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
             draw_player(nx * g_okx, ny * g_oky, dx / dl, dy / dl, ((*(const DWORD *)(f->v + r->off + 16)) >> 24) / 255.0f * g_marks_alpha, len);
             continue;
         }
-        int quad = r->pt == D3DPT_TRIANGLESTRIP && r->count == 2;
-        /* (a dot as the game's orb: its texture over the whole quad, white under it (black for its outline)) */
-        int kind = -1;
-        DWORD rc = *(const DWORD *)(f->v + r->off + 16);
-        /* (a party member's dot (the plugin draws a trust's as an NPC's, a player's as a player's): the one where a
-         * member stands, in the party's colour, or not drawn if hidden; with the orbs, the orb's shape in that colour) */
-        int trust = (dot[i] || as_dot) && trust_at(mx, my, fmaxf(x1 - x0, dot_w));
-        if (trust && !g_trust_on) continue;
-        if (trust) {
+        if (trust) {                             /* (the party's colour, at its opacity) */
             DWORD ta = (DWORD)(fminf(g_trust_a, 1) * 255 + 0.5f);
             for (UINT o = 0; o < r->bytes; o += r->stride) {
                 DWORD *c = (DWORD *)(buf + o + 16), a = (DWORD)((*c >> 24) * ta / 255);
                 *c = a << 24 | (pass == 0 ? 0 : g_kind_rgb[3]);
             }
-            if (g_orbs && quad && r->stride >= 28 && g_t[T_MBLUE]) kind = 3;
-        }
-        if (as_dot) {                            /* (the target's kind: by its colour, if one of the three, else the addon's) */
-            int tk = dot_kind(rc);
-            if (tk < 0) tk = g_target_kind;
-            if (tk >= 0) {
-                rc = (rc & 0xff000000u) | g_kind_rgb[tk];
-                for (UINT o = 0; o < r->bytes; o += r->stride) { DWORD *c = (DWORD *)(buf + o + 16); *c = (*c & 0xff000000u) | (pass == 0 ? 0 : g_kind_rgb[tk]); }
-            }
-        }
-        if (!trust && g_orbs && (dot[i] || as_dot) && quad && r->stride >= 28 && g_t[T_MRED + 0]) {
-            kind = dot_kind(rc);
-            if (kind >= 0 && !g_t[T_MRED + kind]) kind = -1;
-        }
-        if (kind >= 0) for (UINT o = 0; o < r->bytes; o += r->stride) {
+        } else if (tk >= 0)
+            for (UINT o = 0; o < r->bytes; o += r->stride) { DWORD *c = (DWORD *)(buf + o + 16); *c = (*c & 0xff000000u) | (pass == 0 ? 0 : g_kind_rgb[tk]); }
+        if (kind >= 0) for (UINT o = 0; o < r->bytes; o += r->stride) {   /* (the picture over the whole quad; an orb white under it) */
             DWORD *c = (DWORD *)(buf + o + 16); float *q = (float *)(buf + o), *q0 = (float *)(f->v + r->off + o);
             if (pass == 1 && kind < 3) *c |= 0xffffff;
             q[5] = q0[0] / sx > mx ? 1.0f : 0.0f; q[6] = q0[1] / sy > my ? 1.0f : 0.0f;
@@ -1193,18 +1308,7 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
         if (!same || !quad || r->stride != g_mk_stride || (g_mk_n + 6) * r->stride > sizeof g_mk_list) marks_flush();
         if (!same) {
             states_set(st); last = st; last_kind = kind;
-            if (kind >= 0) {                     /* (the orb's colours and shape, times the vertex's: the plugin's own dots take
-                                                    their colour from the vertex alone) */
-                IDirect3DDevice8 *d = g_dev;
-                IDirect3DDevice8_SetTexture(d, 0, tex_hd(kind < 3 ? T_MRED + kind : T_MBLUE));   /* (a trust: an orb's shape) */
-                IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_COLOROP, kind < 3 ? D3DTOP_MODULATE : D3DTOP_SELECTARG2);
-                IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
-                IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_COLORARG2, D3DTA_DIFFUSE);
-                IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_ALPHAOP, D3DTOP_MODULATE);
-                IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_ALPHAARG1, D3DTA_TEXTURE);
-                IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_ALPHAARG2, D3DTA_DIFFUSE);
-                IDirect3DDevice8_SetTextureStageState(d, 1, D3DTSS_COLOROP, D3DTOP_DISABLE);
-            }
+            if (kind >= 0) ox_states(pic);
         }
         if (quad) {                              /* (a strip's two triangles, 0 1 2 and 2 1 3, as a list) */
             static const int ix[6] = { 0, 1, 2, 2, 1, 3 };
@@ -2016,6 +2120,7 @@ static const frame_t *empty_frame(void) {
 static void empty_release(void) {
     if (g_efr.n) { states_release(&g_efr.r[0].st); g_efr.n = 0; }
     if (g_gtex) { IDirect3DTexture8_Release(g_gtex); g_gtex = NULL; }
+    for (int k = 0; k < 4; k++) ox_release(k);   /* (the dots' pictures too) */
 }
 
 /* our draws in the canvas: the window, the map in it, the window's lines and title over its edge */

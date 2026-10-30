@@ -359,7 +359,7 @@ do                                               -- the big map: /xm big, open a
     events.command({ command = '/xm big', blocked = false }); events.d3d_present()
     check('/xm big: a large square in the middle (70% of 568: 397) over everything, the small map where it was',
           big_sent and big_sent[1] == 1 and big_sent[4] == 397 and big_sent[2] == 306 and big_sent[3] == 85 and cfg.layout[3] == was and grid_sent == 1 and bigturn_sent == 0 and bigstyle_sent and bigstyle_sent[1] == 1 and bigstyle_sent[2] == 1)
-    check("... its own dots' and arrow's sizes sent (outlined by default)", bigmarks_sent and bigmarks_sent[1] == 1 and bigmarks_sent[2] == 1 and bigmarks_sent[3] == 1)
+    check("... its own dots' and arrow's sizes sent (outlined by default: on, the plugin's dots' outline 0.6)", bigmarks_sent and bigmarks_sent[1] == 1 and math.abs(bigmarks_sent[2] - 0.6) < 1e-6 and bigmarks_sent[3] == 1)
     local zc = nil; for _, c in ipairs(commands) do if c:match('^/minimap zoom') then zc = c end end
     check('... its own zoom (half the small map\'s at first): the plugin at the one showing more, the small map at its own',
           big_sent[5] == 1 and math.abs(kz_sent - 0.5) < 1e-6 and zc ~= nil)
