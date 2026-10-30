@@ -38,7 +38,7 @@
 
 addon.name      = 'ximap';
 addon.author    = 'petreman';
-addon.version   = '0.26.2';
+addon.version   = '0.26.3';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = 'https://github.com/petreman/ximap';
 
@@ -297,7 +297,21 @@ local function big_shown() return big and not control.map_open(); end
 local EMPTY_CELL = 20;                           -- (the empty map's square, yalms: the DLL's EMP_CELL; u = x / it, v = -y / it)
 local nomap_since, zoned_at = nil, -10;
 local ed_at, ed_uv, ed_kind = -1, ffi.new('float[1024]'), ffi.new('int[512]');
+-- (the entities drawn, found a slice of the game's 2304 a frame (all of them in under half a second): looking at all of
+-- them twenty times a second cost the addon some 100 us a frame on the test server, 1.3 ms at worst; those found are
+-- looked at again each time the dots are sent, and dropped once no longer drawn)
+local ed_known, ed_cursor, ED_SLICE = {}, 0, 96;
+local function empty_find(e, me)
+    for i = ed_cursor, math.min(ed_cursor + ED_SLICE, 2304) - 1 do
+        if (i ~= me and bit.band(e:GetRenderFlags0(i) or 0, 0x200) ~= 0) then ed_known[i] = true; end
+    end
+    ed_cursor = ed_cursor + ED_SLICE; if (ed_cursor >= 2304) then ed_cursor = 0; end
+end
 local function empty_dots()
+    pcall(function ()
+        local mm = AshitaCore:GetMemoryManager();
+        empty_find(mm:GetEntity(), mm:GetParty():GetMemberTargetIndex(0));
+    end);
     if (os.clock() - ed_at < 0.05) then return; end   -- (twenty times a second: the dots stay on the map between)
     ed_at = os.clock();
     local t = plugin.read_ini() or {};
@@ -311,9 +325,9 @@ local function empty_dots()
     pcall(function ()
         local mm = AshitaCore:GetMemoryManager();
         local e, me = mm:GetEntity(), mm:GetParty():GetMemberTargetIndex(0);
-        for i = 0, 2303 do
-            if (n >= 512) then break; end
-            if (i ~= me and bit.band(e:GetRenderFlags0(i) or 0, 0x200) ~= 0) then
+        for i in pairs(ed_known) do
+            if (i == me or bit.band(e:GetRenderFlags0(i) or 0, 0x200) == 0) then ed_known[i] = nil;
+            elseif (n < 512) then
                 local fl = e:GetSpawnFlags(i) or 0;
                 ed_uv[2 * n], ed_uv[2 * n + 1] = e:GetLocalPositionX(i) / EMPTY_CELL, -e:GetLocalPositionY(i) / EMPTY_CELL;
                 ed_kind[n] = bit.band(fl, 0x10) ~= 0 and 0 or bit.band(fl, 0x01) ~= 0 and 2 or 1;

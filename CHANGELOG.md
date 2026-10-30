@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.26.3 (2026-10-30)
+
+- The empty map's dots cost less: the game's entity list was looked at whole (2304 entries) twenty times a second,
+  about 100 us a frame on the test server (1.3 ms at worst). Now a slice of it is looked at each frame for entities
+  newly drawn (all of it in under half a second), and only those found are looked at again for the dots.
+
 ## 0.26.2 (2026-10-29)
 
 - The empty map's dots are round with an outline too (the big map's is on by default): the outline was drawn as a

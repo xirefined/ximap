@@ -33,7 +33,7 @@ player_x, player_y = 0, 0
 local entity = setmetatable({ GetLocalPositionX = function (_, i) return i == 1 and player_x or i == 777 and 40 or 0 end,
                               GetLocalPositionY = function (_, i) return i == 1 and player_y or 0 end,
                               -- (a monster drawn at 40, 0: entity 777, for the empty map's dots)
-                              GetRenderFlags0 = function (_, i) return i == 777 and 0x200 or 0 end,
+                              GetRenderFlags0 = function (_, i) render_calls = (render_calls or 0) + 1; return i == 777 and 0x200 or 0 end,
                               GetSpawnFlags = function (_, i) return i == 777 and 0x10 or 0 end },
                             { __index = function () return function () return 0 end end })
 local party = { GetMemberTargetIndex = function () return 1 end, GetMemberIsActive = function () return 0 end, GetMemberServerId = function () return 1234 end,
@@ -552,6 +552,10 @@ do   -- no map from the plugin (a zone whose map you have not found): the empty 
     map_drawn = false
     local t = os.clock(); repeat tick() until empty_sent[1] == 1 or os.clock() - t > 5
     check('... none from it for half a second: the empty map, me on it', empty_sent[1] == 1 and empty_sent[2] == player_x and empty_sent[3] == player_y)
+    t = os.clock(); repeat tick() until (edots_sent and edots_sent[1] == 1) or os.clock() - t > 5   -- (found within a sweep)
+    -- (the entity list looked at a slice a frame, not all 2304 of it twenty times a second: it cost 100 us a frame)
+    render_calls = 0; for _ = 1, 30 do events.d3d_present() end
+    check('... the entities looked for a slice a frame (under 150 of the 2304 a frame)', render_calls / 30 < 150, render_calls)
     check('... the entities the game draws as its dots (a monster at 40, 0: u 2)', edots_sent and edots_sent[1] == 1 and edots_sent[2] == 2 and edots_sent[3] == 0)
     -- (a target tracked: placed at once by the empty map's own mapping (x / 20, -y / 20), not by the one learned on the
     -- plugin's map, and that one kept as the zone's, untouched by walking on the empty map)
