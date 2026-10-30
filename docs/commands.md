@@ -50,6 +50,7 @@ cycle, and Start opens the big map.
 | `/xm follow on`, `off` | Your marker kept moving on the game's map screen while it's open |
 | `/xm party on`, `off`, `<RRGGBB>` | Your party's and alliance's dots, players and trusts, in a colour of their own (pale blue, as their names), or hidden |
 | `/xm shiftdrag on`, `off` | Shift + drag moves the map with the settings closed |
+| `/xm update`, `on`, `off`, `now` | The check for a newer release (on GitHub, once a day, told in the chat): what it found, on, off, or check now |
 
 `/mmn` and `/minimapnative`, the former name's commands, still work.
 

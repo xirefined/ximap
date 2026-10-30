@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.26.9 (2026-10-30)
+
+- ximap tells you in the chat when a newer release is out: it asks GitHub for the latest release at most once a day
+  (only before you're in game, or behind a zone's loading screen, so it's never seen), and says so once in game.
+  Nothing is downloaded. `/xm update` shows what it found; `on`, `off`, `now`. The same `xiupdate.lua` as the rest of
+  the suite, packed beside ximap's Lua.
+
 ## 0.26.8 (2026-10-30)
 
 - The dots are solid at full opacity: the game's orbs are partly see-through in their own pictures, and the map

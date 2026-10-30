@@ -29,6 +29,7 @@
 *   /xm points on | off       the game's map points (home points, survival guides, zone changes)
 *   /xm follow on | off       the game's own map screen: your marker kept live while it is open
 *   /xm party on | off | <RRGGBB>    the party's and alliance's dots (players and trusts), in a colour of their own (or /xm trusts)
+*   /xm update on | off | now  the check for a newer release on GitHub (once a day; told in the chat), or now
 *   /xm shiftdrag on | off    Shift + drag moves the map, the settings window closed
 *   /xm perf                  ximap's time a frame, measured for ten seconds
 *   /xm on | off              ximap on or off (off: the plugin draws its map itself again)
@@ -39,7 +40,7 @@
 
 addon.name      = 'ximap';
 addon.author    = 'petreman';
-addon.version   = '0.26.8';
+addon.version   = '0.26.9';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = 'https://github.com/petreman/ximap';
 
@@ -53,6 +54,7 @@ local plugin   = require 'mmn_plugin';
 local ui       = require 'mmn_ui';
 local buttons  = require 'mmn_buttons';
 local track    = require 'mmn_track';
+local update   = require 'xiupdate';               -- (the suite's: a newer release on GitHub told in the chat, once)
 
 ffi.cdef[[
     int mmn_install(void* dev);
@@ -587,6 +589,7 @@ local function migrate()
 end
 
 ashita.events.register('load', 'mmn_load', function ()
+    update.start('petreman/ximap');
     s = settings.load(defaults);
     migrate();
     settings.register('settings', 'mmn_settings_update', function (n) if (n ~= nil) then s = n; migrate(); sent = {}; control.resend(); end end);
@@ -678,6 +681,7 @@ local function qpc() if (not has_qpc) then return os.clock() * 1e6; end ffi.C.Qu
 local function qpf() if (not has_qpc) then return 1e6; end local f = ffi.new('int64_t[1]'); ffi.C.QueryPerformanceFrequency(f); return tonumber(f[0]); end
 local present;
 ashita.events.register('d3d_present', 'mmn_present', function ()
+    update.step();
     if (perf == nil) then present(); return; end
     local t0 = qpc(); present(); local d = qpc() - t0;
     perf.lua = perf.lua + d; perf.n = perf.n + 1; if (d > perf.max) then perf.max = d; end
@@ -867,6 +871,7 @@ ashita.events.register('command', 'mmn_command', function (e)
     e.blocked = true;
     if (cmd == '/mmn' or cmd == '/minimapnative') then say(('%s is an old name: ximap\'s commands are /ximap and /xm.'):fmt(cmd)); end
     local c, v = (args[2] or ''):lower(), args[3];
+    if (update.command({ c, v and v:lower() }, say)) then return; end   -- (/xm update [on | off | now])
     if (c == '') then ui.open[1] = not ui.open[1];
     elseif (c == 'status') then for _, l in ipairs(status_lines()) do say(l); end
     elseif (c == 'on' or c == 'off') then s.on = c == 'on'; save(); say(s.on and 'On.' or 'Off: the plugin draws its map itself.');
@@ -914,5 +919,5 @@ ashita.events.register('command', 'mmn_command', function (e)
     elseif (c == 'text' and tonumber(v)) then s.text_size = math.max(0.4, math.min(2, tonumber(v))); save();
     elseif (c == 'compass' and (v == 'on' or v == 'off' or v == 'north')) then s.compass = v ~= 'off'; s.compass_north = v == 'north'; save();
     elseif (c == 'title' and v ~= nil) then s.title = v == 'none' and '' or table.concat(args, ' ', 3):gsub('[^%a ]', ''); save();
-    else say('/xm, /xm status, /xm on | off, /xm size <n>, /xm height <n> | square, /xm pad <n>, /xm title <word> | none, /xm radius <n>, /xm vignette <0..1>, /xm border <RRGGBB> | off, /xm turn north | me | camera, /xm buttons on | off, /xm compass on | north | off | replace | keep, /xm frame <0..1>, /xm text <0.4..2>, /xm effect game | fade | instant, /xm time on | off, /xm place on | off, /xm moon on | off, /xm zone on | off, /xm zonepad <n> | -1, /xm zonewrap on | off, /xm trackdist on | off, /xm points on | off, /xm follow on | off, /xm party on | off | <RRGGBB>, /xm shiftdrag on | off, /xm perf, /xm big'); end
+    else say('/xm, /xm status, /xm on | off, /xm size <n>, /xm height <n> | square, /xm pad <n>, /xm title <word> | none, /xm radius <n>, /xm vignette <0..1>, /xm border <RRGGBB> | off, /xm turn north | me | camera, /xm buttons on | off, /xm compass on | north | off | replace | keep, /xm frame <0..1>, /xm text <0.4..2>, /xm effect game | fade | instant, /xm time on | off, /xm place on | off, /xm moon on | off, /xm zone on | off, /xm zonepad <n> | -1, /xm zonewrap on | off, /xm trackdist on | off, /xm points on | off, /xm follow on | off, /xm party on | off | <RRGGBB>, /xm update on | off | now, /xm shiftdrag on | off, /xm perf, /xm big'); end
 end);

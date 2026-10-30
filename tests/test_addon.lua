@@ -594,6 +594,11 @@ do   -- no map from the plugin (a zone whose map you have not found): the empty 
     check('the plugin drawing again: no empty map', empty_sent[1] == 0)
     check('... and the tracking back on the mapping learned on the plugin\'s map', package.loaded['mmn_track'].exact == nil)
 end
+do   -- the suite's update check (xiupdate.lua): its command answered here, never reaching ximap's own
+    said = ''
+    events.command({ command = '/xm update', blocked = false })
+    check('/xm update: the check\'s state said (xiupdate)', said:find('Update check', 1, true) ~= nil and not said_usage())
+end
 do   -- replacing the compass: the menus still followed (the big map hides on the game's map screen)
     local ctl = package.loaded['mmn_control']
     compass_seen = 1.0

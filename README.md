@@ -33,8 +33,8 @@ A minimap that looks like it belongs in FINAL FANTASY XI: the Minimap plugin's m
 ## Update
 
 Extract the new zip over your `addons\ximap` folder, then `/addon reload ximap`. Your settings are kept, in
-`ashita\config\addons\ximap`. Coming from minimapnative (ximap's former name)? Load ximap instead: your settings are
-copied over once.
+`ashita\config\addons\ximap`. ximap tells you in the chat when a newer release is out (it checks GitHub once a day);
+`/xm update off` turns the check off. Coming from minimapnative (its former name)? Load ximap instead.
 
 ## Use
 
