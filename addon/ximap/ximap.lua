@@ -40,7 +40,7 @@
 
 addon.name      = 'ximap';
 addon.author    = 'petreman';
-addon.version   = '0.26.10';
+addon.version   = '0.26.11';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = 'https://github.com/petreman/ximap';
 
@@ -297,13 +297,7 @@ end
 local sent_zoom = nil;
 -- (shown: open, and not while the game's own map screen is)
 local dot_kinds = nil;                         -- (the plugin's colours for monsters, NPCs, players: RGB)
--- no word from the server for a while: disconnected (the game then shows its error, its own windows gone, and the
--- plugin stops drawing: ximap's window and its big map stayed over the error, the empty map in them). It sends
--- something several times a second while you play, so 15 s of nothing is not a slow moment; both maps hidden till
--- the next word
-local heard, LOST = os.clock(), 15;
-local function lost() return os.clock() - heard > LOST; end
-local function big_shown() return big and not control.map_open() and not lost(); end
+local function big_shown() return big and not control.map_open(); end
 -- no map from the plugin (its "hide unknown maps" on, it draws nothing in a zone whose map you have not found; or the
 -- zone has none): after half a second of none, the DLL draws an empty map in its place, so that the window stays (and,
 -- replacing the compass, the only compass there is). The dots the plugin would draw are found here (the entities the
@@ -381,7 +375,7 @@ local function empty_dots()
     lib.mmn_empty_dots(n, ed_uv, ed_kind, kind_a('monsters', o.monsters), kind_a('npcs', o.npcs), kind_a('players', o.players));
 end
 local function empty_update()
-    local want = s.on and plugin.loaded() and not st.map and (zone or 0) ~= 0 and os.clock() - zoned_at > 3 and not lost();
+    local want = s.on and plugin.loaded() and not st.map and (zone or 0) ~= 0 and os.clock() - zoned_at > 3;
     if (not want) then nomap_since = nil; else nomap_since = nomap_since or os.clock(); end
     st.empty = want and os.clock() - nomap_since > 0.5;
     track.exact = st.empty and { a = 1 / EMPTY_CELL, b = 0, c = -1 / EMPTY_CELL, d = 0 } or nil;
@@ -514,6 +508,8 @@ local function status_lines()
         or st.empty and 'No map from the plugin here (you have not found this zone\'s map, or it has none): an empty map in its place.'
         or 'No map drawn by the plugin yet (hidden, loading, or the plugin is off).';
     out[#out + 1] = ('Window type %d (the one the game\'s windows are drawn in).'):fmt(st.type or 1);
+    local mn = control.menu_name() or '';          -- (the game's window in front, by its name: what a rule would follow)
+    out[#out + 1] = mn ~= '' and ('The game\'s window in front: %s.'):fmt(mn) or 'No game window in front.';
     if (hidden.why ~= nil) then
         out[#out + 1] = hidden.since ~= nil and ('Hidden now (%.1f s) by %s.'):fmt(os.clock() - hidden.since, hidden.why)
             or ('Last hidden %d s ago, for %.1f s, by %s.'):fmt(os.time() - (hidden.at or os.time()), hidden.long or 0, hidden.why);
@@ -664,7 +660,6 @@ ashita.events.register('unload', 'mmn_unload', function ()
 end);
 
 ashita.events.register('packet_in', 'mmn_packet_in', function (e)
-    heard = os.clock();                          -- (word from the server: not disconnected)
     if (s == nil) then return; end
     track.packet_in(e);
     if (e.id == control.ZONE_OUT or e.id == control.ZONE_IN) then zoned_at = os.clock(); end
@@ -715,15 +710,13 @@ present = function ()
         by = off and 0 or lib.mmn_compass_seen();   -- frame as the compass, and the map is not faded here)
         if (m ~= 'fade') then by = off and 0 or 1; end
     end
-    local gone = lost();                         -- (disconnected: hidden, whatever the rules or the settings window)
-    if (gone) then by = 0; end
     -- (as the game's windows: in the DLL, told here whether it is wanted shown (replacing the compass, the DLL decides by
     -- the compass), the plugin's map kept drawn while it closes)
     local effect = m == 'game';
     local hold = effect and lib.mmn_effect_step() > 0.001;
     -- (shown while the settings window is open, whatever the rules: it shows what is being set)
     -- (the big map open: the plugin's map kept drawn, the small map still as its rules say, by the window's fade)
-    local fade = control.update(s, ui.open[1] and not s.replace_compass and not gone, m ~= 'fade' or s.replace_compass, by, hold or big);
+    local fade = control.update(s, ui.open[1] and not s.replace_compass, m ~= 'fade' or s.replace_compass, by, hold or big);
     sync_zoom();
     lib.mmn_effect(effect and 1 or 0, fade > 0.5 and 1 or 0);
     apply_config((effect and hold) and 1 or fade);
@@ -731,10 +724,10 @@ present = function ()
     -- (why it last went, for /xm status: what hid it, and for how long)
     local ev = control.in_event();
     local fight = s.replace_compass and not ev and control.engaged();
-    local up = not gone and (s.replace_compass and (not ev and not fight and lib.mmn_compass_seen() > 0.5) or (not s.replace_compass and fade > 0.5));
+    local up = s.replace_compass and (not ev and not fight and lib.mmn_compass_seen() > 0.5) or (not s.replace_compass and fade > 0.5);
     if (not up and hidden.since == nil) then
         hidden.since = os.clock();
-        hidden.why = gone and ('no word from the server for %d s (disconnected)'):fmt(LOST) or ev and 'the game\'s event flag (a cutscene or other event)' or fight and 'in battle (the battle\'s commands are in the compass\'s place)'
+        hidden.why = ev and 'the game\'s event flag (a cutscene or other event)' or fight and 'in battle (the battle\'s commands are in the compass\'s place)'
             or (s.replace_compass and 'the game\'s compass went' or ('its rules' .. ((control.menu_name() or '') ~= '' and (' (menu ' .. control.menu_name() .. ')') or '')));
         hidden.long = nil;
     elseif (up and hidden.since ~= nil) then
@@ -881,26 +874,73 @@ ashita.events.register('command', 'mmn_command', function (e)
     if (cmd == '/mmn' or cmd == '/minimapnative') then say(('%s is an old name: ximap\'s commands are /ximap and /xm.'):fmt(cmd)); end
     local c, v = (args[2] or ''):lower(), args[3];
     if (update.command({ c, v and v:lower() }, say)) then return; end   -- (/xm update [on | off | now])
+    -- (the settings a command sets, each said back once set; a value it does not take says what it takes, nothing set)
+    local function num(key, name, lo, hi, int, unit)
+        local n = tonumber(v);
+        if (n == nil or n ~= n or n < lo or n > hi or (int and n ~= math.floor(n))) then
+            say(('%s takes %s from %s to %s.'):fmt(name, int and 'a whole number' or 'a number', tostring(lo), tostring(hi))); return false;
+        end
+        s[key] = n; save(); say(('%s: %s%s.'):fmt(name, tostring(n), unit or '')); return true;
+    end
+    local function onoff(key, name, on_says, off_says)
+        if (v ~= 'on' and v ~= 'off') then say(('%s takes on or off.'):fmt(name)); return; end
+        s[key] = v == 'on'; save(); say(('%s: %s.'):fmt(name, s[key] and (on_says or 'on') or (off_says or 'off')));
+    end
+    local ONOFF = { buttons = { 'buttons', 'The zoom buttons' }, zone = { 'zone_name', "The zone's name" }, shiftdrag = { 'shift_drag', 'Shift + drag' },
+                    zonewrap = { 'zone_wrap', "A long zone name wrapped" }, trackdist = { 'track_distance', "The tracked target's distance" },
+                    follow = { 'map_follow', "Your marker on the game's map screen" }, time = { 'label_time', 'The time' },
+                    place = { 'label_place', 'The place' }, moon = { 'label_moon', "The moon's phase" } };
     if (c == '') then ui.open[1] = not ui.open[1];
     elseif (c == 'status') then for _, l in ipairs(status_lines()) do say(l); end
     elseif (c == 'on' or c == 'off') then s.on = c == 'on'; save(); say(s.on and 'On.' or 'Off: the plugin draws its map itself.');
-    elseif ((c == 'size' or c == 'pad') and tonumber(v)) then s[c] = math.max(c == 'size' and 40 or 0, math.floor(tonumber(v))); save();
-    elseif (c == 'height' and tonumber(v)) then s.height = math.max(40, math.floor(tonumber(v))); s.square = false; save();
-    elseif (c == 'square') then s.square = true; save();
-    elseif (c == 'radius' and tonumber(v)) then s.radius = math.max(0, tonumber(v)); save();
-    elseif (c == 'vignette' and tonumber(v)) then s.vignette = math.max(0, math.min(1, tonumber(v))); save();
-    elseif (c == 'border' and v ~= nil) then
-        if (v == 'off') then s.border = false; elseif (hex_color(v)) then s.border = true; s.border_color = v:gsub('^#', ''):upper(); end
-        save();
-    elseif (c == 'turn' and (v == 'north' or v == 'me' or v == 'camera')) then s.turn = v; save();
-    elseif (c == 'buttons' and (v == 'on' or v == 'off')) then s.buttons = v == 'on'; save();
-    elseif (c == 'compass' and (v == 'replace' or v == 'keep')) then s.replace_compass = v == 'replace'; save();
-    elseif (c == 'frame' and tonumber(v)) then s.window_opacity = math.max(0, math.min(1, tonumber(v))); save();
-    elseif ((c == 'time' or c == 'place' or c == 'moon') and (v == 'on' or v == 'off')) then s['label_' .. c] = v == 'on'; save();
+    elseif (c == 'size') then num('size', "The map's size", 40, 260, true, ' interface units');
+    elseif (c == 'pad') then num('pad', 'The padding', 0, 40, true, ' interface units');
+    elseif (c == 'height' and v ~= nil and v:lower() == 'square') or c == 'square' then s.square = true; save(); say("The map: square (its height its width).");
+    elseif (c == 'height') then if (num('height', "The map's height", 40, 260, true, ' interface units')) then s.square = false; save(); end
+    elseif (c == 'radius') then num('radius', "The map's corner radius", 0, math.floor(math.min(s.size, s.square == false and (s.height or s.size) or s.size) / 2), true, ' (half the map: round)');
+    elseif (c == 'vignette') then num('vignette', 'The vignette', 0, 1);
+    elseif (c == 'frame') then num('window_opacity', "The window's opacity", 0, 1);
+    elseif (c == 'text') then num('text_size', 'The text size', 0.4, 2, false, " times the game's");
+    elseif (c == 'zonepad') then
+        if (tonumber(v) == -1) then s.zone_pad = -1; save(); say("The zone name's padding: the window's.");
+        else num('zone_pad', "The zone name's padding", 0, 40, true, ' interface units (-1: the window\'s)'); end
+    elseif (c == 'border') then
+        local h = v and v:gsub('^#', '') or '';
+        if (v == 'off') then s.border = false; save(); say('The border: off.');
+        elseif (#h == 6 and hex_color(h)) then s.border = true; s.border_color = h:upper(); save(); say(('The border: %s.'):fmt(s.border_color));
+        else say('The border takes a colour as RRGGBB (as 00ff00), or off.'); end
+    elseif (c == 'turn') then
+        if (v == 'north' or v == 'me' or v == 'camera') then s.turn = v; save(); say(('The map: %s.'):fmt(({ north = 'north up', me = 'turned with you', camera = 'turned with the camera' })[v]));
+        else say('The map\'s turn takes north, me or camera.'); end
+    elseif (c == 'compass' and (v == 'replace' or v == 'keep')) then
+        s.replace_compass = v == 'replace'; save(); say(s.replace_compass and "The map: in the game's compass's place, instead of it." or "The game's compass: kept, the map where you put it.");
+    elseif (c == 'compass') then
+        if (v == 'on' or v == 'off' or v == 'north') then s.compass = v ~= 'off'; s.compass_north = v == 'north'; save(); say(('The compass letters: %s.'):fmt(({ on = 'all four', north = 'N only', off = 'none' })[v]));
+        else say('/xm compass takes on, north or off (the letters), or replace or keep (the game\'s compass).'); end
+    elseif (c == 'effect') then
+        if (v == 'game' or v == 'fade' or v == 'instant') then s.show_motion = v; save(); say(('Opening and closing: %s.'):fmt(({ game = "as the game's windows", fade = 'fading', instant = 'at once' })[v]));
+        else say('Opening and closing takes game, fade or instant.'); end
+    elseif (ONOFF[c] ~= nil) then onoff(ONOFF[c][1], ONOFF[c][2]);
+    elseif (c == 'points') then
+        if (v == 'dump') then                    -- (a diagnosis: where the map points are, or are not, found)
+            local path = dir .. '\\pointsdump.txt';
+            local o = track.points_dump(lib, path, zone);
+            if (o ~= nil) then for i = 1, math.min(#o, 6) do say(o[i]); end say('Written to ' .. path .. '.'); end
+        elseif (v == 'on' or v == 'off') then onoff('map_points', "The game's map points");
+        else num('points_opacity', "The map points' opacity", 0, 1); end
+    elseif (c == 'party' or c == 'trusts') then   -- (the party's dots, and their colour)
+        local h = v and v:gsub('^#', '') or '';
+        if (v == 'on' or v == 'off') then onoff('trust_dots', "The party's dots");
+        elseif (#h == 6 and hex_color(h)) then s.trust_color = h:upper(); save(); say(("The party's dots: %s."):fmt(s.trust_color));
+        else say("/xm party takes on, off or a colour as RRGGBB."); end
+    elseif (c == 'title') then
+        local t = v == nil and '' or v == 'none' and '' or table.concat(args, ' ', 3):gsub('[^%a ]', '');
+        if (v == nil) then say('/xm title takes a word (letters and spaces, up to 23), or none.');
+        elseif (#t > 23) then say(('The title takes up to 23 letters and spaces (that one has %d).'):fmt(#t));
+        else s.title = t; save(); say(t == '' and 'The title: none.' or ('The title: %s.'):fmt(t)); end
     elseif (c == 'perf' and lib ~= nil) then
         lib.mmn_prof(1); perf = { t0 = os.clock(), lua = 0, max = 0, n = 0 };
         say('Measuring for ten seconds: play as usual (open menus, move about).');
-    elseif (c == 'zone' and (v == 'on' or v == 'off')) then s.zone_name = v == 'on'; save();
     elseif (c == 'big' and lib ~= nil) then big = not big;   -- (the big map, open or closed)
     elseif (c == 'zonetrace' and lib ~= nil) then       -- (a diagnosis: the next zoning's draws in the compass's place)
         local path = dir .. '\\zonetrace.txt';
@@ -911,22 +951,5 @@ ashita.events.register('command', 'mmn_command', function (e)
     elseif (c == 'trace' and lib ~= nil) then           -- (a diagnosis: 5 seconds of the plugin's map as read, the big map open)
         local path = dir .. '\\trace.txt';
         if (lib.mmn_trace(path, 600) ~= 0) then say('Tracing the big map for 600 frames (open it, and move) to ' .. path .. '.'); end
-    elseif (c == 'shiftdrag' and (v == 'on' or v == 'off')) then s.shift_drag = v == 'on'; save();
-    elseif (c == 'zonewrap' and (v == 'on' or v == 'off')) then s.zone_wrap = v == 'on'; save();
-    elseif (c == 'trackdist' and (v == 'on' or v == 'off')) then s.track_distance = v == 'on'; save();
-    elseif (c == 'points' and (v == 'on' or v == 'off')) then s.map_points = v == 'on'; save();
-    elseif (c == 'points' and tonumber(v) ~= nil) then s.points_opacity = math.max(0, math.min(1, tonumber(v))); save();   -- (their opacity)
-    elseif (c == 'points' and v == 'dump') then          -- (a diagnosis: where the map points are, or are not, found)
-        local path = dir .. '\\pointsdump.txt';
-        local o = track.points_dump(lib, path, zone);
-        if (o ~= nil) then for i = 1, math.min(#o, 6) do say(o[i]); end say('Written to ' .. path .. '.'); end
-    elseif (c == 'follow' and (v == 'on' or v == 'off')) then s.map_follow = v == 'on'; save();
-    elseif ((c == 'party' or c == 'trusts') and (v == 'on' or v == 'off')) then s.trust_dots = v == 'on'; save();   -- (the party's dots, and their colour)
-    elseif ((c == 'party' or c == 'trusts') and hex_color(v) ~= nil and #v:gsub('^#', '') == 6) then s.trust_color = v:gsub('^#', ''):upper(); save();
-    elseif (c == 'zonepad' and tonumber(v)) then s.zone_pad = math.max(-1, math.min(40, tonumber(v))); save();
-    elseif (c == 'effect' and (v == 'game' or v == 'fade' or v == 'instant')) then s.show_motion = v; save();
-    elseif (c == 'text' and tonumber(v)) then s.text_size = math.max(0.4, math.min(2, tonumber(v))); save();
-    elseif (c == 'compass' and (v == 'on' or v == 'off' or v == 'north')) then s.compass = v ~= 'off'; s.compass_north = v == 'north'; save();
-    elseif (c == 'title' and v ~= nil) then s.title = v == 'none' and '' or table.concat(args, ' ', 3):gsub('[^%a ]', ''); save();
     else say('/xm, /xm status, /xm on | off, /xm size <n>, /xm height <n> | square, /xm pad <n>, /xm title <word> | none, /xm radius <n>, /xm vignette <0..1>, /xm border <RRGGBB> | off, /xm turn north | me | camera, /xm buttons on | off, /xm compass on | north | off | replace | keep, /xm frame <0..1>, /xm text <0.4..2>, /xm effect game | fade | instant, /xm time on | off, /xm place on | off, /xm moon on | off, /xm zone on | off, /xm zonepad <n> | -1, /xm zonewrap on | off, /xm trackdist on | off, /xm points on | off, /xm follow on | off, /xm party on | off | <RRGGBB>, /xm update on | off | now, /xm shiftdrag on | off, /xm perf, /xm big'); end
 end);

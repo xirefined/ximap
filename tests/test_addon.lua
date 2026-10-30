@@ -343,8 +343,8 @@ do
     check('... closed again: hidden again', cfg.alpha < 0.01)
     ctl.menu_stand_in = nil; settle()
 end
-events.command({ command = '/xm text 5', blocked = false }); events.d3d_present()
-check('/xm text 5: no larger than 2', cfg.textk == 2)
+do local k = cfg.textk; events.command({ command = '/xm text 5', blocked = false }); events.d3d_present()
+check('/xm text 5: refused (it takes 0.4 to 2), the size as it was', cfg.textk == k and said:find('from 0.4 to 2', 1, true) ~= nil) end
 events.command({ command = '/xm moon on', blocked = false }); events.d3d_present()
 check('/xm moon on: the moon sent, 0..100', cfg.moon and cfg.moon[1] == 1 and cfg.moon[2] >= 0 and cfg.moon[2] <= 100)
 do                                               -- the moon's phase: full at the cycle's start, new halfway (Vana'diel days)
@@ -442,8 +442,8 @@ do
     events.command({ command = '/xm status', blocked = false }); print = rp
     check('/xm status: the last time it hid, and why', all:find('Last hidden', 1, true) ~= nil and all:find('by its rules', 1, true) ~= nil)
 end
-events.command({ command = '/xm text 0.1', blocked = false }); events.d3d_present()
-check('/xm text 0.1: no smaller than 0.4', math.abs(cfg.textk - 0.4) < 1e-6)
+events.command({ command = '/xm text 0.4', blocked = false }); events.d3d_present()
+check('/xm text 0.4: its smallest, set', math.abs(cfg.textk - 0.4) < 1e-6)
 -- the compass replaced: the line in the window, placed and shown as the compass, whatever the rules
 compass_seen = 1.0
 events.command({ command = '/xm compass replace', blocked = false })
@@ -594,19 +594,34 @@ do   -- no map from the plugin (a zone whose map you have not found): the empty 
     check('the plugin drawing again: no empty map', empty_sent[1] == 0)
     check('... and the tracking back on the mapping learned on the plugin\'s map', package.loaded['mmn_track'].exact == nil)
 end
-do   -- disconnected (no word from the server for 15 s; the game shows its error): both maps hidden, the settings window
-     -- open or not; back with the next packet
+do   -- a quiet server (no packet for 20 s, as on the test server standing still): the maps stay (0.26.10 hid them)
     events.command({ command = '/xm big', blocked = false }); tick()
     local open = big_sent[1] == 1
     local real_clock = os.clock
     local ahead = 0
     os.clock = function () return real_clock() + ahead end
     ahead = 20; tick(); tick()
-    check('disconnected: the window hidden and the big map closed', open and big_sent[1] == 0 and cfg.alpha == 0)
-    events.packet_in({ id = 0x01F, data = string.rep('\0', 0x40) }); tick()
-    check('... a packet again: the big map back', big_sent[1] == 1)
+    check('no packet for 20 s: the big map still open', open and big_sent[1] == 1)
     -- (the clock left 20 s ahead: put back, the addon's timers would wait 20 s)
     events.command({ command = '/xm big', blocked = false }); tick()
+end
+do   -- the setting commands: each said back once set; a value it does not take says what it takes, and sets nothing
+    local function cmd(c) said = ''; events.command({ command = c, blocked = false }); return said end
+    local size = settings_obj.size
+    check('/xm size 120: set and said', cmd('/xm size 120'):find("size: 120", 1, true) ~= nil and settings_obj.size == 120)
+    check('/xm size 0: what it takes said, nothing set', cmd('/xm size 0'):find('from 40 to 260', 1, true) ~= nil and settings_obj.size == 120)
+    check('/xm size 1e309, abc: the same', cmd('/xm size 1e309'):find('from 40', 1, true) ~= nil and cmd('/xm size abc'):find('from 40', 1, true) ~= nil and not said_usage())
+    check('/xm height square: square', cmd('/xm height square'):find('square', 1, true) ~= nil and settings_obj.square == true and not said_usage())
+    check('/xm height 80: set, no longer square', cmd('/xm height 80'):find('height: 80', 1, true) ~= nil and settings_obj.square == false)
+    cmd('/xm square')
+    check('/xm vignette 1.5: refused', cmd('/xm vignette 1.5'):find('from 0 to 1', 1, true) ~= nil)
+    check('/xm border zzzzzz, 12345: refused; #00ff00: set', cmd('/xm border zzzzzz'):find('RRGGBB', 1, true) ~= nil and cmd('/xm border 12345'):find('RRGGBB', 1, true) ~= nil
+          and cmd('/xm border #00ff00'):find('00FF00', 1, true) ~= nil)
+    cmd('/xm border off')
+    check('/xm title of 45 letters: refused', cmd('/xm title ' .. string.rep('abcde ', 8)):find('up to 23', 1, true) ~= nil)
+    check('/xm zonepad -1: the window\'s; -2: refused', cmd('/xm zonepad -1'):find("window's", 1, true) ~= nil and cmd('/xm zonepad -2'):find('from 0 to 40', 1, true) ~= nil)
+    check('/xm buttons maybe: refused', cmd('/xm buttons maybe'):find('on or off', 1, true) ~= nil)
+    cmd('/xm size ' .. size); cmd('/xm vignette 0.5')
 end
 do   -- the suite's update check (xiupdate.lua): its command answered here, never reaching ximap's own
     said = ''

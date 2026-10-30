@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.26.11 (2026-10-30)
+
+- 0.26.10's disconnect check is gone: it hid the maps in plain play, the server sending nothing for 15 s and more to
+  someone standing still in a quiet zone. `/xm status` now names the game's window in front, so the disconnect error's
+  can be learned and followed instead.
+- Every setting command says what it set ("The map's size: 120 interface units."), and a value it doesn't take says
+  what it takes ("The map's size takes a whole number from 40 to 260."), setting nothing: they were silent, out of
+  range values quietly clamped, and a word where a number goes printed the whole help. The ranges are the settings
+  window's.
+- `/xm height square` works (as `/xm square`).
+
 ## 0.26.10 (2026-10-30)
 
 - Disconnected, the maps hide: with no word from the server for 15 s (the game then shows its "no response" error,

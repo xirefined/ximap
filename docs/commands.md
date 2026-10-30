@@ -27,7 +27,7 @@ cycle, and Start opens the big map.
 | `/xm compass replace`, `/xm compass keep` | Put the map in the compass's place, or keep the compass |
 | `/xm compass on`, `north`, `off` | The compass letters on the map's edge: all four, N only, or none |
 | `/xm size <n>` | The map's size (its width) |
-| `/xm height <n>`, `/xm square` | The map's height apart from its width, or square again |
+| `/xm height <n>`, `/xm square` (or `/xm height square`) | The map's height apart from its width, or square again |
 | `/xm pad <n>` | The room around the map |
 | `/xm title <word>` | The window's title (`none` for none) |
 | `/xm frame <0..1>` | The window's own opacity (0: no window, only the map and what's in it) |
