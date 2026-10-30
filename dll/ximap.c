@@ -1298,9 +1298,16 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
         if (as_dot && x1 - x0 > 1e-4f) k *= dot_w / (x1 - x0);       /* (the target's: a dot's size) */
         if (kind >= 0) k *= (float)OX / OXI;                         /* (the picture's margin: the orb the dot's size) */
         else if (pass == 0) { float w = (x1 - x0) * k; k *= w > 0.01f ? (w + 2 * g_dot_ol) / w : 1; }
+        /* (a dot's picture upright, however the map turns (as my ball): only its place turns with the map. Its quad made
+         * again square about its middle, its side as the plugin's (from a corner's distance, however the plugin turned
+         * it), its corners the strip's (0 top left, 1 top right, 2 bottom left, 3 bottom right)) */
+        int upright = (dot[i] || as_dot) && quad && nv == 4 && r->stride >= 28;
+        float hs = 0;
+        if (upright) { const float *q0 = (const float *)(f->v + r->off); hs = hypotf(q0[0] / sx - mx, q0[1] / sy - my) / 1.41421356f * k; }
         for (UINT o = 0; o < r->bytes; o += r->stride) {
             float *q = (float *)(buf + o), dx = (q[0] - mx) * k, dy = (q[1] - my) * k;
-            q[0] = (nx + dx * p->c + dy * p->s) * g_okx; q[1] = (ny - dx * p->s + dy * p->c) * g_oky;
+            if (upright) { int j = o / r->stride; q[0] = (nx + ((j & 1) ? hs : -hs)) * g_okx; q[1] = (ny + ((j & 2) ? hs : -hs)) * g_oky; }
+            else { q[0] = (nx + dx * p->c + dy * p->s) * g_okx; q[1] = (ny - dx * p->s + dy * p->c) * g_oky; }
             if (pass == 0) { DWORD *c = (DWORD *)(buf + o + 16); *c &= 0xff000000u; }   /* (black, as see-through as the dot) */
             if (g_marks_alpha < 0.999f && r->stride >= 20) { DWORD *c = (DWORD *)(buf + o + 16); *c = (*c & 0xffffff) | (DWORD)((*c >> 24) * g_marks_alpha + 0.5f) << 24; }
         }
@@ -1331,11 +1338,12 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
         if (kind >= 0) for (UINT o = 0; o < r->bytes; o += r->stride) {   /* (the picture over the whole quad; an orb white under it) */
             DWORD *c = (DWORD *)(buf + o + 16); float *q = (float *)(buf + o), *q0 = (float *)(f->v + r->off + o);
             if (pass == 1 && kind < 3) *c |= 0xffffff;
-            q[5] = q0[0] / sx > mx ? 1.0f : 0.0f; q[6] = q0[1] / sy > my ? 1.0f : 0.0f;
+            int j = o / r->stride;               /* (upright: the corner by its place in the strip, as placed above) */
+            q[5] = upright ? (float)(j & 1) : q0[0] / sx > mx ? 1.0f : 0.0f; q[6] = upright ? (float)((j >> 1) & 1) : q0[1] / sy > my ? 1.0f : 0.0f;
         }
         if (as_dot && kind < 0)                  /* (the plugin's own dot: its picture over the whole quad, as its dots) */
-            for (UINT o = 0; o < r->bytes; o += r->stride) { float *q = (float *)(buf + o), *q0 = (float *)(f->v + r->off + o);
-                q[5] = q0[0] / sx > mx ? 1.0f : 0.0f; q[6] = q0[1] / sy > my ? 1.0f : 0.0f; }
+            for (UINT o = 0; o < r->bytes; o += r->stride) { float *q = (float *)(buf + o), *q0 = (float *)(f->v + r->off + o); int j = o / r->stride;
+                q[5] = upright ? (float)(j & 1) : q0[0] / sx > mx ? 1.0f : 0.0f; q[6] = upright ? (float)((j >> 1) & 1) : q0[1] / sy > my ? 1.0f : 0.0f; }
         int same = last && !memcmp(st, last, sizeof *last) && kind == last_kind;
         if (!same || !quad || r->stride != g_mk_stride || (g_mk_n + 6) * r->stride > sizeof g_mk_list) marks_flush();
         if (!same) {

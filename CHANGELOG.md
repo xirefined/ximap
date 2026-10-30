@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.26.12 (2026-10-30)
+
+- The dots stay upright however the map turns (with you or with the camera), as your own ball does: only their
+  places turn with the map, so their light always comes from the same side. Monsters, NPCs, players and the party,
+  on both maps.
+
 ## 0.26.11 (2026-10-30)
 
 - 0.26.10's disconnect check is gone: it hid the maps in plain play, the server sending nothing for 15 s and more to
