@@ -278,14 +278,14 @@ local function tab_map(env, s, plugin)
         if (imgui.ColorEdit3('##mmn_c_trusts', c, ImGuiColorEditFlags_NoInputs or 32)) then
             s.trust_color = ('%02X%02X%02X'):fmt(math.floor(c[1] * 255 + 0.5), math.floor(c[2] * 255 + 0.5), math.floor(c[3] * 255 + 0.5)); env.save();
         end
-        tip('Their colour (by default the pale blue of their names).');
+        tip('Their colour (by default the pale blue of party members\' names).');
         imgui.SameLine();
-        ch, v = check('Trusts##mmn_v_trusts', s.trust_dots ~= false, 'Your trusts on the map, in their own colour (the plugin draws them as NPCs, green). Off: not shown.');
+        ch, v = check('Party and trusts##mmn_v_trusts', s.trust_dots ~= false, 'Your party and alliance on the map, players and trusts, in a colour of their own (the plugin draws trusts as NPCs and players as players). Off: not shown.');
         if (ch) then s.trust_dots = v; env.save(); end
     end
     imgui.Spacing();
     imgui.TextDisabled('Opacity');
-    for _, o in ipairs({ { 'map', 'Map' }, { 'arrow', 'My arrow' }, { 'monsters', 'Monsters' }, { 'npcs', 'NPCs' }, { 'players', 'Players' }, { 'trusts', 'Trusts' } }) do
+    for _, o in ipairs({ { 'map', 'Map' }, { 'arrow', 'My arrow' }, { 'monsters', 'Monsters' }, { 'npcs', 'NPCs' }, { 'players', 'Players' }, { 'trusts', 'Party and trusts' } }) do
         ch, v = fslider(o[2] .. '##mmn_o_' .. o[1], s.opacity[o[1]] or 1, 0, 1, '%.2f', 'How see-through, 0 to 1 (the window\'s own is under Window).');
         if (ch) then s.opacity[o[1]] = v; env.save(); env.resend(); end
     end

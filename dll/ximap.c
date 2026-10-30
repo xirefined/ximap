@@ -879,13 +879,15 @@ static float g_dot_k = 1, g_arrow_k = 1, g_dot_ol = 0;
  * (markred, markgree, markblue, from its files: hdui's HD ones where hdui is loaded). Which a dot is, by its colour:
  * the plugin's colour for each (RGB) */
 static int g_orbs; static DWORD g_kind_rgb[4] = { 0, 0, 0, 0xb4f0f0 };  /* (and [3]: the trusts', ximap's own kind) */
-/* the trusts (party members of the game's own, not players; the plugin draws them as NPCs): shown or not, their colour
- * and its alpha, and where each is (map points, as the tracked target's); a plugin's dot where one stands is theirs */
-static int g_trust_on = 1, g_trust_n; static float g_trust_a = 1, g_trust_uv[2 * 6];
+/* the party (its members and the alliance's, trusts and players; the plugin draws them as NPCs or players; called
+ * trusts here, the kind having begun as theirs): shown or not, their colour and its alpha, and where each is (map
+ * points, as the tracked target's); a plugin's dot where one stands is theirs */
+#define NPARTY 17
+static int g_trust_on = 1, g_trust_n; static float g_trust_a = 1, g_trust_uv[2 * NPARTY];
 static maff_t g_tm; static int g_tm_ok;      /* (this draw's map: its map points to the plugin's screen) */
 EXPORT void mmn_trusts(int on, DWORD rgb, float alpha, int n, const float *uv) {
     g_trust_on = on; g_kind_rgb[3] = rgb & 0xffffff; g_trust_a = alpha < 0 ? 0 : alpha > 1 ? 1 : alpha;
-    g_trust_n = n < 0 ? 0 : n > 6 ? 6 : n;
+    g_trust_n = n < 0 ? 0 : n > NPARTY ? NPARTY : n;
     for (int i = 0; i < 2 * g_trust_n; i++) g_trust_uv[i] = uv[i];
 }
 /* a trust within w (the dot's width) of the plugin's screen point x, y (canvas texels) */
@@ -1155,8 +1157,8 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
         /* (a dot as the game's orb: its texture over the whole quad, white under it (black for its outline)) */
         int kind = -1;
         DWORD rc = *(const DWORD *)(f->v + r->off + 16);
-        /* (a trust's dot (the plugin draws it as an NPC's): the one where a trust stands, in the trust colour, or not
-         * drawn if trusts are hidden; with the orbs, the orb's shape in that colour) */
+        /* (a party member's dot (the plugin draws a trust's as an NPC's, a player's as a player's): the one where a
+         * member stands, in the party's colour, or not drawn if hidden; with the orbs, the orb's shape in that colour) */
         int trust = (dot[i] || as_dot) && trust_at(mx, my, fmaxf(x1 - x0, dot_w));
         if (trust && !g_trust_on) continue;
         if (trust) {

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.26.6 (2026-10-30)
+
+- The trusts' pale-blue dots are now the party's: your party's and alliance's members in your zone, players and trusts
+  alike, share them (the game's own map screen draws none of them, only you: seen in captures on the test server).
+  The setting is "Party and trusts"; `/xm party on | off | <RRGGBB>` (`/xm trusts` still works).
+
 ## 0.26.5 (2026-10-30)
 
 - Trusts get dots of their own: the Minimap plugin draws them as NPCs (green); ximap draws them in the pale blue of
