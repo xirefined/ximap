@@ -38,7 +38,7 @@
 
 addon.name      = 'ximap';
 addon.author    = 'petreman';
-addon.version   = '0.26.3';
+addon.version   = '0.26.4';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = 'https://github.com/petreman/ximap';
 
@@ -297,15 +297,19 @@ local function big_shown() return big and not control.map_open(); end
 local EMPTY_CELL = 20;                           -- (the empty map's square, yalms: the DLL's EMP_CELL; u = x / it, v = -y / it)
 local nomap_since, zoned_at = nil, -10;
 local ed_at, ed_uv, ed_kind = -1, ffi.new('float[1024]'), ffi.new('int[512]');
--- (the entities drawn, found a slice of the game's 2304 a frame (all of them in under half a second): looking at all of
--- them twenty times a second cost the addon some 100 us a frame on the test server, 1.3 ms at worst; those found are
--- looked at again each time the dots are sent, and dropped once no longer drawn)
-local ed_known, ed_cursor, ED_SLICE = {}, 0, 96;
+-- (the entities drawn, found a slice of the game's 2304 at a time, all of them every ED_SWEEP seconds whatever the frame
+-- rate: looking at all of them twenty times a second cost the addon some 100 us a frame on the test server (1.3 ms at
+-- worst), 96 a frame still 64 us at 120 frames a second; those found are looked at again each time the dots are sent,
+-- and dropped once no longer drawn)
+local ed_known, ed_cursor, ed_t, ED_SWEEP = {}, 0, nil, 0.75;
 local function empty_find(e, me)
-    for i = ed_cursor, math.min(ed_cursor + ED_SLICE, 2304) - 1 do
+    local now = os.clock();
+    local n = math.max(1, math.min(2304, math.floor(2304 * math.min(now - (ed_t or now), 0.1) / ED_SWEEP + 0.5)));
+    ed_t = now;
+    for i = ed_cursor, math.min(ed_cursor + n, 2304) - 1 do
         if (i ~= me and bit.band(e:GetRenderFlags0(i) or 0, 0x200) ~= 0) then ed_known[i] = true; end
     end
-    ed_cursor = ed_cursor + ED_SLICE; if (ed_cursor >= 2304) then ed_cursor = 0; end
+    ed_cursor = ed_cursor + n; if (ed_cursor >= 2304) then ed_cursor = 0; end
 end
 local function empty_dots()
     pcall(function ()

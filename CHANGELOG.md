@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.26.4 (2026-10-30)
+
+- The empty map's search for newly drawn entities goes by time, not frames: the whole list every 0.75 s, whatever the
+  frame rate (0.26.3 looked at 96 a frame: at 120 frames a second, twice as often as it needed, 121 us a frame for
+  the addon on the test server against 57 with a map).
+
 ## 0.26.3 (2026-10-30)
 
 - The empty map's dots cost less: the game's entity list was looked at whole (2304 entries) twenty times a second,
