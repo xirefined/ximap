@@ -33,8 +33,10 @@ player_x, player_y = 0, 0
 local entity = setmetatable({ GetLocalPositionX = function (_, i) return i == 1 and player_x or i == 777 and 40 or i == 0x705 and 10 or i == 0x420 and 20 or 0 end,
                               GetLocalPositionY = function (_, i) return i == 1 and player_y or 0 end,
                               -- (a monster drawn at 40, 0: entity 777, for the empty map's dots; the trust 0x705 too)
-                              GetRenderFlags0 = function (_, i) render_calls = (render_calls or 0) + 1; return (i == 777 or (trust_test and (i == 0x705 or i == 0x420))) and 0x200 or 0 end,
-                              GetSpawnFlags = function (_, i) return i == 777 and 0x10 or 0 end },
+                              GetRenderFlags0 = function (_, i) render_calls = (render_calls or 0) + 1; return (i == 777 or i == 778 or (trust_test and (i == 0x705 or i == 0x420))) and 0x200 or 0 end,
+                              GetSpawnFlags = function (_, i) return i == 777 and 0x10 or 0 end,
+                              -- (names: the monster's, the party's; 778, drawn, has none (a zone's hidden helper))
+                              GetName = function (_, i) return i == 777 and 'Leech' or i == 0x705 and 'Kupipi' or i == 0x420 and 'Nahopanho' or '' end },
                             { __index = function () return function () return 0 end end })
 -- (when trust_test is on: a trust in the party (member 1, entity 0x705, drawn at 10, 0) and a player (member 2, entity
 -- 0x420, drawn at 20, 0))
@@ -564,7 +566,7 @@ do   -- no map from the plugin (a zone whose map you have not found): the empty 
     -- (the entity list looked at a slice a frame, not all 2304 of it twenty times a second: it cost 100 us a frame)
     render_calls = 0; for _ = 1, 30 do events.d3d_present() end
     check('... the entities looked for a slice a frame (under 150 of the 2304 a frame)', render_calls / 30 < 150, render_calls)
-    check('... the entities the game draws as its dots (a monster at 40, 0: u 2)', edots_sent and edots_sent[1] == 1 and edots_sent[2] == 2 and edots_sent[3] == 0)
+    check('... the entities the game draws as its dots (a monster at 40, 0: u 2), not one with no name (a hidden helper)', edots_sent and edots_sent[1] == 1 and edots_sent[2] == 2 and edots_sent[3] == 0)
     -- (a target tracked: placed at once by the empty map's own mapping (x / 20, -y / 20), not by the one learned on the
     -- plugin's map, and that one kept as the zone's, untouched by walking on the empty map)
     local kept = settings_obj.track_fit and settings_obj.track_fit['249'] and settings_obj.track_fit['249'].a

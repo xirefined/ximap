@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.26.15 (2026-10-31)
+
+- The empty map leaves out NPCs with no name (or named "none"): a zone's hidden helpers. The Mog Garden, which has
+  no map, was thick with their dots (54 of the 161 entries in its list have no name).
+
 ## 0.26.14 (2026-10-30)
 
 - `/xm report`: what a bug report needs, copied to the clipboard and saved to report.txt: the versions (ximap,
