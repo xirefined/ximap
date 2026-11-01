@@ -357,6 +357,19 @@ def main():
         m = re.search(r'install failed (\d+)', out)
         check('empty map, churn=10: every install worked, the map drawn', m and int(m.group(1)) == 0 and 'shown 1' in out, m and m.group(0))
 
+    def onscreen():
+        # keeping the compass, a place partly off the interface (one saved at another UI scale: x 870 of 1010, the
+        # window some 170 wide): the window moved back inside it, whole, the map with it; one inside left where it is
+        for o, what in ((['x=870', 'y=182', 'size=150'], 'off the right edge'), (['x=-40', 'y=-30', 'size=107'], 'off the top left'),
+                        (['x=400', 'y=500', 'size=107'], 'off the bottom')):
+            L = run(dll, cap, o + ['pad=8', 'forcemap', LABEL, 'zone=Somewhere'])
+            cw, ch = L['canvas'] if L else (0, 0)
+            check('a place %s: the window inside the interface, the map in it' % what,
+                  L and L['windows'] > 0 and L['win'][0] >= 0 and L['win'][1] >= 7 and L['win'][2] <= cw and L['win'][3] <= ch
+                  and L['win'][0] < L['map'][0] and L['map'][0] + L['map'][2] < L['win'][2], L and str((L['win'], L['map'], cw, ch)))
+        A = run(dll, cap, PLACE)
+        check('... a place inside it: where it was set (the map at x 400)', A and abs(A['map'][0] - 400) < 1.01, A and str(A['map']))
+
     def nobig():
         # replacing the compass, the compass not drawn (a menu over it): the small map gone with it, the big map still shown
         nc = named_capture('20261025_212403')
@@ -417,7 +430,7 @@ def main():
             effect_replace, hdui_state, replace]
            + ([with_hdui([HD], 'hdui loaded first'), with_hdui([HD, 'hduiafter'], 'hdui loaded after'),
                with_hdui([HD, 'hduiafter', 'restack'], 'hdui loaded after, ximap back above it'), hdui_line, empty_hdui] if hd else [])
-           + [empty, empty_effect, empty_reload, nobig, zoning, chat, zoomlag] + [churn(o, w) for o, w in (('churn=30', (6, 0)), ('churnstay=20', (26, 20)), ('churnproto=20', (6, 0)))]
+           + [empty, empty_effect, empty_reload, onscreen, nobig, zoning, chat, zoomlag] + [churn(o, w) for o, w in (('churn=30', (6, 0)), ('churnstay=20', (26, 20)), ('churnproto=20', (6, 0)))]
            + ([each(d) for d in all_captures()[:30]] if len(sys.argv) <= 2 else []))
 
     print('all passed' if fails == 0 else '%d failed' % fails)

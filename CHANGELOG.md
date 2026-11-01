@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.26.18 (2026-11-01)
+
+- Keeping the compass, the window is kept whole inside the interface: a place saved at another UI scale (or the window
+  grown by its rows) put it partly off the screen's edge, its title, zone name and buttons cut. The saved place is
+  left as it is; the window is moved in only as it is drawn. (The big map is always in the middle.)
+
 ## 0.26.17 (2026-11-01)
 
 - Replacing the compass, a game window over the map's place (as the "Return to Home Point?" when KO'd) hid the

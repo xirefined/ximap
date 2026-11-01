@@ -2311,6 +2311,16 @@ static void draw_ours_(void) {
             if (i < 0 && !(g_cover[2] > g_cover[0])) continue;
             if (w[0] < X1 - 2 && w[2] > X0 + 2 && w[1] < Y1 - 2 && w[3] > Y0 + 2) { g_alpha = 0; covered = 1; break; }
         }
+    } else if (g_cw > 0 && g_ch > 0) {           /* (where it was set: kept inside the interface, whole (a place saved at
+        * another UI scale, or the window grown by its rows, put it partly off its right edge); the title's letters
+        * reach above its top) */
+        float top = 0.5f + (g_title[0] && g_t[T_TITLE] ? 7 : 0), dx = 0, dy = 0;
+        if (X1 > g_cw - 0.5f) dx = g_cw - 0.5f - X1;
+        if (X0 + dx < 0.5f) dx = 0.5f - X0;
+        if (Y1 > g_ch - 0.5f) dy = g_ch - 0.5f - Y1;
+        if (Y0 + dy < top) dy = top - Y0;
+        dx = roundf(dx); dy = roundf(dy);
+        X0 += dx; X1 += dx; lx0 += dx; lx1 += dx; Y0 += dy; Y1 += dy; p.cx += dx; p.cy += dy;
     }
     g_placed[0] = p.cx - p.hx; g_placed[1] = p.cy - p.hy; g_placed[2] = 2 * p.hx; g_placed[3] = 2 * p.hy;
     g_winrect[0] = X0; g_winrect[1] = Y0; g_winrect[2] = X1; g_winrect[3] = Y1;
