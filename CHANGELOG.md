@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.26.16 (2026-11-01)
+
+- No map in the Mog House or the Mog Garden, where there is nothing to find your way by. Replacing the compass, the
+  window stays with its rows only (the day, the time, the moon, the place), as the only clock there is; no buttons,
+  no big map. Keeping the compass, the window is hidden there. (The Mog House is told by the game's zone-in packet:
+  loading ximap while inside, it is known at the next zoning.)
+
 ## 0.26.15 (2026-10-31)
 
 - The empty map leaves out NPCs with no name (or named "none"): a zone's hidden helpers. The Mog Garden, which has

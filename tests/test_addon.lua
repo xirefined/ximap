@@ -597,6 +597,27 @@ do   -- no map from the plugin (a zone whose map you have not found): the empty 
     check('the plugin drawing again: no empty map', empty_sent[1] == 0)
     check('... and the tracking back on the mapping learned on the plugin\'s map', package.loaded['mmn_track'].exact == nil)
 end
+do   -- the Mog House (the zone-in packet's byte 0x80 is 1) and the Mog Garden (zone 280): no map at all
+    local un = package.loaded.struct.unpack
+    local function zone_in(z, mh)
+        package.loaded.struct.unpack = function (f, d, at) return at == 0x80 + 1 and mh or at == 0x30 + 1 and z or 249 end
+        events.packet_in({ id = package.loaded['mmn_control'].ZONE_IN, data = string.rep('\0', 0x100) })
+        package.loaded.struct.unpack = un
+        tick()
+    end
+    local was = settings_obj.replace_compass
+    events.command({ command = '/xm compass replace', blocked = false })
+    zone_in(249, 1)
+    check('the Mog House, replacing the compass: the window with its rows only (no map)', empty_sent[1] == 2)
+    check('... no big map there', (function () events.command({ command = '/xm big', blocked = false }); tick(); local b = big_sent[1]; events.command({ command = '/xm big', blocked = false }); tick(); return b == 0 end)())
+    events.command({ command = '/xm compass keep', blocked = false })
+    zone_in(280, 0); tick()
+    check('the Mog Garden, keeping the compass: the window hidden', empty_sent[1] ~= 2 and cfg.alpha == 0)
+    zone_in(249, 0)
+    local t = os.clock(); repeat tick() until cfg.alpha > 0.5 or os.clock() - t > 5
+    check('... out again: shown', cfg.alpha > 0.5)
+    events.command({ command = was and '/xm compass replace' or '/xm compass keep', blocked = false }); tick()
+end
 do   -- a quiet server (no packet for 20 s, as on the test server standing still): the maps stay (0.26.10 hid them)
     events.command({ command = '/xm big', blocked = false }); tick()
     local open = big_sent[1] == 1

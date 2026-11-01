@@ -41,7 +41,7 @@
 
 addon.name      = 'ximap';
 addon.author    = 'petreman';
-addon.version   = '0.26.15';
+addon.version     = '0.26.16';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = 'https://github.com/petreman/ximap';
 
@@ -301,12 +301,18 @@ end
 local sent_zoom = nil;
 -- (shown: open, and not while the game's own map screen is)
 local dot_kinds = nil;                         -- (the plugin's colours for monsters, NPCs, players: RGB)
-local function big_shown() return big and not control.map_open(); end
+local function big_shown() return big and not control.map_open() and not st.bare; end
 -- no map from the plugin (its "hide unknown maps" on, it draws nothing in a zone whose map you have not found; or the
 -- zone has none): after half a second of none, the DLL draws an empty map in its place, so that the window stays (and,
 -- replacing the compass, the only compass there is). The dots the plugin would draw are found here (the entities the
 -- game has drawn, of the kinds the plugin shows) and drawn on it; a target is tracked on it at once, its map known
 -- exactly. Not for a while after zoning (no map while the zone loads)
+-- No map at all in the Mog House (the zone-in packet's byte 0x80 is 1 there, as atom0s' filterscan reads it) and the
+-- Mog Garden (zone 280): nothing to find your way by. Replacing the compass, the window stays with its rows only (the
+-- day, the time, the place: the only clock there is); else it is hidden there
+local MOG_GARDEN = 280;
+local in_mog_house = false;
+local function indoors() return in_mog_house or zone == MOG_GARDEN; end
 local EMPTY_CELL = 20;                           -- (the empty map's square, yalms: the DLL's EMP_CELL; u = x / it, v = -y / it)
 local nomap_since, zoned_at = nil, -10;
 local ed_at, ed_uv, ed_kind = -1, ffi.new('float[1024]'), ffi.new('int[512]');
@@ -384,6 +390,12 @@ local function empty_dots()
     lib.mmn_empty_dots(n, ed_uv, ed_kind, kind_a('monsters', o.monsters), kind_a('npcs', o.npcs), kind_a('players', o.players));
 end
 local function empty_update()
+    st.bare = s.on and s.replace_compass and indoors() and plugin.loaded();
+    if (st.bare) then
+        nomap_since = nil; st.empty = false; track.exact = nil;
+        lib.mmn_empty(2, 0, 0, 0, 0);
+        return;
+    end
     local want = s.on and plugin.loaded() and not st.map and (zone or 0) ~= 0 and os.clock() - zoned_at > 3;
     if (not want) then nomap_since = nil; else nomap_since = nomap_since or os.clock(); end
     st.empty = want and os.clock() - nomap_since > 0.5;
@@ -514,7 +526,9 @@ local function status_lines()
     if (st.dat ~= 0xffffffff or bit.band(st.sheets or 0, 0xfff) ~= 0xfff) then   -- (the window's sheets; the points' icons are extra)
         out[#out + 1] = ('Some of the game\'s window pieces could not be read from its files in %s\\ROM (window pieces %08x, sheets %x): the window is not drawn without them.'):fmt(st.ffxi or '?', st.dat or 0, st.sheets or 0);
     end
-    out[#out + 1] = st.map and ('The map is in the game\'s interface (%dx%d interface units, %d x %d on screen).'):fmt(st.cw, st.ch, st.bw, st.bh)
+    out[#out + 1] = st.bare and 'In the Mog House or the Mog Garden: no map, the window with its rows only (replacing the compass).'
+        or not s.replace_compass and s.on and indoors() and 'In the Mog House or the Mog Garden: no map, the window hidden.'
+        or st.map and ('The map is in the game\'s interface (%dx%d interface units, %d x %d on screen).'):fmt(st.cw, st.ch, st.bw, st.bh)
         or st.empty and 'No map from the plugin here (you have not found this zone\'s map, or it has none): an empty map in its place.'
         or 'No map drawn by the plugin yet (hidden, loading, or the plugin is off).';
     out[#out + 1] = ('Window type %d (the one the game\'s windows are drawn in).'):fmt(st.type or 1);
@@ -678,6 +692,7 @@ ashita.events.register('packet_in', 'mmn_packet_in', function (e)
         -- own line, drawn for a moment without its compass while zoning, kept hidden replacing it, until the compass is back)
     elseif (e.id == control.ZONE_IN) then
         zone = struct.unpack('H', e.data, 0x30 + 1);
+        in_mog_house = struct.unpack('b', e.data, 0x80 + 1) == 1;
         if (lib ~= nil) then lib.mmn_zoning(1); end   -- (and arriving: the game's compass kept hidden till it is drawn in the canvas)
         sent_zoom = nil;                         -- (the plugin's zoom sent again, as the maps want it here)
     end
@@ -727,17 +742,19 @@ present = function ()
     -- (shown while the settings window is open, whatever the rules: it shows what is being set)
     -- (the big map open: the plugin's map kept drawn, the small map still as its rules say, by the window's fade)
     local fade = control.update(s, ui.open[1] and not s.replace_compass, m ~= 'fade' or s.replace_compass, by, hold or big);
+    if (indoors() and not s.replace_compass) then fade = 0; end   -- (no map there: hidden)
     sync_zoom();
     lib.mmn_effect(effect and 1 or 0, fade > 0.5 and 1 or 0);
     apply_config((effect and hold) and 1 or fade);
-    map_shown = s.on and (st.map or st.empty) and fade > 0.01;
+    map_shown = s.on and (st.map or st.empty) and not st.bare and fade > 0.01;
     -- (why it last went, for /xm status: what hid it, and for how long)
     local ev = control.in_event();
     local fight = s.replace_compass and not ev and control.engaged();
     local up = s.replace_compass and (not ev and not fight and lib.mmn_compass_seen() > 0.5) or (not s.replace_compass and fade > 0.5);
     if (not up and hidden.since == nil) then
         hidden.since = os.clock();
-        hidden.why = ev and 'the game\'s event flag (a cutscene or other event)' or fight and 'in battle (the battle\'s commands are in the compass\'s place)'
+        hidden.why = indoors() and not s.replace_compass and 'the Mog House or the Mog Garden (no map there)'
+            or ev and 'the game\'s event flag (a cutscene or other event)' or fight and 'in battle (the battle\'s commands are in the compass\'s place)'
             or (s.replace_compass and 'the game\'s compass went' or ('its rules' .. ((control.menu_name() or '') ~= '' and (' (menu ' .. control.menu_name() .. ')') or '')));
         hidden.long = nil;
     elseif (up and hidden.since ~= nil) then
