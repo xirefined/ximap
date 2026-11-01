@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.26.17 (2026-11-01)
+
+- Replacing the compass, a game window over the map's place (as the "Return to Home Point?" when KO'd) hid the
+  window but left the map on screen without it: the map is drawn at the Minimap plugin's own opacity, not the
+  window's. It now goes with its window.
+
 ## 0.26.16 (2026-11-01)
 
 - No map in the Mog House or the Mog Garden, where there is nothing to find your way by. Replacing the compass, the

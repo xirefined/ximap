@@ -24,7 +24,8 @@
  *            empty=<x>,<y>,<facing>[,turn] (the plugin's map not drawn, as where you have not found it: ximap's empty
  *            map, me at x, y yalms facing that many degrees from east, clockwise; turn: the map turned with me; nomap:
  *            no map at all, as in the Mog House, the window's rows only),
- *            edot=<x>,<y>,<kind> (an entity on it: yalms, 0 monster, 1 NPC, 2 player)
+ *            edot=<x>,<y>,<kind> (an entity on it: yalms, 0 monster, 1 NPC, 2 player),
+ *            cover=<x0>,<y0>,<x1>,<y1> (a game's window there, canvas texels: over the compass's place, the map not shown)
  * The frame is played three times (the map is held from one frame and drawn in the next); the third is saved. A line
  * "LAYOUT window ... map ... buttons ..." reports where things went (tests\test_layout.py reads it). */
 #define COBJMACROS
@@ -451,6 +452,9 @@ int main(int argc, char **argv) {
     int (*mapptf)(double *, int) = mm ? (void *)GetProcAddress(mm, "mmn_map_point") : NULL;
     void (*namef)(const char *) = mm ? (void *)GetProcAddress(mm, "mmn_track_name") : NULL;
     int empty = 0;
+    void (*coverf)(float, float, float, float) = mm ? (void *)GetProcAddress(mm, "mmn_test_cover") : NULL;
+    for (int a = 4; a < argc; a++) { float c[4];
+        if (sscanf(argv[a], "cover=%f,%f,%f,%f", &c[0], &c[1], &c[2], &c[3]) == 4 && coverf) coverf(c[0], c[1], c[2], c[3]); }
     void (*emptyf)(int, float, float, float, int) = mm ? (void *)GetProcAddress(mm, "mmn_empty") : NULL;
     for (int a = 4; a < argc; a++) { float ex, ey, eh; char et[8] = "";
         if (sscanf(argv[a], "empty=%f,%f,%f,%7s", &ex, &ey, &eh, et) >= 3) { empty = 1; if (emptyf) emptyf(!strcmp(et, "nomap") ? 2 : 1, ex, ey, eh * 0.01745329f, !strcmp(et, "turn")); } }

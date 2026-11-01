@@ -1911,6 +1911,8 @@ static int g_cmp_last;                       /* the game drew its compass in the
  * change), and its alpha against its own (192) */
 static float g_cmp_vis, g_cmp_full, g_cmp_prev; static int g_cmp_steady;
 static float g_wins[2][24][4]; static int g_nwins[2];   /* the game's windows (their backgrounds' boxes): this frame, last */
+static float g_cover[4];                     /* (a game's window stood in for, by the tests: canvas texels x0, y0, x1, y1) */
+EXPORT void mmn_test_cover(float x0, float y0, float x1, float y1) { g_cover[0] = x0; g_cover[1] = y0; g_cover[2] = x1; g_cover[3] = y1; }
 static float g_placed[4];                    /* where the map is (its left, top, width, height, canvas texels), for the addon */
 /* the game's own window's background (a 128x128 tiled 1:1 from its top left): its box, this frame */
 static void note_window(const vtx_t *q) {
@@ -2296,7 +2298,7 @@ static void draw_ours_(void) {
     float rows = (beside ? BTN : 0) + labrow + namerow;
     if (rows > 0) Y1 += rows + bm;                  /* (the map, the padding under it, the rows, the bottom's padding) */
     else Y1 = ceilf(my1 + pad_of(PAD_B)) - 0.5f;    /* (no rows: the bottom's padding under the map) */
-    float ax, ay;
+    float ax, ay; int covered = 0;
     if (g_replace && compass_anchor(&ax, &ay)) {   /* (in the compass's place: the whole window moved there) */
         float dx = ax - X0, dy = floorf(ay - Y1);
         X0 += dx; X1 += dx; lx0 += dx; lx1 += dx; Y0 += dy; Y1 += dy; p.cx += dx; p.cy += dy;
@@ -2304,13 +2306,23 @@ static void draw_ours_(void) {
          * small compass beside it, but this window, larger, drawn where the compass is in the game's order, would be
          * over that window: not shown while one is there (last frame's windows; the chat log below it is not one) */
         const int o = g_cur ^ 1;
-        for (int i = 0; i < g_nwins[o]; i++) {
-            const float *w = g_wins[o][i];
-            if (w[0] < X1 - 2 && w[2] > X0 + 2 && w[1] < Y1 - 2 && w[3] > Y0 + 2) { g_alpha = 0; break; }
+        for (int i = -1; i < g_nwins[o]; i++) {
+            const float *w = i < 0 ? g_cover : g_wins[o][i];
+            if (i < 0 && !(g_cover[2] > g_cover[0])) continue;
+            if (w[0] < X1 - 2 && w[2] > X0 + 2 && w[1] < Y1 - 2 && w[3] > Y0 + 2) { g_alpha = 0; covered = 1; break; }
         }
     }
     g_placed[0] = p.cx - p.hx; g_placed[1] = p.cy - p.hy; g_placed[2] = 2 * p.hx; g_placed[3] = 2 * p.hy;
     g_winrect[0] = X0; g_winrect[1] = Y0; g_winrect[2] = X1; g_winrect[3] = Y1;
+    if (covered) {                               /* (and the map with it: drawn at the plugin's opacity, not the window's, it
+                                                  * stayed, without its window (0.26.17: the KO's "Return to Home Point?")) */
+        g_btn_shown = 0;
+        states_set(&keep); states_release(&keep);
+        g_alpha = keep_alpha;
+        g_self--;
+        if (g_big.on && !bare) { g_hr.on = 1; g_hr.f = f; g_hr.mr = mr; g_hr.mv = mv; g_hr.m = m; g_hr.p = p; g_hr.sx = sx; g_hr.sy = sy; g_hr.d = 0; }
+        return;
+    }
     float rowb = Y1 - namerow - labrow - bm;        /* (the buttons' row's bottom) */
     if (btns) {
         float bx = X1 - 8 - BTN, by = rowb - BTN;

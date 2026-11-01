@@ -294,6 +294,15 @@ def main():
         # (its size as the addon always sends it: the empty map has no plugin's map to take one from)
         R0, R = (run(dll, cap, ['replace', 'x=400', 'y=150', 'size=107'] + o) for o in ([], ['empty=10,30,-90']))
         check('... replacing the compass: the window still in the compass\'s place', R and R0 and R['win'] == R0['win'] and R['windows'] > 0, R and R0 and str((R['win'], R0['win'])))
+        # (a game's window over a corner of its place (the KO's "Return to Home Point?"): the window not shown, and the map
+        # not either (0.26.16 hid the window and left the map, drawn at the plugin's opacity))
+        if R0:
+            x1, y1 = R0['win'][2], R0['win'][3]
+            cov = 'cover=%g,%g,%g,%g' % (x1 - 30, y1 - 30, x1 + 120, y1 + 60)
+            mid = ((R0['win'][0] + x1) / 2, (R0['win'][1] + y1) / 2)
+            U, C = (run(dll, cap, ['replace', 'x=400', 'y=150', 'size=107', 'empty=10,30,-90'] + o, n) for o, n in (([], 'uncov'), ([cov], 'cov')))
+            check('a game\'s window over a corner of its place, replacing the compass: the map hidden with the window (paper, then not)',
+                  U and C and is_paper(pixel(U, *mid), 30) and not is_paper(pixel(C, *mid), 30), U and C and str((pixel(U, *mid), pixel(C, *mid))))
         # (no map at all (the Mog House, the Mog Garden: 0.26.16): replacing the compass, the window in its place, as wide,
         # its bottom where it was, its rows only (shorter by the map), no buttons; the big map not drawn)
         N = run(dll, cap, ['replace', 'x=400', 'y=150', 'size=107', LABEL, 'empty=10,30,-90,nomap'], 'nomap')
