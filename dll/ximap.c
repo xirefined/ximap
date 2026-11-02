@@ -2108,8 +2108,7 @@ EXPORT void mmn_track_name(const char *name) { snprintf(g_name, sizeof g_name, "
 #define GT 64
 static IDirect3DTexture8 *g_gtex;            /* (the parchment cell: a square, its edge the grid's line; all its levels) */
 static float g_emp[4];                       /* my place (yalms: east, north), my facing (radians: 0 east, clockwise), turned with me */
-/* on: 1 the plugin draws no map (the empty map in its place), 2 no map at all (the Mog House, the Mog Garden: the window
- * with its rows only, replacing the compass); x, y: my place (yalms, x east, y north); heading: my facing (the game's: radians from
+/* on: the plugin draws no map; x, y: my place (yalms, x east, y north); heading: my facing (the game's: radians from
  * east, clockwise as seen from above); turn: the map turned with me (up my facing) */
 EXPORT void mmn_empty(int on, float x, float y, float heading, int turn) {
     g_empty = on; g_emp[0] = x; g_emp[1] = y; g_emp[2] = heading; g_emp[3] = (float)turn;
@@ -2204,8 +2203,7 @@ static int g_hr_only;                        /* (draw_ours: the big map's data o
 static void draw_ours(void) { LONGLONG t0 = g_prof ? pf_now() : 0; draw_ours_(); if (t0) g_pf_ours += pf_now() - t0; }
 static void draw_ours_(void) {
     const frame_t *f = &g_fr[g_cur ^ 1];
-    if (g_on && (g_empty == 2 || (g_empty && (!f->have_map || f->map_rec < 0))) && !(f = empty_frame())) return;   /* (no map of the plugin's: ours, empty) */
-    const int bare = g_empty == 2 && f == &g_efr;   /* (no map: the window's rows only, nothing of a map's) */
+    if (g_on && g_empty && (!f->have_map || f->map_rec < 0) && !(f = empty_frame())) return;   /* (no map of the plugin's: ours, empty) */
     if (!g_on || !f->have_map || f->map_rec < 0 || !g_cw || !g_bbw) return;
     textures_make();                             /* (once, after the game's files are read) */
     float sx = g_bbw / (float)g_cw, sy = g_bbh / (float)g_ch;
@@ -2218,7 +2216,7 @@ static void draw_ours_(void) {
     p.cx = g_lsize > 0 ? g_lx + size / 2 : p.pcx; p.cy = g_lsize > 0 ? g_ly + height / 2 : p.pcy;
     float span = sqrtf(m.g[0][1] * m.g[0][1] + m.g[0][2] * m.g[0][2]) * psize;
     zoom_learn(span, mr->st.tex[0]); g_hr.span = span;
-    p.hx = size / 2; p.hy = bare ? 0 : height / 2; p.k = psize / fmaxf(size, height) * zoom_k(g_zs, span, g_kz);   /* (its zoom against the plugin's) */
+    p.hx = size / 2; p.hy = height / 2; p.k = psize / fmaxf(size, height) * zoom_k(g_zs, span, g_kz);   /* (its zoom against the plugin's) */
     /* (the marks as the plugin draws them for a map the small map's size, whatever size it draws at: while the big map
      * is open it draws at that one's, and its dots and arrow with it) */
     p.mf = fmaxf(size, height) / psize;
@@ -2232,7 +2230,6 @@ static void draw_ours_(void) {
     p.rr = fminf(fmaxf(g_radius, 0), fminf(p.hx, p.hy));
     g_mp_at = g_presents; g_mp[0] = 1; g_mp[1] = maff(&m, 0, p.pcx, p.pcy); g_mp[2] = maff(&m, 1, p.pcx, p.pcy); g_mp[3] = (double)(uintptr_t)mr->st.tex[0];
     /* (the big map's data only, the small map not drawn: replacing the compass, with no compass this frame) */
-    if (g_hr_only && bare) { g_alpha = keep_alpha; return; }
     if (g_hr_only) { g_hr.on = 1; g_hr.f = f; g_hr.mr = mr; g_hr.mv = mv; g_hr.m = m; g_hr.p = p; g_hr.sx = sx; g_hr.sy = sy; g_hr.d = 0; g_alpha = keep_alpha; return; }
     g_self++;
     states_t keep; states_get(&keep);
@@ -2240,7 +2237,7 @@ static void draw_ours_(void) {
     int win = g_alpha > 0.004f && rc != NULL;
     float mx0 = p.cx - p.hx, my0 = p.cy - p.hy, mx1 = p.cx + p.hx, my1 = p.cy + p.hy;
     float X0 = floorf(mx0 - pad_of(PAD_L)) + 0.5f, Y0 = floorf(my0 - pad_of(PAD_T)) + 0.5f, X1 = ceilf(mx1 + pad_of(PAD_R)) - 0.5f, Y1 = ceilf(my1 + pad_of(PAD_U)) - 0.5f;
-    int btns = g_btn_on && g_t[T_ROUND] && g_t[T_FONT] && !bare;
+    int btns = g_btn_on && g_t[T_ROUND] && g_t[T_FONT];
     /* the window's rows (it grows to hold them): below the map the zoom buttons at the right, beside the game's line
      * from under its compass, and below them, while a target is tracked, its name; above the map the zone's name */
     /* the line, as chosen: the day's orb and the time (what comes before the place's bracket), the place ("(K-7)") */
@@ -2254,7 +2251,7 @@ static void draw_ours_(void) {
     }
     char lmoon[8] = ""; if (g_moon_on) snprintf(lmoon, sizeof lmoon, "%d%%", g_moon_pct);
     int lab = win && (ltime[0] || lplace[0] || lorb >= 0 || lmoon[0]) && g_t[T_FONT];
-    int name = g_track.on && g_name[0] && g_t[T_FONT] && win && !bare;
+    int name = g_track.on && g_name[0] && g_t[T_FONT] && win;
     /* the text's size: the game's own times the size chosen (tk), whatever the window's width: never larger with a
      * wider window. With the buttons: the whole line beside them if it fits there at that size (or nine tenths of
      * it); else the orb, time
@@ -2330,7 +2327,7 @@ static void draw_ours_(void) {
         states_set(&keep); states_release(&keep);
         g_alpha = keep_alpha;
         g_self--;
-        if (g_big.on && !bare) { g_hr.on = 1; g_hr.f = f; g_hr.mr = mr; g_hr.mv = mv; g_hr.m = m; g_hr.p = p; g_hr.sx = sx; g_hr.sy = sy; g_hr.d = 0; }
+        if (g_big.on) { g_hr.on = 1; g_hr.f = f; g_hr.mr = mr; g_hr.mv = mv; g_hr.m = m; g_hr.p = p; g_hr.sx = sx; g_hr.sy = sy; g_hr.d = 0; }
         return;
     }
     float rowb = Y1 - namerow - labrow - bm;        /* (the buttons' row's bottom) */
@@ -2357,14 +2354,13 @@ static void draw_ours_(void) {
         g_alpha = keep_alpha;
         g_self--;
         /* (the big map shown all the same: the small map's sharp copy drawn see-through, the big one after it) */
-        if (g_big.on && !bare) { g_hr.on = 1; g_hr.f = f; g_hr.mr = mr; g_hr.mv = mv; g_hr.m = m; g_hr.p = p; g_hr.sx = sx; g_hr.sy = sy; g_hr.d = 0; }
+        if (g_big.on) { g_hr.on = 1; g_hr.f = f; g_hr.mr = mr; g_hr.mv = mv; g_hr.m = m; g_hr.p = p; g_hr.sx = sx; g_hr.sy = sy; g_hr.d = 0; }
         return;
     }
     g_alpha = a_all * g_win_k;
     if (win && g_win_k > 0.004f) window_square(rc, X0, Y0, X1, Y1);
     g_alpha = a_all;
     /* (the big map open: the plugin's map is kept at full for it; the small map's as see-through as its window) */
-    if (!bare) {                                 /* (the map and all on it; none with no map) */
     if (g_big.on) { g_map_alpha = g_alpha; g_marks_alpha = g_alpha; }
     draw_map(mr, mv, &m, &p);
     /* (the vignette here too: the canvas is cleared to the crop's edge only, and its texels astride the edge, kept,
@@ -2380,11 +2376,10 @@ static void draw_ours_(void) {
      * short the window's background stayed over the sharp map's edge, a dark line along part of it */
     clear_alpha(&p, ((g_border >> 24) == 0xff && g_border_w > 0 ? -g_border_w : 0) - GROW);
     g_hr.on = 1; g_hr.f = f; g_hr.mr = mr; g_hr.mv = mv; g_hr.m = m; g_hr.p = p; g_hr.sx = sx; g_hr.sy = sy; g_hr.d = g_alpha;
-    }
     g_alpha = a_all * g_win_k;
     if (win && g_win_k > 0.004f) { trim_square(rc, X0, Y0, X1, Y1); g_stats[3]++; }
     g_alpha = a_all;
-    if (g_alpha > 0.004f && !bare) draw_news(&m, &p);
+    if (g_alpha > 0.004f) draw_news(&m, &p);
     if (btns && win) draw_buttons(); else g_btn_shown = 0;
     if (lab) {                                   /* (the orb 10x10 at 61808080, then the text a texel after, as the game's) */
         float lx = lx0, ly = floorf(lown ? Y1 - namerow - bm - 11 * tl : rowb - BTN / 2.0f - 5.5f * tl) + 0.5f;

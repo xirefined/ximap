@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.26.19 (2026-11-02)
+
+- The Mog House and the Mog Garden have a map again (0.26.16's rows-only window is gone): the game shows its compass
+  there, its NPCs' dots on it, so ximap shows the empty map with the same dots, as in any zone without a map.
+
 ## 0.26.18 (2026-11-01)
 
 - Keeping the compass, the window is kept whole inside the interface: a place saved at another UI scale (or the window

@@ -303,16 +303,6 @@ def main():
             U, C = (run(dll, cap, ['replace', 'x=400', 'y=150', 'size=107', 'empty=10,30,-90'] + o, n) for o, n in (([], 'uncov'), ([cov], 'cov')))
             check('a game\'s window over a corner of its place, replacing the compass: the map hidden with the window (paper, then not)',
                   U and C and is_paper(pixel(U, *mid), 30) and not is_paper(pixel(C, *mid), 30), U and C and str((pixel(U, *mid), pixel(C, *mid))))
-        # (no map at all (the Mog House, the Mog Garden: 0.26.16): replacing the compass, the window in its place, as wide,
-        # its bottom where it was, its rows only (shorter by the map), no buttons; the big map not drawn)
-        N = run(dll, cap, ['replace', 'x=400', 'y=150', 'size=107', LABEL, 'empty=10,30,-90,nomap'], 'nomap')
-        RL = run(dll, cap, ['replace', 'x=400', 'y=150', 'size=107', LABEL, 'empty=10,30,-90'])
-        check('no map at all, replacing the compass: in its place, as wide, its bottom kept, shorter by the map, no buttons',
-              N and RL and N['win'][0] == RL['win'][0] and N['win'][2] == RL['win'][2] and N['win'][3] == RL['win'][3]
-              and RL['win'][3] - RL['win'][1] - (N['win'][3] - N['win'][1]) > 80 and N['windows'] > 0 and N['shown'] == 0,
-              N and RL and str((N['win'], RL['win'], N['shown'])))
-        NB = run(dll, cap, ['replace', 'x=400', 'y=150', 'size=107', 'empty=10,30,-90,nomap', 'bigview=320,90,380,1,1'], 'nomapbig')
-        check('... the big map not drawn (no paper in its place)', NB and not is_paper(pixel(NB, 330, 280)), NB and str(pixel(NB, 330, 280)))
 
     EMPTY = 'empty=10,30,-90'
     def is_paper(p, t=16): return p and abs(p[2] - 240) < t and abs(p[1] - 219) < t and abs(p[0] - 166) < t

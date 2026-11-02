@@ -22,8 +22,7 @@
  *            marks=<dots' size>,<outline>,<arrow's size>, moon=<0..100>,<waxing>, bigview=<x>,<y>,<size>,<zoom ratio>,<opacity> (bigturn: with the camera), effect=<step>,<opening> (the Window Effect held at a step), zone=<text> (the zone's name above the map), zonepad=, zonewrap,
  *            letters=<0 none|1 all|2 north>,<size> (the compass's letters on the map's edge)
  *            empty=<x>,<y>,<facing>[,turn] (the plugin's map not drawn, as where you have not found it: ximap's empty
- *            map, me at x, y yalms facing that many degrees from east, clockwise; turn: the map turned with me; nomap:
- *            no map at all, as in the Mog House, the window's rows only),
+ *            map, me at x, y yalms facing that many degrees from east, clockwise; turn: the map turned with me),
  *            edot=<x>,<y>,<kind> (an entity on it: yalms, 0 monster, 1 NPC, 2 player),
  *            cover=<x0>,<y0>,<x1>,<y1> (a game's window there, canvas texels: over the compass's place, the map not shown)
  * The frame is played three times (the map is held from one frame and drawn in the next); the third is saved. A line
@@ -457,7 +456,7 @@ int main(int argc, char **argv) {
         if (sscanf(argv[a], "cover=%f,%f,%f,%f", &c[0], &c[1], &c[2], &c[3]) == 4 && coverf) coverf(c[0], c[1], c[2], c[3]); }
     void (*emptyf)(int, float, float, float, int) = mm ? (void *)GetProcAddress(mm, "mmn_empty") : NULL;
     for (int a = 4; a < argc; a++) { float ex, ey, eh; char et[8] = "";
-        if (sscanf(argv[a], "empty=%f,%f,%f,%7s", &ex, &ey, &eh, et) >= 3) { empty = 1; if (emptyf) emptyf(!strcmp(et, "nomap") ? 2 : 1, ex, ey, eh * 0.01745329f, !strcmp(et, "turn")); } }
+        if (sscanf(argv[a], "empty=%f,%f,%f,%7s", &ex, &ey, &eh, et) >= 3) { empty = 1; if (emptyf) emptyf(1, ex, ey, eh * 0.01745329f, !strcmp(et, "turn")); } }
     /* edot=<x>,<y>,<kind>: an entity on the empty map at x, y yalms (kind 0 monster, 1 NPC, 2 player); up to 16 (its map
      * point as the addon gives it: x / 20, -y / 20, the DLL's EMP_CELL) */
     void (*edotsf)(int, const float *, const int *, float, float, float) = mm ? (void *)GetProcAddress(mm, "mmn_empty_dots") : NULL;
