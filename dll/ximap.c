@@ -2682,8 +2682,10 @@ static HRESULT hk_EndScene_(int inst, IDirect3DDevice8 *self) {
 /* hooked above again: a hook put in after ours (hdui reloaded) sees the game's calls first and may change them before
  * us (hdui draws the game's text its own way: the line under the compass could not be read). Once one has been there
  * a while (done loading), ours goes in again above it, on the slots it covers; the instance below stays in the chain
- * passing calls through. A few times at most, so two hooks that each want the top do not take turns forever. */
-static int g_cover_frames, g_restacks;
+ * passing calls through. Four times, and one more for each half minute since: so two hooks that each want the top do
+ * not take turns all the time, and the reloads of a session are followed (up to MAXI) (it was four for good: after the
+ * fifth reload the line was gone until ximap was loaded again). */
+static int g_cover_frames, g_restacks, g_restack_left = 4; static DWORD g_restack_at;
 static void put(int h, void *fn);
 /* hops: an instance of ours left in a chain with something over it is made a jump to its next (5 bytes over its
  * function's start, put back when it is taken out); g_hop_due: made so at the next frame (restack runs inside the
@@ -2776,8 +2778,11 @@ static void restack(void) {
     int covered = 0;
     for (int h = 0; h < NH; h++) covered |= g_vtbl[g_vi[h]] != g_hookfn[h][g_top[h] - 1];
     if (!covered) { g_cover_frames = 0; return; }
-    if (++g_cover_frames < 120 || g_restacks >= 4) return;
-    g_cover_frames = 0; g_restacks++;
+    DWORD now = GetTickCount();
+    if (g_restack_left >= 4) g_restack_at = now;
+    else if (now - g_restack_at >= 30000) { g_restack_left++; g_restack_at = now; }
+    if (++g_cover_frames < 120 || g_restack_left <= 0) return;
+    g_cover_frames = 0; g_restacks++; g_restack_left--;
     for (int h = 0; h < NH; h++)
         if (g_vtbl[g_vi[h]] != g_hookfn[h][g_top[h] - 1] && g_top[h] < MAXI) {
             g_stack[h][g_top[h]] = g_vtbl[g_vi[h]]; put(h, g_hookfn[h][g_top[h]]); g_top[h]++;

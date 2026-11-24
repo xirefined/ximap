@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.26.21 (2026-11-24)
+
+- The time and place line came back for good only four times: after a fifth reload of xihdui (or any addon hooked over
+  ximap) in one session it was gone until ximap was loaded again. ximap goes back above it up to thirty times now, at most
+  once in half a minute after the first four.
+- `/xm report` lists the addons loaded, and takes out names and folders with spaces whole.
+
 ## 0.26.19 (2026-11-02)
 
 - The Mog House and the Mog Garden have a map again (0.26.16's rows-only window is gone): the game shows its compass
