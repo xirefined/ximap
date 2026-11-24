@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.27.0 (2026-11-24)
+
+- The time and place no longer depend on the load order or on how often xihdui is reloaded: ximap tells the suite's
+  addons that it is to see the game's draws first (`xi_chain_first`), and xihdui (0.16.8 on) goes in under it. Going back
+  above another hook (0.26.20) is left for addons that do not ask.
+
 ## 0.26.21 (2026-11-24)
 
 - The time and place line came back for good only four times: after a fifth reload of xihdui (or any addon hooked over

@@ -262,6 +262,9 @@ def main():
             L = run(dll, cap, ['replace'] + opts)
             check('replacing the compass, %s: docked where it is without hdui' % what, L and L['win'] == rp0['win'], L and str(L['win']) + ' ' + str(rp0['win']))
         return g
+    def hdui_first():
+        out = replay([cap, dll, 'replace', HD, 'hduiafter'], 180)
+        check('hdui (0.16.8 on) loaded after: under ximap at once, the line under the compass read', 'the line under the compass: ""' not in out)
     def hdui_line():
         out = replay([cap, dll, 'replace', HD, 'hduiafter', 'restack'], 180)
         check('hdui loaded after, ximap back above it: the line under the compass read', 'the line under the compass: ""' not in out)
@@ -419,7 +422,7 @@ def main():
     groups([plain, pads, nobuttons, noline, text, zone, zone_pads, rectangle, side_pads, corners, frame, window_effect,
             effect_replace, hdui_state, replace]
            + ([with_hdui([HD], 'hdui loaded first'), with_hdui([HD, 'hduiafter'], 'hdui loaded after'),
-               with_hdui([HD, 'hduiafter', 'restack'], 'hdui loaded after, ximap back above it'), hdui_line, empty_hdui] if hd else [])
+               with_hdui([HD, 'hduiafter', 'restack'], 'hdui loaded after, ximap back above it'), hdui_line, hdui_first, empty_hdui] if hd else [])
            + [empty, empty_effect, empty_reload, onscreen, nobig, zoning, chat, zoomlag] + [churn(o, w) for o, w in (('churn=30', (6, 0)), ('churnstay=20', (26, 20)), ('churnproto=20', (6, 0)))]
            + ([each(d) for d in all_captures()[:30]] if len(sys.argv) <= 2 else []))
 

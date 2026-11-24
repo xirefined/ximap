@@ -2714,6 +2714,9 @@ static void hop_undo(int h, int n) {
 /* --- the shared protocol: our addons' DLLs (hdui, ximap, xiperf) each answer for their own hook functions ----
  *   int xi_chain_next(void *hook, void **next)    1 and the function that hook calls next, or 0 (not one of ours)
  *   int xi_chain_relink(void *hook, void *next)   1 once that hook calls next instead, or 0
+ *   int xi_chain_first(void *hook)                1 while that hook should be called before others: ours, working (it
+ *                                                 reads the game's own draws). hdui 0.16.8+, loaded after ximap, goes in
+ *                                                 under it, and nothing has to be written above it again
  * Each instance of ours is its own function, so a pointer is never ambiguous */
 static int ours(void *hook, int *ph, int *pn) {
     for (int h = 0; h < NH; h++) for (int n = 0; n < g_top[h]; n++)
@@ -2732,6 +2735,9 @@ EXPORT int xi_chain_relink(void *hook, void *next) {
         if (VirtualProtect(c, 5, PAGE_EXECUTE_READWRITE, &old)) { memcpy(c + 1, &rel, 4); VirtualProtect(c, 5, old, &old); FlushInstructionCache(GetCurrentProcess(), c, 5); }
     }
     return 1;
+}
+EXPORT int xi_chain_first(void *hook) {
+    int h, n; return g_active && ours(hook, &h, &n) && n == g_top[h] - 1 && !g_hop[h][n];
 }
 typedef int (*chain_next_t)(void *, void **);
 typedef int (*chain_relink_t)(void *, void *);
