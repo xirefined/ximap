@@ -41,7 +41,7 @@
 
 addon.name      = 'ximap';
 addon.author    = 'petreman';
-addon.version     = '0.27.10';
+addon.version     = '0.27.11';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = 'https://github.com/petreman/ximap';
 
@@ -659,6 +659,7 @@ ashita.events.register('load', 'mmn_load', function ()
     -- the game's sound-effect volume: read from its click as it plays it (and kept, for before it plays one)
     if (s.sound_vol <= 0) then lib.mmn_sound_volume(s.sound_vol); end
     apply_config(1);
+    trip, trip_at = 'in', os.clock() - 22;       -- (loaded while a zone is: the compass waited for here too, 8 seconds at most)
     zone = AshitaCore:GetMemoryManager():GetParty():GetMemberZone(0);   -- (its zoom sent with the first frame)
     local mc = false;
     pcall(function () mc = AddonManager ~= nil and AddonManager:IsLoaded('minimapcontrol'); end);

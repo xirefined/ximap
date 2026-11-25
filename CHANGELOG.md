@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.27.11 (2026-11-25)
+
+- Loaded or reloaded while a zone is still loading, the map waits for the game's compass there too (8 seconds at most).
+
 ## 0.27.10 (2026-11-25)
 
 Found by a run of zoning, logging in and out, KO and lost connections on the test server, every frame watched:
