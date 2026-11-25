@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.27.3 (2026-11-24)
+
+- A little less work a frame (whether you are logged in is looked at once).
+
 ## 0.27.2 (2026-11-24)
 
 - The Minimap plugin's own map showed after logging out and on the error window when the connection was lost (0.27.1 left it
