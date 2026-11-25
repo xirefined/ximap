@@ -385,10 +385,10 @@ local function empty_dots()
 end
 -- logged out: the title screen, the character list, the character creator. The zone left, the plugin's "no map" and (there)
 -- no compass looked like a zone without a map, and its empty window stayed up. (Between zones the status is not 0.)
-local function logged_out()
-    local ok, n = pcall(function () return AshitaCore:GetMemoryManager():GetPlayer():GetLoginStatus(); end);
-    return ok and n == 0;
-end
+local function login_status() return AshitaCore:GetMemoryManager():GetPlayer():GetLoginStatus(); end
+local is_out = false;                            -- (looked at once a frame)
+local function logged_out() return is_out; end
+local function look_login() local ok, n = pcall(login_status); is_out = ok and n == 0; end
 local function empty_update()
     local want = s.on and not logged_out() and plugin.loaded() and not st.map and (zone or 0) ~= 0 and os.clock() - zoned_at > 3;
     if (not want) then nomap_since = nil; else nomap_since = nomap_since or os.clock(); end
@@ -712,6 +712,7 @@ ashita.events.register('d3d_present', 'mmn_present', function ()
 end);
 present = function ()
     if (lib == nil or s == nil) then return; end
+    look_login();
     if (big and logged_out()) then big = false; end   -- (the big map: not there when you log in again)
     read_status();
     trusts_update();
