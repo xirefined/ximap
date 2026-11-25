@@ -5,14 +5,14 @@ For any coding assistant (Claude, Codex, Copilot, ...) and the person using it. 
 ## What it is
 
 An [Ashita v4](https://www.ashitaxi.com/) addon: a minimap for FINAL FANTASY XI that looks like part of the game: the Minimap plugin's map in a window drawn from the game's own pieces, in the game's own interface layer. A Lua addon loads a 32-bit DLL that hooks the game's Direct3D 8 device. **No game file is ever changed.** How it works in detail:
-[TECHNICAL.md](TECHNICAL.md). One of a suite of five that work alone or together: xihdui, ximap, xirange, xiperf, imguiscale.
+[TECHNICAL.md](TECHNICAL.md). One of a suite of six that work alone or together: xihdui, ximap, xirange, xiperf, imguiscale, xikeys.
 
 | Folder | What |
 |---|---|
 | `addon/ximap/` | Lua (LuaJIT): settings, window, buttons, tracking; `mmn_plugin.lua` talks to the Minimap plugin |
 | `dll/` | C: `ximap.c` draws and hooks; `dat.h` reads pieces from the game's files; `replay.c` plays a recorded frame offline; `buttons.h`, `font0.h`, `letters.h` and `typecol.h` are measurements (numbers only) |
 | `tests/`, `tools/` | tests, installing, the release zip, the Direct3D 8 wrappers check |
-| `xireport.lua`, `xiupdate.lua`, `tests/test_xireport.lua` | shared by the five, the same file in each: changed in xihdui first, then copied to all (`python tools/suite.py sync` there). Don't change them only here |
+| `xireport.lua`, `xiupdate.lua`, `tests/test_xireport.lua` | shared by the six, the same file in each: changed in xihdui first, then copied to all (`python tools/suite.py sync` there). Don't change them only here |
 
 ## Making a change
 
