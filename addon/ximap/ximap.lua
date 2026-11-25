@@ -41,7 +41,7 @@
 
 addon.name      = 'ximap';
 addon.author    = 'petreman';
-addon.version     = '0.27.11';
+addon.version     = '0.27.12';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = 'https://github.com/petreman/ximap';
 
@@ -398,7 +398,7 @@ local function arriving()
     return trip ~= nil;
 end
 local function login_status() return AshitaCore:GetMemoryManager():GetPlayer():GetLoginStatus(); end
-local is_out, loading = false, false;            -- (looked at once a frame)
+local is_out, loading = false, false;            -- (looked at as each scene begins, and in present)
 local function logged_out() return is_out; end
 local function look_login() local ok, n = pcall(login_status); if (ok and n == 0 and not is_out) then lib.mmn_zoning(0); end is_out = ok and n == 0; loading = ok and n == 1; lib.mmn_black((is_out or loading) and 1 or 0); end
 local function empty_update()
@@ -618,24 +618,29 @@ local function migrate()
     if (moved) then save(); end
 end
 
+-- minimapcontrol's settings for this character, if it had any: once, the first time it is loaded for
+local function import_once()
+    if (s.imported) then return; end
+    local name = AshitaCore:GetMemoryManager():GetParty():GetMemberName(0);
+    local id = AshitaCore:GetMemoryManager():GetParty():GetMemberServerId(0) or 0;
+    if (id == 0) then return; end              -- (not logged in: the settings are not a character's yet)
+    local m = control.import(('%s\\config\\addons\\minimapcontrol\\%s_%d\\settings.lua'):fmt(AshitaCore:GetInstallPath():gsub('[\\/]$', ''), tostring(name), id));
+    if (m ~= nil) then
+        for kk, v in pairs(m.show_when) do if (s.show_when[kk] ~= nil) then s.show_when[kk] = v; end end
+        for kk, v in pairs(m.zoom) do s.zoom[tostring(kk)] = v; end   -- (its zones' numbers: kept as text, as read)
+        if (m.default_zoom) then s.default_zoom = m.default_zoom; end
+        for _, kk in ipairs({ 'map', 'arrow', 'monsters', 'npcs', 'players' }) do if (m.opacity[kk] ~= nil) then s.opacity[kk] = m.opacity[kk]; end end
+        say('Read minimapcontrol\'s settings (when the map shows, its zoom in each zone).');
+    end
+    s.imported = true; save();
+end
+
 ashita.events.register('load', 'mmn_load', function ()
     update.start('petreman/ximap');
     s = settings.load(defaults);
     migrate();
-    settings.register('settings', 'mmn_settings_update', function (n) if (n ~= nil) then s = n; migrate(); sent = {}; control.resend(); end end);
-    if (not s.imported) then                    -- minimapcontrol's settings for this character, if it had any
-        local name = AshitaCore:GetMemoryManager():GetParty():GetMemberName(0);
-        local id = AshitaCore:GetMemoryManager():GetParty():GetMemberServerId(0);
-        local m = control.import(('%s\\config\\addons\\minimapcontrol\\%s_%d\\settings.lua'):fmt(AshitaCore:GetInstallPath():gsub('[\\/]$', ''), tostring(name), id or 0));
-        if (m ~= nil) then
-            for kk, v in pairs(m.show_when) do if (s.show_when[kk] ~= nil) then s.show_when[kk] = v; end end
-            for kk, v in pairs(m.zoom) do s.zoom[tostring(kk)] = v; end   -- (its zones' numbers: kept as text, as read)
-            if (m.default_zoom) then s.default_zoom = m.default_zoom; end
-            for _, kk in ipairs({ 'map', 'arrow', 'monsters', 'npcs', 'players' }) do if (m.opacity[kk] ~= nil) then s.opacity[kk] = m.opacity[kk]; end end
-            say('Read minimapcontrol\'s settings (when the map shows, its zoom in each zone).');
-        end
-        s.imported = true; save();
-    end
+    settings.register('settings', 'mmn_settings_update', function (n) if (n ~= nil) then s = n; migrate(); import_once(); sent = {}; control.resend(); end end);
+    import_once();
     remove_old_dlls();
     track.points_file = ('%s\\config\\addons\\ximap\\mappoints.dat'):fmt(AshitaCore:GetInstallPath():gsub('[\\/]$', ''));   -- (the game's map points, as kept)
     local ok, l = pcall(ffi.load, dir .. '\\' .. dllname);
@@ -842,7 +847,7 @@ ashita.events.register('xinput_button', 'mmn_pad', function (e)
         if (down) then s.big_pad = e.button; s.big_key = 0; save(); ui.capture = false; end
         e.blocked = true; return;
     end
-    if (s.big_bind and e.button == s.big_pad) then
+    if (s.big_bind and e.button == s.big_pad and s.on and not logged_out()) then
         if (down) then big = not big; end
         e.blocked = true; return;
     end
@@ -890,7 +895,7 @@ ashita.events.register('key', 'mmn_key', function (e)
         if (down) then s.big_key = (e.wparam == 0x1B) and 0 or e.wparam; s.big_pad = -1; save(); ui.capture = false; end   -- (Escape: none)
         e.blocked = true; return;
     end
-    if (not s.big_bind or (s.big_key or 0) == 0 or e.wparam ~= s.big_key or typing()) then return; end
+    if (lib == nil or not s.on or logged_out() or not s.big_bind or (s.big_key or 0) == 0 or e.wparam ~= s.big_key or typing()) then return; end
     if (down and bit.band(e.lparam or 0, 0x40000000) == 0) then big = not big; end   -- (not again while held)
     e.blocked = true;
 end);

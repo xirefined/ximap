@@ -56,6 +56,7 @@ local function menu_name()
     local v = p ~= 0 and ashita.memory.read_uint32(p) or 0;
     if (v == 0) then return ''; end
     local head = ashita.memory.read_uint32(v + 4);
+    if (head == 0) then return ''; end
     return ashita.memory.read_string(head + 0x46, 16):gsub('\x00', ''):gsub('menu[%s]+', ''):trimex();
 end
 local function in_event()

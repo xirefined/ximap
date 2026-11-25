@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.27.12 (2026-11-25)
+
+- minimapcontrol's settings are read at a character's first login with ximap; they were read at a later reload, over choices made since.
+- The big map's button and key reach the game while ximap is off and on the title and character screens.
+- `update` says why a check failed (no connection, timed out), not "none published", and switched on it checks the same session.
+- `report` lists xikeys.
+
 ## 0.27.11 (2026-11-25)
 
 - Loaded or reloaded while a zone is still loading, the map waits for the game's compass there too (8 seconds at most).
