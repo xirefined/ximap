@@ -1904,6 +1904,8 @@ static int zt_on(void) {
     if (GetTickCount() - g_zt_from > 40000 || g_zt_n > 20000) { fclose(g_zt); g_zt = NULL; return 0; }
     return 1;
 }
+/* 1: arriving, or (2) leaving, till the arrival: the compass is drawn for half a second more, and does not end it (it did: the line
+ * then drawn without it showed on the black screen); 0: logged out */
 EXPORT void mmn_zoning(int on) { g_zoning = on; g_zoning_at = GetTickCount(); if (on && g_zt && !g_zt_from) g_zt_from = GetTickCount(); }
 static int g_cmp_last;                       /* the game drew its compass in the last frame */
 /* how much of the compass shows (0..1): the game animates it in and out, shrinking it or fading it; its dial's area
@@ -1948,7 +1950,7 @@ EXPORT int mmn_placed(double *out, int n) { for (int i = 0; i < n && i < 4; i++)
 
 /* at the end of a frame: its line, in order */
 static void label_frame(void) {
-    if (g_dial_seen && g_dial[2] > 0) { g_cmp_c[0] = g_dial[0] / g_dial[2]; g_cmp_c[1] = g_dial[1] / g_dial[2]; g_cmp_seen = GetTickCount(); g_zoning = 0; }
+    if (g_dial_seen && g_dial[2] > 0) { g_cmp_c[0] = g_dial[0] / g_dial[2]; g_cmp_c[1] = g_dial[1] / g_dial[2]; g_cmp_seen = GetTickCount(); if (g_zoning == 1) g_zoning = 0; }
     if (g_zoning && GetTickCount() - g_zoning_at > 60000) g_zoning = 0;
     g_cmp_last = g_dial_seen && g_dial[2] > 0;
     if (!g_cmp_last) { g_rep_on = 0; g_rep_prev = 0; if (g_replace && g_eff_on) g_eff_want = 0; }   /* (no compass: it comes again from nothing) */

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.27.6 (2026-11-24)
+
+- Changing zones, the game's time and your position showed a moment on the black loading screen (the compass replaced): not now.
+  The map's window goes at once there, as the game's windows do.
+
 ## 0.27.4 (2026-11-24)
 
 - Logging in, the map could show on the black loading screen, out of its place: not shown there now.

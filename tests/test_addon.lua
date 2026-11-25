@@ -207,8 +207,8 @@ do   -- (its old names still answer, with a note)
     check('/mmn (its old name): still answers, with a note', e.blocked and all:find('old name', 1, true) ~= nil)
 end
 events.command({ command = '/xm status', blocked = false })
-events.packet_in({ id = 0x00B }); events.packet_in({ id = 0x00A, data = '' })
-check("zoning out: the old line forgotten, the DLL told (the game's line kept hidden till the compass is back)", label_forgets == 1 and zoning_sent == 1)
+events.packet_in({ id = 0x00B }); local leaving = zoning_sent; events.packet_in({ id = 0x00A, data = '' })
+check("zoning out: the old line forgotten, the DLL told (the game's line kept hidden till the compass is back)", label_forgets == 1 and leaving == 2 and zoning_sent == 1)
 check("zoning: the zone's zoom ximap's own (minimapcontrol's 2, not minimap.ini's 1.5, maybe the big map's)", settings_obj.zoom['249'] == 2)
 for _ = 1, 2 do events.d3d_present() end
 local before = #commands
@@ -660,7 +660,8 @@ do   -- replacing the compass: the menus still followed (the big map hides on th
     events.command({ command = '/xm compass keep', blocked = false }); tick()
 end
 do   -- logged out (the title screen, the creator): nothing drawn, the big map closed; logged in again, as before
-    login = 0; tick(); tick()
+    zoning_sent = 2; login = 0; tick(); tick()
+    check('logged out: nothing kept hidden as if zoning', zoning_sent == 0)
     check('logged out: the map hidden (ximap still on: off, the plugin would draw its own), no empty window, the big map closed',
           cfg.on == 1 and cfg.alpha == 0 and (empty_sent == nil or empty_sent[1] == 0) and big_sent[1] == 0)
     check('logged out: the plugin told to draw nothing', opacity_sent ~= nil and opacity_sent[2] == 0 and opacity_sent[4] == 0)

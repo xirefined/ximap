@@ -41,7 +41,7 @@
 
 addon.name      = 'ximap';
 addon.author    = 'petreman';
-addon.version     = '0.27.4';
+addon.version     = '0.27.6';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = 'https://github.com/petreman/ximap';
 
@@ -388,7 +388,7 @@ end
 local function login_status() return AshitaCore:GetMemoryManager():GetPlayer():GetLoginStatus(); end
 local is_out, loading = false, false;            -- (looked at once a frame)
 local function logged_out() return is_out; end
-local function look_login() local ok, n = pcall(login_status); is_out = ok and n == 0; loading = ok and n == 1; end
+local function look_login() local ok, n = pcall(login_status); if (ok and n == 0 and not is_out) then lib.mmn_zoning(0); end is_out = ok and n == 0; loading = ok and n == 1; end
 local function empty_update()
     local want = s.on and not logged_out() and plugin.loaded() and not st.map and (zone or 0) ~= 0 and os.clock() - zoned_at > 3;
     if (not want) then nomap_since = nil; else nomap_since = nomap_since or os.clock(); end
@@ -680,7 +680,7 @@ ashita.events.register('packet_in', 'mmn_packet_in', function (e)
     track.packet_in(e);
     if (e.id == control.ZONE_OUT or e.id == control.ZONE_IN) then zoned_at = os.clock(); end
     if (e.id == control.ZONE_OUT) then
-        if (lib ~= nil) then lib.mmn_label_forget(); lib.mmn_zoning(1); end   -- (the old zone's line not shown in the new one; the game's
+        if (lib ~= nil) then lib.mmn_label_forget(); lib.mmn_zoning(2); end   -- (the old zone's line not shown in the new one; the game's
         -- own line, drawn for a moment without its compass while zoning, kept hidden replacing it, until the compass is back)
     elseif (e.id == control.ZONE_IN) then
         zone = struct.unpack('H', e.data, 0x30 + 1);
@@ -734,14 +734,13 @@ present = function ()
     local hold = effect and lib.mmn_effect_step() > 0.001;
     -- (logged out: hidden, and the plugin's map with it, at once. Not switched off: off, the plugin draws its map itself,
     -- over the game's error window when the connection was lost, 0.27.1)
-    local out = logged_out();
+    -- (and on the loading screen, logging in or between zones (the status is 1 then), as the game's windows: with no compass seen
+    -- yet, the window opened there where it was last set; closing, its time and place stayed a moment on the black)
+    local out = logged_out() or loading;
     if (out) then by, hold = 0, false; end
-    -- (the loading screen, logging in or between zones (the status is 1 then): not shown, but closing as it would (hold kept). With
-    -- no compass seen yet, the window opened where it was last set, on the black screen)
-    if (loading) then by = 0; end
     -- (shown while the settings window is open, whatever the rules: it shows what is being set)
     -- (the big map open: the plugin's map kept drawn, the small map still as its rules say, by the window's fade)
-    local fade = control.update(s, ui.open[1] and not s.replace_compass and not out and not loading, out or m ~= 'fade' or s.replace_compass, by, hold or big);
+    local fade = control.update(s, ui.open[1] and not s.replace_compass and not out, out or m ~= 'fade' or s.replace_compass, by, hold or big);
     sync_zoom();
     lib.mmn_effect(effect and 1 or 0, fade > 0.5 and 1 or 0);
     apply_config((effect and hold) and 1 or fade);
