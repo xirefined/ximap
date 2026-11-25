@@ -82,6 +82,7 @@ ffi.load = function () return {
     mmn_weather = function (on) weather_sent = on end, mmn_weather_now = function () return -1 end,
     mmn_label_forget = function () label_forgets = (label_forgets or 0) + 1 end,
     mmn_zoning = function (on) zoning_sent = on end,
+    mmn_black = function (on) black_sent = on end,
     mmn_trace = function (p, n) return 1 end,
     mmn_zonetrace = function (p, n) return 1 end,
     mmn_gdip_stats = function (o) o[0] = 1; o[1] = 100; o[2] = 0 end,
@@ -115,7 +116,7 @@ ffi.load = function () return {
     mmn_effect = function (on, want) effect_sent = { on, want } end,
     mmn_effect_step = function () return effect_step end,
     mmn_replace = function (on, snap) cfg.replace = on; cfg.snap = snap end,
-    mmn_compass_seen = function () return compass_seen end,
+    mmn_compass_seen = function () return compass_seen or 1 end,
     mmn_placed = function (o, n) o[0] = 15; o[1] = 300; o[2] = 107; if n > 3 then o[3] = 107 end return 4 end,
     mmn_layout_height = function (h) cfg.lheight = h end,
     mmn_pads = function (l, t, r, b, u) cfg.pads = { l, t, r, b, u } end,
@@ -597,6 +598,20 @@ do   -- no map from the plugin (a zone whose map you have not found): the empty 
     check('the plugin drawing again: no empty map', empty_sent[1] == 0)
     check('... and the tracking back on the mapping learned on the plugin\'s map', package.loaded['mmn_track'].exact == nil)
 end
+do   -- arriving in a zone: neither map till the game's compass is there (0.27.8: up to two seconds too early, and empty)
+    local ctl, was = package.loaded['mmn_control'], compass_seen
+    events.command({ command = '/xm compass keep', blocked = false }); compass_seen = 1; map_drawn = nil
+    events.command({ command = '/xm big', blocked = false }); for _ = 1, 30 do tick() end
+    check('in a zone: the map and the big map there', cfg.alpha > 0.5 and big_sent[1] == 1)
+    events.packet_in({ id = ctl.ZONE_OUT }); for _ = 1, 30 do tick() end
+    check('leaving: neither, the compass still drawn', cfg.alpha == 0 and big_sent[1] == 0)
+    compass_seen = 0; events.packet_in({ id = ctl.ZONE_IN, data = string.rep('\0', 0x40) }); map_drawn = false
+    local t = os.clock(); repeat tick() until os.clock() - t > 4.5
+    check('arriving, no compass yet: no map, no big map, not the empty one', cfg.alpha == 0 and big_sent[1] == 0 and empty_sent[1] == 0)
+    compass_seen = 1; map_drawn = nil; for _ = 1, 30 do tick() end
+    check('the compass there: both again', cfg.alpha > 0.5 and big_sent[1] == 1)
+    events.command({ command = '/xm big', blocked = false }); compass_seen = was; tick()
+end
 do   -- a quiet server (no packet for 20 s, as on the test server standing still): the maps stay (0.26.10 hid them)
     events.command({ command = '/xm big', blocked = false }); tick()
     local open = big_sent[1] == 1
@@ -660,7 +675,9 @@ do   -- replacing the compass: the menus still followed (the big map hides on th
     events.command({ command = '/xm compass keep', blocked = false }); tick()
 end
 do   -- logged out (the title screen, the creator): nothing drawn, the big map closed; logged in again, as before
-    zoning_sent = 2; login = 0; tick(); tick()
+    zoning_sent = 2; login = 0; events.d3d_beginscene(true)
+    check('logged out: nothing drawn from the start of that frame (0.27.10: one frame of the map on the error window)', black_sent == 1)
+    tick(); tick()
     check('logged out: nothing kept hidden as if zoning', zoning_sent == 0)
     check('logged out: the map hidden (ximap still on: off, the plugin would draw its own), no empty window, the big map closed',
           cfg.on == 1 and cfg.alpha == 0 and (empty_sent == nil or empty_sent[1] == 0) and big_sent[1] == 0)
@@ -671,7 +688,7 @@ do   -- logged out (the title screen, the creator): nothing drawn, the big map c
     for _ = 1, 400 do tick() end
     check('the loading screen: the map hidden, ximap still on', cfg.on == 1 and cfg.alpha == 0)
     login = nil; for _ = 1, 400 do tick() end
-    check('loaded: the map on', cfg.alpha > 0)
+    check('loaded: the map on', cfg.alpha > 0 and black_sent == 0)
     events.command({ command = '/xm big', blocked = false }); tick()
 end
 local unload_from = #commands                    -- (the big map left open: unloading, the plugin back at the small map's)

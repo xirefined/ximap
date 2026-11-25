@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.27.10 (2026-11-25)
+
+Found by a run of zoning, logging in and out, KO and lost connections on the test server, every frame watched:
+
+- Arriving in a zone (or logging in), the map and the big map wait for the game's compass: they came up to two seconds before
+  it, over the zone still loading, and empty for a second of that. (Keeping the compass; replacing it, the big map.)
+- Changing zones with the compass replaced, the game's time and place showed alone for a frame or two as the chat log closed.
+- A prompt opening or closing beside the map (the home point's) made the map's window blink.
+- The connection lost, one frame of the map was drawn on the game's error window.
+
 ## 0.27.7 (2026-11-25)
 
 - With xihdui, the map's border is as thick on every side: it was 3 pixels at the left and top, 5 at the right and 4 at

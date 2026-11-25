@@ -1942,6 +1942,9 @@ static float g_placed[4];                    /* where the map is (its left, top,
 static void note_window(const vtx_t *q) {
     float x0 = fminf(q[0].x, q[3].x), y0 = fminf(q[0].y, q[3].y), x1 = fmaxf(q[0].x, q[3].x), y1 = fmaxf(q[0].y, q[3].y);
     if (fabsf(q[0].u) > 1e-4f || x1 - x0 < 40 || g_nwins[g_cur] >= 24) return;
+    /* (nor the Window Effect's ghost of one opening or closing, stretched past its place: the map's window blinked for a
+     * prompt opening beside it) */
+    if (x1 - x0 > fabsf(q[3].u - q[0].u) * 128 + 2) return;
     float *w = g_wins[g_cur][g_nwins[g_cur]++]; w[0] = x0; w[1] = y0; w[2] = x1; w[3] = y1;
 }
 /* where the window goes (its left and its bottom), from last frame's compass and windows; 0 when the compass was not
@@ -2224,7 +2227,11 @@ static void empty_release(void) {
 /* our draws in the canvas: the window, the map in it, the window's lines and title over its edge */
 static void draw_ours_(void);
 static int g_hr_only;                        /* (draw_ours: the big map's data only) */
-static void draw_ours(void) { LONGLONG t0 = g_prof ? pf_now() : 0; draw_ours_(); if (t0) g_pf_ours += pf_now() - t0; }
+/* logged out, or on the loading screen, as the addon finds at the start of a frame: nothing of ours in it, whatever the opacity
+ * last set (found at its end only, one frame of the map showed on the game's lost connection window) */
+static int g_black;
+EXPORT void mmn_black(int on) { g_black = on; }
+static void draw_ours(void) { if (g_black) { g_btn_shown = 0; return; } LONGLONG t0 = g_prof ? pf_now() : 0; draw_ours_(); if (t0) g_pf_ours += pf_now() - t0; }
 static void draw_ours_(void) {
     const frame_t *f = &g_fr[g_cur ^ 1];
     if (g_on && g_empty && (!f->have_map || f->map_rec < 0) && !(f = empty_frame())) return;   /* (no map of the plugin's: ours, empty) */
@@ -2580,7 +2587,9 @@ static HRESULT hk_DrawPrimitiveUP_(int inst, IDirect3DDevice8 *self, D3DPRIMITIV
          * background (a window's, wider than 300), drawn before its pieces and letters; and the line, above it, by the
          * frame before's: nothing starting at or below that top is hidden (the line, sliding up, crosses it: its top above) */
         static float zc_top; static unsigned zc_at;
-        if (!g_rt_bb && t && w > 300 && x0 <= cx && x1 >= cx && tex_kind(t) == 0) { zc_top = y0; zc_at = g_presents; }
+        /* (not the ghost of the log closing, which the Window Effect grows past its place and the screen's left: the line was
+         * below its top, and showed alone for a frame or two as the zone was left) */
+        if (!g_rt_bb && t && w > 300 && x0 >= 10 && x0 <= cx && x1 >= cx && tex_kind(t) == 0) { zc_top = y0; zc_at = g_presents; }
         int chat = zc_at && g_presents - zc_at <= 2 && y0 >= zc_top - 1;
         int orb = !dial && !chat && line && td.Width == 64 && w >= 8 && w <= 14 && h >= 8 && h <= 14 && x0 >= cx - 90 && x0 <= cx + 90;
         if (orb) { zr_y0 = y0; zr_y1 = y1; zr_x0 = x0; zr_at = g_presents; }

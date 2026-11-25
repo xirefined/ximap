@@ -41,7 +41,7 @@
 
 addon.name      = 'ximap';
 addon.author    = 'petreman';
-addon.version     = '0.27.7';
+addon.version     = '0.27.10';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = 'https://github.com/petreman/ximap';
 
@@ -84,6 +84,7 @@ ffi.cdef[[
     int mmn_weather_now(void);
     void mmn_label_forget(void);
     void mmn_zoning(int on);
+    void mmn_black(int on);
     int mmn_trace(const char* path, int frames);
     int mmn_zonetrace(const char* path, int now);
     void mmn_gdip_stats(double* out);
@@ -301,7 +302,8 @@ end
 local sent_zoom = nil;
 -- (shown: open, and not while the game's own map screen is)
 local dot_kinds = nil;                         -- (the plugin's colours for monsters, NPCs, players: RGB)
-local function big_shown() return big and not control.map_open(); end
+local away = false;                              -- (between zones or logging in, the compass not there yet: neither map)
+local function big_shown() return big and not away and not control.map_open(); end
 -- no map from the plugin (its "hide unknown maps" on, it draws nothing in a zone whose map you have not found; or the
 -- zone has none): after half a second of none, the DLL draws an empty map in its place, so that the window stays (and,
 -- replacing the compass, the only compass there is). The dots the plugin would draw are found here (the entities the
@@ -385,12 +387,22 @@ local function empty_dots()
 end
 -- logged out: the title screen, the character list, the character creator. The zone left, the plugin's "no map" and (there)
 -- no compass looked like a zone without a map, and its empty window stayed up. (Between zones the status is not 0.)
+-- arriving in a zone (or logging in): no map till the game's compass is there (keeping the compass, the map came a second or two
+-- before it, over the zone still loading, and empty for a second of that, before the plugin had its map), or half a minute if
+-- it never comes. 'leaving' from the old zone's last packet, 'in' from the new one's first; the compass still drawn while
+-- leaving does not count
+local trip, trip_at = nil, 0;
+local function arriving()
+    if (trip == 'in' and (lib.mmn_compass_seen() > 0.5 or os.clock() - trip_at > 30)) then trip = nil; end
+    if (trip == 'leaving' and os.clock() - trip_at > 60) then trip = nil; end   -- (a zone change that never came)
+    return trip ~= nil;
+end
 local function login_status() return AshitaCore:GetMemoryManager():GetPlayer():GetLoginStatus(); end
 local is_out, loading = false, false;            -- (looked at once a frame)
 local function logged_out() return is_out; end
-local function look_login() local ok, n = pcall(login_status); if (ok and n == 0 and not is_out) then lib.mmn_zoning(0); end is_out = ok and n == 0; loading = ok and n == 1; end
+local function look_login() local ok, n = pcall(login_status); if (ok and n == 0 and not is_out) then lib.mmn_zoning(0); end is_out = ok and n == 0; loading = ok and n == 1; lib.mmn_black((is_out or loading) and 1 or 0); end
 local function empty_update()
-    local want = s.on and not logged_out() and plugin.loaded() and not st.map and (zone or 0) ~= 0 and os.clock() - zoned_at > 3;
+    local want = s.on and not logged_out() and not arriving() and plugin.loaded() and not st.map and (zone or 0) ~= 0 and os.clock() - zoned_at > 3;
     if (not want) then nomap_since = nil; else nomap_since = nomap_since or os.clock(); end
     st.empty = want and os.clock() - nomap_since > 0.5;
     track.exact = st.empty and { a = 1 / EMPTY_CELL, b = 0, c = -1 / EMPTY_CELL, d = 0 } or nil;
@@ -680,15 +692,21 @@ ashita.events.register('packet_in', 'mmn_packet_in', function (e)
     track.packet_in(e);
     if (e.id == control.ZONE_OUT or e.id == control.ZONE_IN) then zoned_at = os.clock(); end
     if (e.id == control.ZONE_OUT) then
+        trip, trip_at = 'leaving', os.clock();
         if (lib ~= nil) then lib.mmn_label_forget(); lib.mmn_zoning(2); end   -- (the old zone's line not shown in the new one; the game's
         -- own line, drawn for a moment without its compass while zoning, kept hidden replacing it, until the compass is back)
     elseif (e.id == control.ZONE_IN) then
+        trip, trip_at = 'in', os.clock();
         zone = struct.unpack('H', e.data, 0x30 + 1);
         if (lib ~= nil) then lib.mmn_zoning(1); end   -- (and arriving: the game's compass kept hidden till it is drawn in the canvas)
         sent_zoom = nil;                         -- (the plugin's zoom sent again, as the maps want it here)
     end
 end);
 
+-- (at the start of each frame, so nothing of ours is in the first one logged out or loading)
+ashita.events.register('d3d_beginscene', 'mmn_beginscene', function (back)
+    if (lib ~= nil and s ~= nil) then look_login(); end
+end);
 local map_shown = false;                         -- (the map is on screen: the zoom buttons are a stop for the controller)
 -- /xm perf: for ten seconds, the DLL's time a frame (its hooks, less the game's below them) and this addon's (its work
 -- each frame), then reported
@@ -712,7 +730,8 @@ ashita.events.register('d3d_present', 'mmn_present', function ()
 end);
 present = function ()
     if (lib == nil or s == nil) then return; end
-    look_login();
+    look_login();                                -- (and at the frame's start, above: before it is drawn)
+    away = loading or arriving();
     if (big and logged_out()) then big = false; end   -- (the big map: not there when you log in again)
     read_status();
     trusts_update();
@@ -736,11 +755,11 @@ present = function ()
     -- over the game's error window when the connection was lost, 0.27.1)
     -- (and on the loading screen, logging in or between zones (the status is 1 then), as the game's windows: with no compass seen
     -- yet, the window opened there where it was last set; closing, its time and place stayed a moment on the black)
-    local out = logged_out() or loading;
+    local out = logged_out() or loading or (not s.replace_compass and away);   -- (replacing it, the compass itself shows and hides it)
     if (out) then by, hold = 0, false; end
     -- (shown while the settings window is open, whatever the rules: it shows what is being set)
     -- (the big map open: the plugin's map kept drawn, the small map still as its rules say, by the window's fade)
-    local fade = control.update(s, ui.open[1] and not s.replace_compass and not out, out or m ~= 'fade' or s.replace_compass, by, hold or big);
+    local fade = control.update(s, ui.open[1] and not s.replace_compass and not out, out or m ~= 'fade' or s.replace_compass, by, hold or (big and not away));
     sync_zoom();
     lib.mmn_effect(effect and 1 or 0, fade > 0.5 and 1 or 0);
     apply_config((effect and hold) and 1 or fade);
