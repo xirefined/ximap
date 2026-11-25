@@ -55,7 +55,7 @@ AshitaCore = {
     GetPluginManager = function () return { IsLoaded = function () return plugin_loaded end, RaiseEvent = function () raised = raised + 1 end } end,
     GetResourceManager = function () return { GetString = function (_, t, id) return t == 'zones.names' and id == 249 and 'Mhaura' or nil end } end,
     GetMemoryManager = function () return { GetParty = function () return party end, GetEntity = function () return entity end,
-        GetPlayer = function () return { GetBuffs = function () return {} end } end } end,
+        GetPlayer = function () return { GetBuffs = function () return {} end, GetLoginStatus = function () return login or 2 end } end } end,
     GetDirect3DDevice = function () return nil end,
 }
 function GetPlayerEntity() return { Movement = { LocalPosition = { X = 0, Y = 0, Z = 0 } } } end
@@ -658,6 +658,13 @@ do   -- replacing the compass: the menus still followed (the big map hides on th
     check('replacing the compass, the game\'s map screen open: the big map hidden', open and big_sent[1] == 0)
     ctl.menu_stand_in = nil; tick()
     events.command({ command = '/xm compass keep', blocked = false }); tick()
+end
+do   -- logged out (the title screen, the creator): nothing drawn, the big map closed; logged in again, as before
+    login = 0; tick(); tick()
+    check('logged out: the map off, no empty window, the big map closed', cfg.on == 0 and (empty_sent == nil or empty_sent[1] == 0) and big_sent[1] == 0)
+    login = nil; tick()
+    check('logged in again: the map on', cfg.on == 1)
+    events.command({ command = '/xm big', blocked = false }); tick()
 end
 local unload_from = #commands                    -- (the big map left open: unloading, the plugin back at the small map's)
 events.unload()

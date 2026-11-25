@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.27.1 (2026-11-24)
+
+- The map stayed up, empty, over the title screen, the character list and the character creator after logging out.
+
 ## 0.27.0 (2026-11-24)
 
 - The time and place no longer depend on the load order or on how often xihdui is reloaded: ximap tells the suite's

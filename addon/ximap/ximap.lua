@@ -41,7 +41,7 @@
 
 addon.name      = 'ximap';
 addon.author    = 'petreman';
-addon.version     = '0.27.0';
+addon.version     = '0.27.1';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = 'https://github.com/petreman/ximap';
 
@@ -383,8 +383,14 @@ local function empty_dots()
     end);
     lib.mmn_empty_dots(n, ed_uv, ed_kind, kind_a('monsters', o.monsters), kind_a('npcs', o.npcs), kind_a('players', o.players));
 end
+-- logged out: the title screen, the character list, the character creator. The zone left, the plugin's "no map" and (there)
+-- no compass looked like a zone without a map, and its empty window stayed up. (Between zones the status is not 0.)
+local function logged_out()
+    local ok, n = pcall(function () return AshitaCore:GetMemoryManager():GetPlayer():GetLoginStatus(); end);
+    return ok and n == 0;
+end
 local function empty_update()
-    local want = s.on and plugin.loaded() and not st.map and (zone or 0) ~= 0 and os.clock() - zoned_at > 3;
+    local want = s.on and not logged_out() and plugin.loaded() and not st.map and (zone or 0) ~= 0 and os.clock() - zoned_at > 3;
     if (not want) then nomap_since = nil; else nomap_since = nomap_since or os.clock(); end
     st.empty = want and os.clock() - nomap_since > 0.5;
     track.exact = st.empty and { a = 1 / EMPTY_CELL, b = 0, c = -1 / EMPTY_CELL, d = 0 } or nil;
@@ -418,7 +424,7 @@ local function sync_zoom()
 end
 local function apply_config(alpha)
     if (lib == nil) then return; end
-    lib.mmn_config(s.on and 1 or 0, s.pad, alpha, s.title);
+    lib.mmn_config((s.on and not logged_out()) and 1 or 0, s.pad, alpha, s.title);
     lib.mmn_replace(s.replace_compass and 1 or 0, replace_snap() and 1 or 0);
     lib.mmn_window_alpha(s.window_opacity or 1);
     local bx, by, bw, bh = layout_box();
@@ -706,6 +712,7 @@ ashita.events.register('d3d_present', 'mmn_present', function ()
 end);
 present = function ()
     if (lib == nil or s == nil) then return; end
+    if (big and logged_out()) then big = false; end   -- (the big map: not there when you log in again)
     read_status();
     trusts_update();
     empty_update();
@@ -730,7 +737,7 @@ present = function ()
     sync_zoom();
     lib.mmn_effect(effect and 1 or 0, fade > 0.5 and 1 or 0);
     apply_config((effect and hold) and 1 or fade);
-    map_shown = s.on and (st.map or st.empty) and fade > 0.01;
+    map_shown = s.on and not logged_out() and (st.map or st.empty) and fade > 0.01;
     -- (why it last went, for /xm status: what hid it, and for how long)
     local ev = control.in_event();
     local fight = s.replace_compass and not ev and control.engaged();
