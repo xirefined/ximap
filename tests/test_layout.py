@@ -265,6 +265,19 @@ def main():
     def hdui_first():
         out = replay([cap, dll, 'replace', HD, 'hduiafter'], 180)
         check('hdui (0.16.8 on) loaded after: under ximap at once, the line under the compass read', 'the line under the compass: ""' not in out)
+    def border_even():
+        # with xihdui the border is as thick on every side, at a scale that is not whole (0.27.7: the sharp map stood part
+        # of a pixel left and up of the canvas: 3 solid pixels at the left and top, 5 at the right, 4 at the bottom)
+        for o in (['x=40', 'y=60', 'size=150', 'bw=1'], ['x=37', 'y=71', 'size=137', 'bw=1'], ['x=44', 'y=63', 'size=101', 'bw=2'], ['x=41', 'y=63', 'size=125', 'bw=0.5']):
+            L = run(dll, cap, o + ['radius=2', 'border=ffff00ff', 'empty=10,30,-90', 'hduistate=50,4', HD], 'border')
+            if not L: check('the border with xihdui, %s: drawn' % ' '.join(o), False); continue
+            (X, Y, S), kx = L['map'], 1 / 32.0
+            def thick(at):                       # (the border across one side: the magenta of what is there, a 32nd of a texel at a time)
+                return sum(max(0, min(1, (q[0] + q[2] - 2 * q[1]) / 510.0)) for q in (pixel(L, *at(i * kx)) for i in range(-160, 161))) * kx
+            a, b = X + S * 0.2, Y + S * 0.4
+            t = [thick(lambda d: (X + d, b)), thick(lambda d: (X + S + d, b)), thick(lambda d: (a, Y + d)), thick(lambda d: (a, Y + S + d))]
+            check('the border with xihdui, %s: as thick left, right, top, bottom' % ' '.join(o), min(t) > 0.2 and max(t) - min(t) < 0.22, str(t))
+
     def hdui_line():
         out = replay([cap, dll, 'replace', HD, 'hduiafter', 'restack'], 180)
         check('hdui loaded after, ximap back above it: the line under the compass read', 'the line under the compass: ""' not in out)
@@ -422,7 +435,7 @@ def main():
     groups([plain, pads, nobuttons, noline, text, zone, zone_pads, rectangle, side_pads, corners, frame, window_effect,
             effect_replace, hdui_state, replace]
            + ([with_hdui([HD], 'hdui loaded first'), with_hdui([HD, 'hduiafter'], 'hdui loaded after'),
-               with_hdui([HD, 'hduiafter', 'restack'], 'hdui loaded after, ximap back above it'), hdui_line, hdui_first, empty_hdui] if hd else [])
+               with_hdui([HD, 'hduiafter', 'restack'], 'hdui loaded after, ximap back above it'), hdui_line, hdui_first, empty_hdui, border_even] if hd else [])
            + [empty, empty_effect, empty_reload, onscreen, nobig, zoning, chat, zoomlag] + [churn(o, w) for o, w in (('churn=30', (6, 0)), ('churnstay=20', (26, 20)), ('churnproto=20', (6, 0)))]
            + ([each(d) for d in all_captures()[:30]] if len(sys.argv) <= 2 else []))
 

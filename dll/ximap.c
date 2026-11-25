@@ -813,6 +813,22 @@ static void band(const place_t *p, float d0, float d1, DWORD c0, DWORD c1) {
     }
     strip(s, 2 * NOUT + 2);
 }
+/* With xihdui's larger canvas, as fine as the screen, the border is the canvas's outside and the sharp copy's inside
+ * (clear_alpha's call), so the two must line up to the pixel. Where that canvas lands on the screen, against its texels
+ * times the scale k: Direct3D 8's pixels are centred on whole numbers, so the game's copy (from 0 to the screen's width)
+ * puts it half a texel right and down, and xihdui moves it back half a pixel. The sharp copy is drawn as far over: it
+ * was not, and the border was thin at the left and top and thick at the right and bottom. (With the game's own canvas,
+ * its texels larger than pixels, the sharp copy's border is drawn whole, a little further out, as it was.) */
+static int fine(float k) { return k > 1 && g_hs_ok && g_hsc.live; }
+static float over(float k) { return fine(k) ? 0.5f * k - 0.5f : 0; }
+/* the map's edges on whole screen pixels (their edges are on the halves), so its border is as thick on every side */
+static void snap1(float *c, float *h, float k) {
+    if (!fine(k)) return;
+    float d = over(k), a = (floorf((*c - *h) * k + d + 1) - 0.5f - d) / k, b = (floorf((*c + *h) * k + d + 1) - 0.5f - d) / k;
+    *c = (a + b) / 2; *h = (b - a) / 2;
+}
+static void snap(place_t *p, float kx, float ky) { snap1(&p->cx, &p->hx, kx); snap1(&p->cy, &p->hy, ky); p->rr = fminf(p->rr, fminf(p->hx, p->hy)); }
+static place_t on_screen(place_t p, float kx, float ky) { if (kx > 0 && ky > 0) { p.cx += over(kx) / kx; p.cy += over(ky) / ky; } return p; }
 /* the vignette: darker toward the crop's edge, over a third of the way in (and the map's soft edge, three quarters of
  * a texel outside it, as dark as the edge). Its shades follow the crop rounded at least as much as they reach in, so they
  * turn its corners round, darkest in the corner itself (following its sharp corners, they creased along the diagonal).
@@ -857,9 +873,15 @@ static void vignette(const place_t *p) {
     vtx_t q[4] = { { x0, y0, 0, 1, c, 0, 0 }, { x1, y0, 0, 1, c, 1, 0 }, { x0, y1, 0, 1, c, 0, 1 }, { x1, y1, 0, 1, c, 1, 1 } };
     strip(q, 4);
 }
+static float border_w(void) {
+    float k = g_cw ? g_bbw / (float)g_cw : 1;
+    return fine(k) ? fmaxf(roundf(g_border_w * k), 1) / k : g_border_w + g_grow;
+}
 static void border(const place_t *p) {
-    float w = g_border_w + g_grow;
-    band(p, 0.25f, -w, g_border, g_border);
+    /* (from the map's edge out, in the canvas and on the screen alike: where one takes over from the other, in its
+     * middle, does not show; its width whole screen pixels, as the map's edges are (snap)) */
+    float w = border_w();
+    band(p, fine(g_cw ? g_bbw / (float)g_cw : 1) ? 0 : 0.25f, -w, g_border, g_border);
     band(p, -w, -w - 0.75f, g_border, g_border & 0xffffff);
 }
 
@@ -2232,7 +2254,7 @@ static void draw_ours_(void) {
     p.rr = fminf(fmaxf(g_radius, 0), fminf(p.hx, p.hy));
     g_mp_at = g_presents; g_mp[0] = 1; g_mp[1] = maff(&m, 0, p.pcx, p.pcy); g_mp[2] = maff(&m, 1, p.pcx, p.pcy); g_mp[3] = (double)(uintptr_t)mr->st.tex[0];
     /* (the big map's data only, the small map not drawn: replacing the compass, with no compass this frame) */
-    if (g_hr_only) { g_hr.on = 1; g_hr.f = f; g_hr.mr = mr; g_hr.mv = mv; g_hr.m = m; g_hr.p = p; g_hr.sx = sx; g_hr.sy = sy; g_hr.d = 0; g_alpha = keep_alpha; return; }
+    if (g_hr_only) { g_hr.on = 1; g_hr.f = f; g_hr.mr = mr; g_hr.mv = mv; g_hr.m = m; g_hr.p = on_screen(p, sx, sy); g_hr.sx = sx; g_hr.sy = sy; g_hr.d = 0; g_alpha = keep_alpha; return; }
     g_self++;
     states_t keep; states_get(&keep);
     const recipe_t *rc = recipe();
@@ -2321,6 +2343,7 @@ static void draw_ours_(void) {
         dx = roundf(dx); dy = roundf(dy);
         X0 += dx; X1 += dx; lx0 += dx; lx1 += dx; Y0 += dy; Y1 += dy; p.cx += dx; p.cy += dy;
     }
+    snap(&p, sx, sy);
     g_placed[0] = p.cx - p.hx; g_placed[1] = p.cy - p.hy; g_placed[2] = 2 * p.hx; g_placed[3] = 2 * p.hy;
     g_winrect[0] = X0; g_winrect[1] = Y0; g_winrect[2] = X1; g_winrect[3] = Y1;
     if (covered) {                               /* (and the map with it: drawn at the plugin's opacity, not the window's, it
@@ -2329,7 +2352,7 @@ static void draw_ours_(void) {
         states_set(&keep); states_release(&keep);
         g_alpha = keep_alpha;
         g_self--;
-        if (g_big.on) { g_hr.on = 1; g_hr.f = f; g_hr.mr = mr; g_hr.mv = mv; g_hr.m = m; g_hr.p = p; g_hr.sx = sx; g_hr.sy = sy; g_hr.d = 0; }
+        if (g_big.on) { g_hr.on = 1; g_hr.f = f; g_hr.mr = mr; g_hr.mv = mv; g_hr.m = m; g_hr.p = on_screen(p, sx, sy); g_hr.sx = sx; g_hr.sy = sy; g_hr.d = 0; }
         return;
     }
     float rowb = Y1 - namerow - labrow - bm;        /* (the buttons' row's bottom) */
@@ -2356,7 +2379,7 @@ static void draw_ours_(void) {
         g_alpha = keep_alpha;
         g_self--;
         /* (the big map shown all the same: the small map's sharp copy drawn see-through, the big one after it) */
-        if (g_big.on) { g_hr.on = 1; g_hr.f = f; g_hr.mr = mr; g_hr.mv = mv; g_hr.m = m; g_hr.p = p; g_hr.sx = sx; g_hr.sy = sy; g_hr.d = 0; }
+        if (g_big.on) { g_hr.on = 1; g_hr.f = f; g_hr.mr = mr; g_hr.mv = mv; g_hr.m = m; g_hr.p = on_screen(p, sx, sy); g_hr.sx = sx; g_hr.sy = sy; g_hr.d = 0; }
         return;
     }
     g_alpha = a_all * g_win_k;
@@ -2376,8 +2399,9 @@ static void draw_ours_(void) {
      * map drawn on the screen before the canvas is copied over it; half a texel wider, the sharp map's map or border
      * solid as far: with xihdui the canvas is 4 times the game's, its pixels not the screen's, and where the edge fell
      * short the window's background stayed over the sharp map's edge, a dark line along part of it */
-    clear_alpha(&p, ((g_border >> 24) == 0xff && g_border_w > 0 ? -g_border_w : 0) - GROW);
-    g_hr.on = 1; g_hr.f = f; g_hr.mr = mr; g_hr.mv = mv; g_hr.m = m; g_hr.p = p; g_hr.sx = sx; g_hr.sy = sy; g_hr.d = g_alpha;
+    int solid = (g_border >> 24) == 0xff && g_border_w > 0;   /* (fine: to the middle of the border, the same on both sides of it) */
+    clear_alpha(&p, solid && fine(sx) ? -border_w() / 2 : (solid ? -g_border_w : 0) - GROW);
+    g_hr.on = 1; g_hr.f = f; g_hr.mr = mr; g_hr.mv = mv; g_hr.m = m; g_hr.p = on_screen(p, sx, sy); g_hr.sx = sx; g_hr.sy = sy; g_hr.d = g_alpha;
     g_alpha = a_all * g_win_k;
     if (win && g_win_k > 0.004f) { trim_square(rc, X0, Y0, X1, Y1); g_stats[3]++; }
     g_alpha = a_all;

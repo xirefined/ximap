@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.27.7 (2026-11-25)
+
+- With xihdui, the map's border is as thick on every side: it was 3 pixels at the left and top, 5 at the right and 4 at
+  the bottom (at 1440p), with a small hole at a corner. The sharp map stood part of a pixel left and up of the
+  canvas. The map's edges and its border are whole screen pixels now. Without xihdui the border is drawn as before.
+- `replay.exe screen=<width>x<height>`: a capture made at another resolution than 4K.
+
 ## 0.27.6 (2026-11-24)
 
 - Changing zones, the game's time and your position showed a moment on the black loading screen (the compass replaced): not now.

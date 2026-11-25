@@ -4,6 +4,7 @@
  *   replay.exe capture.txt out.bmp <ximap.dll|-> [options]
  * orbs=<monsters' RGB>,<NPCs'>,<players'> (hex): the dots as the game's map orbs; gamearrow: my arrow as its map screen's
  * point=<du>,<dv>,<icon>: a map point (icon 0-3) that far from the map point under the player (up to 8)
+ * screen=<width>x<height>: the screen's size (3840x2160 else): the one the capture was made on
  * zoning=<cx>,<cy>: as just after a zone change (the compass last seen there, the zoning's hide on)
  * hdui:      hdui=<dll>,<sheet>,<glyphs>,<textures> (installed first, as loaded in order), hduiafter (after: hdui
  *            reloaded), restack (ximap back above it), reload (ximap unloaded and loaded again),
@@ -36,8 +37,9 @@
 #include <string.h>
 #include <math.h>
 
-#define BW 3840
-#define BH 2160
+static int g_bw = 3840, g_bh = 2160;             /* the screen (screen=) */
+#define BW g_bw
+#define BH g_bh
 #define MAXTEX 768
 
 static struct { char id[24]; IDirect3DTexture8 *t; } g_tex[MAXTEX];
@@ -126,11 +128,11 @@ static int save_bmp(IDirect3DSurface8 *bb, const char *path) {
     memcpy(hdr + 2, &fsize, 4); memcpy(hdr + 10, &off, 4); memcpy(hdr + 14, &dib, 4); memcpy(hdr + 18, &wd, 4);
     memcpy(hdr + 22, &ht, 4); memcpy(hdr + 26, &planes, 2); memcpy(hdr + 28, &bpp, 2);
     fwrite(hdr, 1, 54, f);
-    static uint8_t row[BW * 3];
+    static uint8_t row[7680 * 3];
     for (int y = BH - 1; y >= 0; y--) {
         const uint32_t *px = (const uint32_t *)((uint8_t *)lr.pBits + y * lr.Pitch);
         for (int x = 0; x < BW; x++) { row[x * 3] = px[x] & 255; row[x * 3 + 1] = (px[x] >> 8) & 255; row[x * 3 + 2] = (px[x] >> 16) & 255; }
-        fwrite(row, 1, sizeof row, f);
+        fwrite(row, 1, rowb, f);
     }
     fclose(f);
     IDirect3DSurface8_UnlockRect(bb);
@@ -207,6 +209,7 @@ int main(int argc, char **argv) {
     { char *sl = strrchr(g_texdir, '\\'), *s2 = strrchr(g_texdir, '/'); if (s2 > sl) sl = s2;
       if (sl) snprintf(sl, sizeof g_texdir - (sl - g_texdir), "\\tex"); else snprintf(g_texdir, sizeof g_texdir, "tex"); }
 
+    for (int a = 4; a < argc; a++) { int bw, bh; if (sscanf(argv[a], "screen=%dx%d", &bw, &bh) == 2 && bw > 0 && bw <= 7680 && bh > 0) { g_bw = bw; g_bh = bh; } }
     WNDCLASSA wc = { 0 }; wc.lpfnWndProc = DefWindowProcA; wc.hInstance = GetModuleHandleA(NULL); wc.lpszClassName = "mmnr";
     RegisterClassA(&wc);
     HWND w = CreateWindowA("mmnr", "mmnr", WS_OVERLAPPEDWINDOW, 0, 0, 640, 360, NULL, NULL, wc.hInstance, NULL);
