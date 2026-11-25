@@ -666,6 +666,11 @@ do   -- logged out (the title screen, the creator): nothing drawn, the big map c
     check('logged out: the plugin told to draw nothing', opacity_sent ~= nil and opacity_sent[2] == 0 and opacity_sent[4] == 0)
     login = nil; tick()
     check('logged in again: the map on', cfg.on == 1 and cfg.alpha > 0)
+    login = 1; tick()
+    for _ = 1, 400 do tick() end
+    check('the loading screen: the map hidden, ximap still on', cfg.on == 1 and cfg.alpha == 0)
+    login = nil; for _ = 1, 400 do tick() end
+    check('loaded: the map on', cfg.alpha > 0)
     events.command({ command = '/xm big', blocked = false }); tick()
 end
 local unload_from = #commands                    -- (the big map left open: unloading, the plugin back at the small map's)

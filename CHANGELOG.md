@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.27.4 (2026-11-24)
+
+- Logging in, the map could show on the black loading screen, out of its place: not shown there now.
+
 ## 0.27.3 (2026-11-24)
 
 - A little less work a frame (whether you are logged in is looked at once).
