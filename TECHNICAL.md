@@ -5,7 +5,7 @@ install and use it, see the [README](README.md).
 
 ## How it works
 
-The game draws its whole interface into a small render target (its menu canvas, 1010x568 here): first a copy of the
+The game draws its whole interface into a small render target (its menu canvas, 1010x568, for example): first a copy of the
 3D scene, then every window; then it copies that onto the screen. The Minimap plugin draws its map, dots and arrow
 afterwards, straight onto the screen. ximap's DLL (`dll\ximap.c`) hooks the game's Direct3D 8 device:
 
@@ -22,8 +22,8 @@ afterwards, straight onto the screen. ximap's DLL (`dll\ximap.c`) hooks the game
    type's background, lines, corners and sides from `ROM\0\14` to `ROM\0\21`, the title letters, round buttons, menu
    font, menu cursor, compass pieces and day orbs from `ROM\119\51` (or another language's copy)), found by name, as the
    DXT bytes the game itself uploads; the files are only read, and nothing is copied or written beside them. A tracked
-   target's name can come from the zone's entity list in the same files. hdui knows textures by those bytes, so with
-   hdui they are in HD too. The way each type draws them (its fades, colours and blending: type 7 blends its frame over
+   target's name can come from the zone's entity list in the same files. xihdui knows textures by those bytes, so with
+   xihdui they are in HD too. The way each type draws them (its fades, colours and blending: type 7 blends its frame over
    the background where the others add it) is measured from captures of the game's windows, all eight (`dll\typecol.h`).
 4. It knows the window type the game is set to from the game's own windows: when the game draws in its interface
    with a 128x128 texture, its pixels (in whatever format the game keeps it) are compared with the eight types'
@@ -32,11 +32,11 @@ afterwards, straight onto the screen. ximap's DLL (`dll\ximap.c`) hooks the game
 5. It hooks the device once, when it loads, and takes the hooks out when it unloads. If something hooked the device
    after it, that hook still calls it, so it stays in that chain as a hop: a single jump straight to the next, no work
    of its own. Its hops come out as soon as nothing is over them (when it loads again, or when a newer copy loads and
-   asks the older ones, 0.18.5 on), so reloads do not pile up in the draw path. Under a hook that speaks our addons'
-   shared protocol (hdui 0.12.8 on: `xi_chain_next`, `xi_chain_relink`, which ximap answers too) it leaves the
+   asks the older ones), so reloads do not pile up in the draw path. Under a hook that speaks the suite's
+   shared protocol (`xi_chain_next`, `xi_chain_relink`, which ximap answers too) it leaves the
    chain altogether, and such a hook unloading from under ximap leaves it the same way. What the game has set (its canvas, its textures) it
    asks of the device, not of the call that reached it, and it draws through the device like any other caller: so it
-   works the same whether hdui (or anything else) is hooked above or below it, and the order the addons load in does
+   works the same whether xihdui (or anything else) is hooked above or below it, and the order the addons load in does
    not matter.
 
 The window is drawn the way the game draws its own (measured from frame captures of the game's windows): the
@@ -63,8 +63,8 @@ single one at a global, found when the addon loads by the code that creates it (
 zone, byte map, byte, int x, int y in thousandths of a yalm, 4 more), at +0x102 the map of the zone it shows. The
 type's icon number comes from the game's label table (found by `8B 3C D5 ?? ?? ?? ?? EB 08`): 0x0C to 0x0F are the menu
 sheet's `maphp` (home points, telepoints), `mapsg` (survival guides), `mapat` (zone changes) and `sndgls` (Atmos);
-those four are read from the game's files with the window's other pieces, and drawn (hdui's HD copies when its pack
-has them). Waypoints and portals (0x13) use an icon from elsewhere: not shown yet. The game loads that list (all zones', 20 blocks of
+those four are read from the game's files with the window's other pieces, and drawn (xihdui's HD copies when its pack
+has them). Waypoints and portals (0x13) use an icon from elsewhere and are not shown. The game loads that list (all zones', 20 blocks of
 32 records, its resources 0xF600 on) only for its map screen and frees it after (+0x6B8: the blocks it has), so each
 block is copied as it is seen, kept in `config\addons\ximap\mappoints.dat` (a 4-byte block mask, then the 0x3200
 bytes), and read from that copy; `/xm points dump` writes what was found. The records of the zone you are in (all its
@@ -104,7 +104,7 @@ the map is learned as you walk (the Minimap plugin keeps you at its middle; your
 the map's scale and place), and kept for each zone: in a zone not seen yet, walk a few yalms first.
 
 The distance to the tracked target, beside its name ("Distance to the tracked target" in `/xm`, Map, or
-`/xm trackdist on | off`; on by default): measured by the xirange addon (0.2.0 on), not by ximap. xirange keeps a
+`/xm trackdist on | off`; on by default): measured by the xirange addon, not by ximap. xirange keeps a
 shared block, `Local\xirange_<pid>` (its layout in xirange's own notes): each frame ximap writes the tracked
 entity's index to its `track_req` (0 when tracking nothing, and on unload), and shows xirange's `track_text` when
 xirange's answer is for that index, read under its seqlock, and its frame count moved in the last half second.
@@ -112,7 +112,7 @@ Without xirange there is no distance.
 
 The compass's directions: its own N, E, S and W (N in red) astride the map's edge, each where its direction is on
 the map, so they turn with it, or only N (`/xm compass on | north | off`, or in `/xm`), drawn with the game's
-interface (in HD with hdui). Their size and the tracked target's marker's
+interface (in HD with xihdui). Their size and the tracked target's marker's
 are sliders in `/xm` (1: the game's compass's own).
 
 The window's bottom row: what the line under the game's compass says (its day's orb and the time, and where you are,
@@ -141,7 +141,7 @@ do. With it on, the window opens and closes as the game's windows do (measured f
 from its middle, empty, over about 0.4 s, with a faint copy of it growing past it and fading, and the map, buttons and
 text show once it is open; closing, the same backwards at half opacity, its contents gone at once. Its length is the
 game's own (read from the game, never written): 25 steps at the game's pace (60 a second, however fast frames are
-drawn), or with hdui's "Window animation speed" the length hdui sets, by real time, so the map's window keeps pace with
+drawn), or with xihdui's "Window animation speed" the length xihdui sets, by real time, so the map's window keeps pace with
 the game's at any speed. Or it fades in and out (replacing the compass: as much as the compass shows), or comes and goes
 at once (`/xm effect game | fade | instant`, or "Opening and closing" in `/xm`, Showing). With the window's
 opacity at 0 there is no window to animate: the map comes and goes at once.
@@ -175,13 +175,13 @@ round it"). It stays shown whatever hides the small map, and hides only while th
 dots, their outline and its arrow have their own sizes.
 
 The dots are the game's own map-screen orbs (on by default, "The game's map dots" in `/xm`, Map): red for
-monsters, green for NPCs, blue for players (`markred`, `markgree`, `markblue`, read from the game's files, so hdui
+monsters, green for NPCs, blue for players (`markred`, `markgree`, `markblue`, read from the game's files, so xihdui
 draws them in HD); which dot is which is told by the colour the plugin gives each. Your own marker can be the plugin's arrow
 or the game's map screen's ("My arrow" in `/xm`, Map): its red orb (`marker`) with the tracking arrow on its edge
-pointing as you face, on both maps. It is as long as the plugin's arrow, so "My arrow size" sizes it too. hdui draws its HD art only in
-the game's interface canvas, and the maps are drawn on the screen: ximap reads hdui's HD pictures of the orbs
-and markers from xihdui's own pack (`addons\xihdui\hdui_textures.bin`, or hdui's older folder; by the same hash it keys them by) and draws
-those, when hdui has them (read again when xihdui rebuilds its pack). The small map stays as it is. Its zoom is its own, kept for
+pointing as you face, on both maps. It is as long as the plugin's arrow, so "My arrow size" sizes it too. xihdui draws its HD art only in
+the game's interface canvas, and the maps are drawn on the screen: ximap reads xihdui's HD pictures of the orbs
+and markers from xihdui's own pack (`addons\xihdui\hdui_textures.bin`, or the older `addons\hdui`; by the same hash it keys them by) and draws
+those, when xihdui has them (read again when xihdui rebuilds its pack). The small map stays as it is. Its zoom is its own, kept for
 each zone (until set, half the small map's); the mouse wheel over it changes it. While it is open the plugin draws at the
 zoom of the two that shows more, and each map is cropped and scaled from that. Its key is not seen by the game, except
 while the chat line is open (a button never is).
@@ -223,11 +223,11 @@ Direct3D 9); dgVoodoo2 with its output on Direct3D 11 and on Direct3D 12. The wr
 `build\wrappers\dl` (not committed): `d3d8to9.dll`, `dgv_D3D8.dll` (dgVoodoo2's `MS\x86\D3D8.dll`) and
 `dgVoodoo.conf` (set windowed, no watermark, its output API per run). A setup whose files are missing is skipped.
 `replay.exe` says which `d3d8.dll` it ran on and which APIs that brought in (`d3d8: <path>; loaded: ...`), so each
-run shows it used the one it should; the test prints that line once. All five pass the same checks (0.23.0).
+run shows it used the one it should; the test prints that line once. All five pass the same checks.
 
 ### The replay tool and the tests
 
-`dll\replay.exe` plays a frame captured with hdui's `/hdui capture` through the DLL (and optionally hdui) and saves
+`dll\replay.exe` plays a frame captured with xihdui's `/xh capture` through the DLL (and optionally xihdui) and saves
 it as a BMP:
 
 ```bash
@@ -235,21 +235,21 @@ dll\replay.exe <capture.txt> out.bmp dll\ximap-<version>.dll radius=47 forcemap 
 ```
 
 `forcemap` makes the plugin's draws opaque (captures are often taken with a menu open, when the map is faded out);
-`dat=<the game's folder>` is where the window's pieces are read from (the game's folder on this PC by default) and
+`dat=<the game's folder>` is where the window's pieces are read from (the installed game by default) and
 `type=1..8` the window type drawn; `x= y= size= radius= border= bw= vignette=` set the map's place and look. Every
-option (hdui's load order, the time and place line, a tracked name, replacing the compass, the Window Effect at a
+option (xihdui's load order, the time and place line, a tracked name, replacing the compass, the Window Effect at a
 step, ...) is listed at the top of `dll\replay.c`; `bench=<n> prof` times it (the frame played n times: the replay's
 time a frame, and ximap's own). `tests\test_addon.lua` runs the addon under LuaJIT with a
 stand-in Ashita; `tests\test_dat.exe <dll> <the game's folder>` checks the pieces read from the game's files;
-`python tests\test_layout.py [dll] [capture.txt]` plays hdui's in-game captures (the newest with the map and the
+`python tests\test_layout.py [dll] [capture.txt]` plays xihdui's in-game captures (the newest with the map and the
 compass in it) through `replay.exe` with different options and checks the window's layout and drawing: the padding,
 the rows, the text size, the zone's name, round corners, the window's opacity, docking in the compass's place.
 `tools\install.ps1` runs all of them before it installs.
 
 ### Measuring a window type (how `typecol.h` was made)
 
-Done once, for all eight types: kept for the record. With the game set to the window type and a titled window on
-screen, `/hdui capture`. ximap 0.8's learner
+Done for all eight types. With the game set to the window type and a titled window on
+screen, `/xh capture`. ximap 0.8's learner
 (the build before 0.9, with the replay tool of commit 030bba0) replayed on that capture with `cache=<folder>` writes
 the recipe it learned to `<folder>\window.bin`; then
 

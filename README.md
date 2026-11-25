@@ -34,7 +34,7 @@ A minimap that looks like it belongs in FINAL FANTASY XI: the Minimap plugin's m
 
 Extract the new zip over your `addons\ximap` folder, then `/addon reload ximap`. Your settings are kept, in
 `ashita\config\addons\ximap`. ximap tells you in the chat when a newer release is out (it checks GitHub once a day);
-`/xm update off` turns the check off. Coming from minimapnative (its former name)? Load ximap instead.
+`/xm update off` turns the check off.
 
 ## Use
 
@@ -65,13 +65,13 @@ The mouse wheel over the map zooms it. Every setting and command: [docs/commands
 
 `/addon unload ximap`, delete `addons\ximap`, and remove the line from your Ashita script.
 
-## Good to know
+## Notes
 
 - Works on its own, and with the rest of the suite: xihdui, ximap, xirange, xiperf, imguiscale, xikeys. To load them all,
   in this order:
   `/addon load imguiscale`, `/addon load xiperf`, `/addon load xihdui`, `/addon load xirange`, `/addon load ximap`, `/addon load xikeys`
 - Like every addon that changes the game, it's outside Square Enix's terms of service. Use at your own risk.
-- Linux/Wine: untested; reports welcome.
+- Linux/Wine: untested.
 
 ## Contributing
 
@@ -79,7 +79,7 @@ Reports, ideas and fixes are welcome: see CONTRIBUTING.md in the [repository](ht
 
 ## Credits and licence
 
-MIT ([LICENSE](LICENSE)), by petreman. The code is written by Claude (Anthropic) and checked in game by the author;
+MIT ([LICENSE](LICENSE)). The code is written with AI (Claude, by Anthropic) and tested in game;
 no art is AI-generated. The Minimap plugin is by atom0s; when the map shows, and the game's menu names, come from
 minimapcontrol by onimitch (MIT, `addon\ximap\LICENSE-minimapcontrol.txt`); where every picture comes from:
 [ASSETS.md](ASSETS.md). FINAL FANTASY XI and its art belong to Square Enix. How it works and how to build it:

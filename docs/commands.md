@@ -54,7 +54,7 @@ cycle, and Start opens the big map.
 | `/xm shiftdrag on`, `off` | Shift + drag moves the map with the settings closed |
 | `/xm update`, `on`, `off`, `now` | The check for a newer release (on GitHub, once a day, told in the chat): what it found, on, off, or check now |
 
-`/mmn` and `/minimapnative`, the former name's commands, still work.
+`/mmn` and `/minimapnative` work too.
 
 ## For bug reports
 
