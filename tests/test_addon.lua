@@ -63,7 +63,7 @@ package.loaded.common = true
 package.loaded.chat = { header = function () return { append = function (_, m) return m end } end, message = function (m) return m end, error = function (m) return m end }
 local saved = 0
 package.loaded.settings = { load = function (d) d.shape = 'circle'; settings_obj = d; return d end, save = function () saved = saved + 1 end, register = function () end }
-package.loaded.struct = { pack = function () return { totable = function () return {} end } end, unpack = function () return 249 end }
+package.loaded.struct = { pack = function (f, ...) if (f == "Lffffff") then opacity_sent = { ... } end return { totable = function () return {} end } end, unpack = function () return 249 end }
 local imgui_calls = 0
 package.loaded.imgui = setmetatable({}, { __index = function (_, k)
     return function (...) imgui_calls = imgui_calls + 1
@@ -661,9 +661,11 @@ do   -- replacing the compass: the menus still followed (the big map hides on th
 end
 do   -- logged out (the title screen, the creator): nothing drawn, the big map closed; logged in again, as before
     login = 0; tick(); tick()
-    check('logged out: the map off, no empty window, the big map closed', cfg.on == 0 and (empty_sent == nil or empty_sent[1] == 0) and big_sent[1] == 0)
+    check('logged out: the map hidden (ximap still on: off, the plugin would draw its own), no empty window, the big map closed',
+          cfg.on == 1 and cfg.alpha == 0 and (empty_sent == nil or empty_sent[1] == 0) and big_sent[1] == 0)
+    check('logged out: the plugin told to draw nothing', opacity_sent ~= nil and opacity_sent[2] == 0 and opacity_sent[4] == 0)
     login = nil; tick()
-    check('logged in again: the map on', cfg.on == 1)
+    check('logged in again: the map on', cfg.on == 1 and cfg.alpha > 0)
     events.command({ command = '/xm big', blocked = false }); tick()
 end
 local unload_from = #commands                    -- (the big map left open: unloading, the plugin back at the small map's)

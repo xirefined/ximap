@@ -41,7 +41,7 @@
 
 addon.name      = 'ximap';
 addon.author    = 'petreman';
-addon.version     = '0.27.1';
+addon.version     = '0.27.2';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = 'https://github.com/petreman/ximap';
 
@@ -424,7 +424,7 @@ local function sync_zoom()
 end
 local function apply_config(alpha)
     if (lib == nil) then return; end
-    lib.mmn_config((s.on and not logged_out()) and 1 or 0, s.pad, alpha, s.title);
+    lib.mmn_config(s.on and 1 or 0, s.pad, alpha, s.title);
     lib.mmn_replace(s.replace_compass and 1 or 0, replace_snap() and 1 or 0);
     lib.mmn_window_alpha(s.window_opacity or 1);
     local bx, by, bw, bh = layout_box();
@@ -731,9 +731,13 @@ present = function ()
     -- the compass), the plugin's map kept drawn while it closes)
     local effect = m == 'game';
     local hold = effect and lib.mmn_effect_step() > 0.001;
+    -- (logged out: hidden, and the plugin's map with it, at once. Not switched off: off, the plugin draws its map itself,
+    -- over the game's error window when the connection was lost, 0.27.1)
+    local out = logged_out();
+    if (out) then by, hold = 0, false; end
     -- (shown while the settings window is open, whatever the rules: it shows what is being set)
     -- (the big map open: the plugin's map kept drawn, the small map still as its rules say, by the window's fade)
-    local fade = control.update(s, ui.open[1] and not s.replace_compass, m ~= 'fade' or s.replace_compass, by, hold or big);
+    local fade = control.update(s, ui.open[1] and not s.replace_compass and not out, out or m ~= 'fade' or s.replace_compass, by, hold or big);
     sync_zoom();
     lib.mmn_effect(effect and 1 or 0, fade > 0.5 and 1 or 0);
     apply_config((effect and hold) and 1 or fade);

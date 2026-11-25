@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.27.2 (2026-11-24)
+
+- The Minimap plugin's own map showed after logging out and on the error window when the connection was lost (0.27.1 left it
+  to the plugin there): hidden now.
+
 ## 0.27.1 (2026-11-24)
 
 - The map stayed up, empty, over the title screen, the character list and the character creator after logging out.
