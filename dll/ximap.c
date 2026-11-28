@@ -2189,6 +2189,9 @@ EXPORT void mmn_track_name(const char *name) { snprintf(g_name, sizeof g_name, "
 #define GT 64
 static IDirect3DTexture8 *g_gtex;            /* (the parchment cell: a square, its edge the grid's line; all its levels) */
 static float g_emp[4];                       /* my place (yalms: east, north), my facing (radians: 0 east, clockwise), turned with me */
+/* the empty map's own opacity (the map opacity setting: the plugin applies it to its own map, ximap to this one) */
+static float g_emp_alpha = 1;
+EXPORT void mmn_empty_alpha(float a) { g_emp_alpha = a < 0 ? 0 : a > 1 ? 1 : a; }
 /* on: the plugin draws no map; x, y: my place (yalms, x east, y north); heading: my facing (the game's: radians from
  * east, clockwise as seen from above); turn: the map turned with me (up my facing) */
 EXPORT void mmn_empty(int on, float x, float y, float heading, int turn) {
@@ -2267,10 +2270,11 @@ static const frame_t *empty_frame(void) {
     float hs = 0.5f * EMP_CELLS / (g_zp > 0.01f ? g_zp : 1), cu = g_emp[0] / EMP_CELL, cv = -g_emp[1] / EMP_CELL;
     if (g_gm_on) { hs *= EMP_CELL * g_gm_k; cu = g_gm_uv[0]; cv = g_gm_uv[1]; }   /* (the game's map: the same yalms across, in its texels) */
     float ph = g_emp[3] != 0 ? g_emp[2] + 1.5707963f : 0, c = cosf(ph), s = sinf(ph);
+    uint32_t emp_c = (uint32_t)(g_emp_alpha * 255 + 0.5f) << 24 | 0xffffffu;   /* (its opacity: the map opacity set) */
     mvtx_t *v = (mvtx_t *)f->v;
     for (int i = 0; i < 4; i++) {
         float ex = (i & 1) ? 1.0f : -1.0f, ey = (i & 2) ? 1.0f : -1.0f;
-        v[i] = (mvtx_t){ x0 + (ex + 1) / 2 * w, y0 + (ey + 1) / 2 * h, 0, 1, 0xffffffffu,
+        v[i] = (mvtx_t){ x0 + (ex + 1) / 2 * w, y0 + (ey + 1) / 2 * h, 0, 1, emp_c,
                          cu + hs * (ex * c - ey * s), cv + hs * (ex * s + ey * c), (ex + 1) / 2, (ey + 1) / 2 };
     }
     f->map[0] = x0; f->map[1] = y0; f->map[2] = x0 + w; f->map[3] = y0 + h;

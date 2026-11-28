@@ -41,7 +41,7 @@
 
 addon.name      = 'ximap';
 addon.author    = 'petreman';
-addon.version     = '0.28.7';
+addon.version     = '0.28.8';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = 'https://github.com/petreman/ximap';
 
@@ -131,7 +131,13 @@ local defaults = T{
     map_follow = true,                        -- the game's map screen: its marker for you kept where you are
     track_color = 0xc02080f0,                 -- the tracked target's marker (ARGB; 0x80 a channel's own): the compass's
     track_fit = T{},                          -- per zone: how the world maps onto its map (learned as you move)
-    zoom_step = 0.25,                         -- how much one press zooms when the plugin's wheel step is unknown
+    zoom_step = 0.1,                          -- how much one press of a zoom button, or one turn of the wheel, zooms
+    -- the dots: their colour (RRGGBB), opacity (0..1) and whether they are shown; ximap's own, so they work without the
+    -- Minimap plugin (Windower has none). Taken once from the plugin's settings (dots_imported), and while the plugin is
+    -- loaded sent to it, so that its map and ximap's agree
+    dots = T{ monsters = T{ color = 'FF0000', alpha = 1, shown = true }, npcs = T{ color = '00FF00', alpha = 1, shown = true },
+              players = T{ color = '0000FF', alpha = 1, shown = true } },
+    dots_imported = false,
     click = '',                               -- a press's sound until the game has played its own click (a WAV here)
     hover = '',                               -- the sound when the mouse comes onto one
     sound_gain = 1,                           -- the buttons' sounds, of the game's sound-effect volume (0..1)
@@ -297,12 +303,11 @@ local function empty_dots()
     end);
     if (os.clock() - ed_at < 0.05) then return; end   -- (twenty times a second: the dots stay on the map between)
     ed_at = os.clock();
-    local t = plugin.read_ini() or {};
     local o = s.opacity or {};
     local function kind_a(sec, op)                -- (as the plugin: not shown, or its colour's alpha times the opacity set)
-        local e = t['entity.' .. sec];
-        if (e ~= nil and tonumber(e.visible) == 0) then return 0; end
-        return (tonumber(e and e.a) or 255) / 255 * (op or 1);
+        local e = s.dots[sec];
+        if (e == nil or e.shown == false) then return 0; end
+        return (e.alpha or 1) * (op or 1);
     end
     local n = 0;
     pcall(function ()
@@ -362,6 +367,7 @@ local function empty_update()
         end);
     end
     lib.mmn_empty(st.empty and 1 or 0, x or 0, y or 0, h or 0, s.turn == 'me' and 1 or 0);
+    lib.mmn_empty_alpha((s.opacity and s.opacity.map) or 1);   -- (the map opacity: the plugin applies it to its map, ximap to its own)
 end
 local function zooms()
     local zs = tonumber(zone and s.zoom[tostring(zone)]) or tonumber(s.default_zoom) or 1;
@@ -478,7 +484,7 @@ local function status_lines()
     local out = {};
     if (lib == nil) then return { 'ximap is not running.' }; end
     if (not s.on) then out[#out + 1] = 'Off: the Minimap plugin draws its map itself.'; end
-    if (not plugin.loaded()) then out[#out + 1] = 'The Minimap plugin is not loaded.'; end
+    if (not plugin.loaded()) then out[#out + 1] = "The Minimap plugin is not loaded: ximap draws the game's own maps (those you hold)."; end
     if (st.dat ~= 0xffffffff or bit.band(st.sheets or 0, 0xfff) ~= 0xfff) then   -- (the window's sheets; the points' icons are extra)
         out[#out + 1] = ('Some of the game\'s window pieces could not be read from its files in %s\\ROM (window pieces %08x, sheets %x): the window is not drawn without them.'):fmt(st.ffxi or '?', st.dat or 0, st.sheets or 0);
     end
@@ -574,6 +580,43 @@ local function migrate()
         if (type(kk) == 'number') then if (s.zoom[tostring(kk)] == nil) then s.zoom[tostring(kk)] = v; end s.zoom[kk] = nil; moved = true; end
     end
     if (moved) then save(); end
+    -- (before 0.28 the dots' colours and the zoom step were the Minimap plugin's own, in its minimap.ini: taken once)
+    if (not s.dots_imported) then
+        local t = plugin.read_ini();
+        if (t ~= nil) then
+            for _, k in ipairs({ 'monsters', 'npcs', 'players' }) do
+                local e, d = t['entity.' .. k], s.dots[k];
+                if (e ~= nil) then
+                    local r, g, b = tonumber(e.r), tonumber(e.g), tonumber(e.b);
+                    if (r and g and b) then d.color = ('%02X%02X%02X'):fmt(r, g, b); end
+                    if (tonumber(e.a)) then d.alpha = tonumber(e.a) / 255; end
+                    if (tonumber(e.visible)) then d.shown = tonumber(e.visible) ~= 0; end
+                end
+            end
+            if (t.main and tonumber(t.main.zoom_step)) then s.zoom_step = tonumber(t.main.zoom_step); end
+        end
+        s.dots_imported = true; save();
+    end
+end
+-- the dots and the zoom step sent to the Minimap plugin while it is loaded, when they differ from what it was last sent
+-- (its map and ximap's the same; the DLL tells its dots apart by their colours)
+local plugin_sent, plugin_looked = nil, -10;
+local function plugin_push()
+    if (os.clock() - plugin_looked < 1) then return; end
+    plugin_looked = os.clock();
+    if (not plugin.loaded()) then plugin_sent = nil; return; end
+    local d = s.dots;
+    local sig = ('%s %s %s %s %s %s %s %s %s %s'):fmt(d.monsters.color, d.monsters.alpha, tostring(d.monsters.shown), d.npcs.color,
+        d.npcs.alpha, tostring(d.npcs.shown), d.players.color, d.players.alpha, tostring(d.players.shown), s.zoom_step);
+    if (sig == plugin_sent) then return; end
+    plugin_sent = sig;
+    for _, e in ipairs({ { 'monsters', 'cm', 'drawmonsters' }, { 'npcs', 'cn', 'drawnpcs' }, { 'players', 'cp', 'drawplayers' } }) do
+        local k = d[e[1]];
+        local c = tonumber(k.color, 16) or 0;
+        plugin.command(('/minimap %s %d %d %d %d'):fmt(e[2], math.floor((k.alpha or 1) * 255 + 0.5), math.floor(c / 65536) % 256, math.floor(c / 256) % 256, c % 256));
+        plugin.command(('/minimap %s %d'):fmt(e[3], k.shown ~= false and 1 or 0));
+    end
+    plugin.command(('/minimap zoomstep %.2f'):fmt(s.zoom_step or 0.1));
 end
 
 -- minimapcontrol's settings for this character, if it had any: once, the first time it is loaded for
@@ -796,13 +839,10 @@ present = function ()
     lib.mmn_marks(s.dot_size or 1, (s.dot_outline or 0) > 0 and OUTLINE or 0, s.arrow_size or 1);
     -- (which dot is which: by the plugin's colour for each, read from its settings every few seconds)
     if (dot_kinds == nil or os.clock() - dot_kinds.at > 3) then
-        local t = plugin.read_ini();
-        local function rgb(sec, r, g, b)
-            local e = t and t['entity.' .. sec];
-            return (tonumber(e and e.r) or r) * 65536 + (tonumber(e and e.g) or g) * 256 + (tonumber(e and e.b) or b);
-        end
-        dot_kinds = { at = os.clock(), rgb('monsters', 255, 0, 0), rgb('npcs', 0, 255, 0), rgb('players', 0, 0, 255) };
+        local function rgb(k) return tonumber(s.dots[k].color, 16) or 0; end
+        dot_kinds = { at = os.clock(), rgb('monsters'), rgb('npcs'), rgb('players') };
     end
+    plugin_push();
     lib.mmn_dot_kinds(s.game_dots ~= false and 1 or 0, dot_kinds[1], dot_kinds[2], dot_kinds[3]);
     lib.mmn_target_kind(target_kind());          -- (the plugin draws the target as a crosshair: drawn as its dot, of this kind)
     lib.mmn_player_arrow(s.player_arrow == 'game' and 1 or 0);
@@ -988,6 +1028,31 @@ ashita.events.register('command', 'mmn_command', function (e)
         if (v == 'on' or v == 'off') then onoff('trust_dots', "The party's dots");
         elseif (#h == 6 and hex_color(h)) then s.trust_color = h:upper(); save(); say(("The party's dots: %s."):fmt(s.trust_color));
         else say("/xm party takes on, off or a colour as RRGGBB."); end
+    elseif (c == 'zoom') then                    -- (this zone's zoom: a number, or a step in or out)
+        local key = tostring(zone or '');
+        local z = tonumber(s.zoom[key]) or tonumber(s.default_zoom) or 1;
+        if (v == 'in' or v == 'out') then z = z + (v == 'in' and 1 or -1) * (tonumber(s.zoom_step) or 0.1);
+        elseif (tonumber(v) ~= nil and tonumber(v) >= 0.1 and tonumber(v) <= 6) then z = tonumber(v);
+        else say('/xm zoom takes a number from 0.1 to 6, or in or out (by the zoom step).'); return; end
+        z = math.floor(math.max(0.1, math.min(6, z)) * 100 + 0.5) / 100;
+        if (zone ~= nil) then s.zoom[key] = z; save(); end
+        say(('The zoom in this zone: %.2f.'):fmt(z));
+    elseif (c == 'zoomstep') then num('zoom_step', 'The zoom step', 0.01, 1);
+    elseif (c == 'gamemap') then onoff('game_map', "The game's own map (where the plugin draws none, and without it)");
+    elseif (c == 'dots') then                    -- (monsters, NPCs or players: shown or not, their colour and opacity)
+        local k = v and v:lower();
+        local d = k and s.dots[k];
+        local w = (args[4] or ''):lower();
+        local h = w:gsub('^#', '');
+        local usage = '/xm dots takes monsters, npcs or players, then on, off, or a colour as RRGGBB and an opacity from 0 to 1 (as ff0000 0.8).';
+        if (d == nil) then say(usage);
+        elseif (w == 'on' or w == 'off') then d.shown = w == 'on'; save(); say(('The %s: %s.'):fmt(k, d.shown and 'shown' or 'not shown'));
+        elseif (#h == 6 and hex_color(h)) then
+            local a = tonumber(args[5]);
+            if (args[5] ~= nil and (a == nil or a < 0 or a > 1)) then say(usage); return; end
+            d.color = h:upper(); if (a ~= nil) then d.alpha = a; end save();
+            say(('The %s: %s, opacity %s.'):fmt(k, d.color, tostring(d.alpha or 1)));
+        else say(usage); end
     elseif (c == 'title') then
         local t = v == nil and '' or v == 'none' and '' or table.concat(args, ' ', 3):gsub('[^%a ]', '');
         if (v == nil) then say('/xm title takes a word (letters and spaces, up to 23), or none.');

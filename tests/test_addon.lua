@@ -142,6 +142,7 @@ ffi.load = function () return {
     mmn_gm_load = function (ffxi, fid) gm_loads = gm_loads + 1; return fid == 5313 and 1 or 0 end,
     mmn_gm = function (on, u, v, k) gm_sent = { on, u, v, k } end,
     mmn_zoom_c = function () return 0.25 end,
+    mmn_empty_alpha = function (a) empty_alpha = a end,
     -- (the game's memory through the DLL, here on the tests' stand-in for it, ashita.memory: a word at each address)
     mmn_mem_find = function (pat, off) return ashita.memory.find('FFXiMain.dll', 0, pat, off, 0) end,
     mmn_mem_read = function (a, buf, n)
@@ -757,6 +758,23 @@ do
 end
 check('the status read with its room given', status_room == 16)
 check('unloaded', true)
+do   -- the settings that were the plugin's, ximap's own now (no plugin needed): the zoom, its step, the dots
+    local function cmd(c) said = ''; events.command({ command = c, blocked = false }); return said end
+    cmd('/xm zoomstep 0.25')
+    check('/xm zoomstep 0.25', settings_obj.zoom_step == 0.25)
+    local z0 = tonumber(settings_obj.zoom['249']) or tonumber(settings_obj.default_zoom) or 1
+    cmd('/xm zoom in')
+    check("/xm zoom in: this zone's zoom up a step", math.abs(tonumber(settings_obj.zoom['249']) - math.min(6, z0 + 0.25)) < 1e-6)
+    cmd('/xm zoom 2.5')
+    check('/xm zoom 2.5', settings_obj.zoom['249'] == 2.5)
+    check('/xm zoom 9: refused, what it takes said', cmd('/xm zoom 9'):find('takes', 1, true) ~= nil and settings_obj.zoom['249'] == 2.5)
+    cmd('/xm dots monsters ff8000 0.5')
+    check('/xm dots monsters ff8000 0.5', settings_obj.dots.monsters.color == 'FF8000' and settings_obj.dots.monsters.alpha == 0.5)
+    cmd('/xm dots npcs off')
+    check('/xm dots npcs off', settings_obj.dots.npcs.shown == false)
+    check('/xm dots elves on: refused', cmd('/xm dots elves on'):find('takes', 1, true) ~= nil)
+    cmd('/xm dots npcs on'); cmd('/xm dots monsters ff0000 1'); cmd('/xm zoomstep 0.1')
+end
 do   -- Pivot's overlays, for the game's map's pictures: in its order, under its root (or Ashita's DATs folder)
     local gm = require('mmn_gamemap')
     check("Pivot's overlays: first first, under its root_path",

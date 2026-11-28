@@ -175,7 +175,7 @@ local function tab_contents(env, s)
 end
 
 local function tab_map(env, s, plugin)
-    if (not plugin.loaded()) then imgui.TextColored({ 1, 0.5, 0.4, 1 }, 'The Minimap plugin is not loaded (/load minimap).'); end
+    if (not plugin.loaded()) then imgui.TextDisabled("The Minimap plugin is not loaded: ximap draws the game's own maps (those you hold)."); end
     head('Zoom and turning');
     local ch, v = fslider('Zoom in this zone##mmn_zoom', tonumber(env.zone and s.zoom[tostring(env.zone)]) or tonumber(s.default_zoom) or 1, 0.1, 6.0, '%.2f',
         'Remembered for each zone. The zoom buttons and the mouse wheel over the map change it too.');
@@ -183,8 +183,8 @@ local function tab_map(env, s, plugin)
         set_ini('main', 'zoom', v);             -- (the addon sends the plugin its zoom)
         if (env.zone ~= nil) then s.zoom[tostring(env.zone)] = v; env.save(); end
     end
-    ch, v = fslider('Zoom step##mmn_zstep', main_val('zoom_step', 0.1), 0.01, 1.0, '%.2f', 'How much one press of a zoom button, or one turn of the mouse wheel, zooms.');
-    if (ch) then set_ini('main', 'zoom_step', v); plugin.command(('/minimap zoomstep %.2f'):fmt(v)); end
+    ch, v = fslider('Zoom step##mmn_zstep', tonumber(s.zoom_step) or 0.1, 0.01, 1.0, '%.2f', 'How much one press of a zoom button, or one turn of the mouse wheel, zooms.');
+    if (ch) then s.zoom_step = v; env.save(); end
     imgui.Text('Turn the map:');
     local r = radios('mmn_turn_', s.turn, { { 'north', 'North up' }, { 'me', 'With me' }, { 'camera', 'With the camera' } },
         'North always up; turned as your character faces; or turned with the camera.');
@@ -256,21 +256,22 @@ local function tab_map(env, s, plugin)
     if (ch) then s.dot_outline = v and 1 or 0; env.save(); end
     ch, v = fslider('My arrow size##mmn_arrowk', s.arrow_size or 1, 0.5, 3, '%.2f', 'Your own arrow. 1: the plugin\'s size.');
     if (ch) then s.arrow_size = v; env.save(); end
-    ch, v = check('Hide maps I have not found##mmn_hide', main_val('hide_unknown_maps', 0) == 1, 'Until you have a zone\'s map: an empty grid in its place, with your arrow, the dots and the compass letters. The window stays.');
-    if (ch) then set_ini('main', 'hide_unknown_maps', on_off(v)); plugin.command(('/minimap hideunknown %d'):fmt(on_off(v))); end
-    for _, e in ipairs({ { 'monsters', 'Monsters', 'cm', 'drawmonsters' }, { 'npcs', 'NPCs', 'cn', 'drawnpcs' }, { 'players', 'Players', 'cp', 'drawplayers' } }) do
-        local sec = 'entity.' .. e[1];
-        local c = { ent_val(sec, 'r', 255) / 255, ent_val(sec, 'g', 0) / 255, ent_val(sec, 'b', 0) / 255, ent_val(sec, 'a', 255) / 255 };
+    if (plugin.loaded()) then                   -- (the plugin's own: the game's maps, ximap's, are those you hold)
+        ch, v = check('Hide maps I have not found##mmn_hide', main_val('hide_unknown_maps', 0) == 1, 'Until you have a zone\'s map: an empty grid in its place, with your arrow, the dots and the compass letters. The window stays.');
+        if (ch) then set_ini('main', 'hide_unknown_maps', on_off(v)); plugin.command(('/minimap hideunknown %d'):fmt(on_off(v))); end
+    end
+    for _, e in ipairs({ { 'monsters', 'Monsters' }, { 'npcs', 'NPCs' }, { 'players', 'Players' } }) do
+        local d = s.dots[e[1]];
+        local h = tonumber(tostring(d.color), 16) or 0;
+        local c = { math.floor(h / 65536) % 256 / 255, math.floor(h / 256) % 256 / 255, h % 256 / 255, d.alpha or 1 };
         if (imgui.ColorEdit4('##mmn_c_' .. e[1], c, ImGuiColorEditFlags_NoInputs or 32)) then
-            local rr, g, bl, a = math.floor(c[1] * 255 + 0.5), math.floor(c[2] * 255 + 0.5), math.floor(c[3] * 255 + 0.5), math.floor(c[4] * 255 + 0.5);
-            set_ini(sec, 'r', rr); set_ini(sec, 'g', g); set_ini(sec, 'b', bl); set_ini(sec, 'a', a);
-            plugin.command(('/minimap %s %d %d %d %d'):fmt(e[3], a, rr, g, bl));
+            d.color = ('%02X%02X%02X'):fmt(math.floor(c[1] * 255 + 0.5), math.floor(c[2] * 255 + 0.5), math.floor(c[3] * 255 + 0.5));
+            d.alpha = math.floor(c[4] * 100 + 0.5) / 100; env.save();
         end
         tip('Their colour.');
         imgui.SameLine();
-        local vis = { ent_val(sec, 'visible', 1) == 1 };
-        if (imgui.Checkbox(e[2] .. '##mmn_v_' .. e[1], vis)) then set_ini(sec, 'visible', on_off(vis[1])); plugin.command(('/minimap %s %d'):fmt(e[4], on_off(vis[1]))); end
-        tip('Shown on the map or not.');
+        ch, v = check(e[2] .. '##mmn_v_' .. e[1], d.shown ~= false, 'Shown on the map or not.');
+        if (ch) then d.shown = v; env.save(); end
     end
     do                                           -- (the trusts: ximap's own kind, the plugin drawing them as NPCs)
         local h = tonumber(tostring(s.trust_color or 'B4F0F0'), 16) or 0xB4F0F0;

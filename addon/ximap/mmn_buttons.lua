@@ -38,14 +38,13 @@ function buttons.update(lib, s, visible, focus)
     lib.mmn_button_cursor(buttons.pad);           -- (the game's menu cursor at the controller's button)
 end
 
--- the zoom one step out (0) or in (1), for this zone, by the plugin's wheel step (the buttons and the wheel alike);
--- env: s, zone, ini (the plugin's settings), save, sound. quiet: no click (the mouse wheel). which: the zooms kept
+-- the zoom one step out (0) or in (1), for this zone, by the zoom step (the buttons and the wheel alike);
+-- env: s, zone, save, sound. quiet: no click (the mouse wheel). which: the zooms kept
 -- ('zoom', the small map's; 'big_zoom', the big map's), from (its zoom now, when the zone has none kept yet). The
 -- addon sends the plugin its zoom each frame, as the maps want it
 local function zoom(env, i, quiet, which, from)
     local s = env.s;
-    local t = env.ini();
-    local step = (t and t.main and tonumber(t.main.zoom_step)) or s.zoom_step;
+    local step = tonumber(s.zoom_step) or 0.1;
     which = which or 'zoom';
     local z = (env.zone and s[which][tostring(env.zone)]) or from or s.default_zoom or 1;   -- (not minimap.ini's: maybe the big map's)
     z = tonumber(z) or 1;
@@ -56,7 +55,7 @@ local function zoom(env, i, quiet, which, from)
 end
 
 -- the mouse wheel over the map itself (its rounded shape, not the rest of the window): a zoom step in or out, by the
--- plugin's own wheel step, the game not seeing it; map: x, y, size, corner radius (screen pixels), or nil when it is
+-- zoom step, the game not seeing it; map: x, y, size, corner radius (screen pixels), or nil when it is
 -- not shown (x, y, w, h). Returns true when it was the map's
 function buttons.wheel(e, env, map, which, from)
     if (map == nil or (e.delta or 0) == 0) then return false; end
