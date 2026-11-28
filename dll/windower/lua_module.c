@@ -10,7 +10,7 @@
  * ten words covers them all (cdecl: the caller pops what it pushed; a function reads only the arguments it has).
  * Arrays the exports fill or read are buffers made here (buf), indexed from 0 as ffi's arrays are.
  *   bind(name, sig)  sig: its result (v, i, u, f), then its arguments: i an integer (a number or a boolean), f a
- *                    float, s a string, b a buffer (or nil), p a pointer (light userdata or a number)
+ *                    float, s a string, b a buffer (or nil), p a pointer (light userdata, a number or a buffer)
  *   buf(kind, n)     n elements of kind d (double), f (float), i (int32), u (uint32), c (char), q (int64, as double)
  *   str(buf)         a char buffer's text, to its first 0
  *   device()         the game's Direct3D 8 device (light userdata; nil before it is made) */
@@ -154,7 +154,8 @@ static int nat_call(lua_State *L) {
         case 'f': { float f = (float)lua_tonumber(L, i); memcpy(&a[n], &f, 4); break; }
         case 's': a[n] = t == LUA_TSTRING ? (W)(uintptr_t)lua_tolstring(L, i, NULL) : 0; break;
         case 'b': a[n] = t == LUA_TUSERDATA ? (W)(uintptr_t)tobuf(L, i)->data : 0; break;
-        case 'p': a[n] = t == LUA_TLIGHTUSERDATA ? (W)(uintptr_t)lua_touserdata(L, i) : (W)(uintptr_t)(uint64_t)lua_tonumber(L, i); break;
+        case 'p': a[n] = t == LUA_TLIGHTUSERDATA ? (W)(uintptr_t)lua_touserdata(L, i)   /* (void*: a pointer, or any buffer) */
+                       : t == LUA_TUSERDATA ? (W)(uintptr_t)tobuf(L, i)->data : (W)(uintptr_t)(uint64_t)lua_tonumber(L, i); break;
         default: return luaL_error(L, "bind: argument kind %c", *s);
         }
     }
