@@ -937,6 +937,7 @@ static void put_quad(IDirect3DBaseTexture8 *t, const float xy[4][2], float u0, f
     IDirect3DDevice8_DrawPrimitiveUP(g_dev, D3DPT_TRIANGLESTRIP, 2, q, sizeof(vtx_t));
 }
 static void ui_states(int add);
+static IDirect3DBaseTexture8 *ballx(void); static float ball_margin(void);   /* (my ball's own picture: below) */
 /* how far into a sheet's cell to sample (in texture units) so that its neighbours never show: half a texel of the mip
  * level the GPU reads it from. Drawn smaller than its texels (hdui's HD sheets are 8 times the game's, drawn a few
  * times smaller still), it reads a smaller level, where the next cell's edge is blurred in a few texels further, and
@@ -973,10 +974,17 @@ static void draw_player(float X, float Y, float dx, float dy, float a, float len
     IDirect3DBaseTexture8 *at = tex_hd(T_ARROW);
     float ia = cell_inset(at, 20 / 64.0f, 2 * w);
     put_quad(at, q, 1 / 64.0f + ia, 41 / 64.0f + ia, 21 / 64.0f - ia, 1.0f - ia, ca | 0x803141);
-    /* (the ball after the arrow) */
-    IDirect3DBaseTexture8 *mt = tex_hd(T_MARKER);
-    float in = cell_inset(mt, 16 / 64.0f, 2 * S);
-    put_quad(mt, o, 32 / 64.0f + in, 16 / 64.0f + in, 48 / 64.0f - in, 32 / 64.0f - in, ca | 0x808080);
+    /* (the ball after the arrow: from its own picture, its margin drawn round it (see ballx); else from the sheet) */
+    IDirect3DBaseTexture8 *bt = ballx();
+    if (bt) {
+        float B = S * ball_margin();
+        float ob[4][2] = { { X - B, Y - B }, { X + B, Y - B }, { X - B, Y + B }, { X + B, Y + B } };
+        put_quad(bt, ob, 0, 0, 1, 1, ca | 0x808080);   /* (ui_states: smooth, its levels used) */
+    } else {
+        IDirect3DBaseTexture8 *mt = tex_hd(T_MARKER);
+        float in = cell_inset(mt, 16 / 64.0f, 2 * S);
+        put_quad(mt, o, 32 / 64.0f + in, 16 / 64.0f + in, 48 / 64.0f - in, 32 / 64.0f - in, ca | 0x808080);
+    }
     IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_ADDRESSU, D3DTADDRESS_WRAP);
     IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_ADDRESSV, D3DTADDRESS_WRAP);
 }
@@ -1118,6 +1126,41 @@ static IDirect3DBaseTexture8 *orbx(int k, int ring) {
         g_self--;
     }
     return (IDirect3DBaseTexture8 *)g_ox[k][ring ? 1 : 0];
+}
+/* my ball (the marker sheet's cell at 32,16, 16 texels of 64) in a picture of its own, with an empty margin an eighth
+ * of it all round, as the dots' orbs (OX / OXI): the ball fills its cell to the edge, and drawn from the sheet, the
+ * inset that kept the next cell out (cell_inset) cut its rim, flat at the sides (the game's ball worst: half a texel of
+ * its 16). Its colours and alpha as the sheet's; made again when the sheet changes (hdui's HD one, or the game's) */
+static IDirect3DTexture8 *g_ball; static IDirect3DBaseTexture8 *g_ball_src;
+static float ball_margin(void) { return (float)OX / OXI; }   /* (the picture to the ball: its margin round it) */
+static void ball_release(void) { if (g_ball) { IDirect3DTexture8_Release(g_ball); g_ball = NULL; } g_ball_src = NULL; }
+static IDirect3DBaseTexture8 *ballx(void) {
+    IDirect3DBaseTexture8 *src = tex_hd(T_MARKER);
+    if (!src) return NULL;
+    if (g_ball_src != src || !g_ball) {
+        ball_release(); g_ball_src = src;
+        int w, h; uint32_t *in = tex_rgba(src, &w, &h);
+        if (!in) return NULL;
+        int cx0 = w / 2, cy0 = h / 4, cw = w / 4, ch = h / 4;   /* (the cell, in the sheet's texels) */
+        int S = 32; while (S < OXMAX && S * OXI / OX < (cw > ch ? cw : ch)) S *= 2;
+        int P = S * (OX - OXI) / 2 / OX, I = S - 2 * P;
+        static uint32_t pic[OXMAX * OXMAX];
+        for (int y = 0; y < S; y++) for (int x = 0; x < S; x++) {   /* (bilinear, read only inside the cell) */
+            if (x < P || y < P || x >= S - P || y >= S - P) { pic[y * S + x] = 0; continue; }
+            float sx = (x - P + 0.5f) / I * cw - 0.5f, sy = (y - P + 0.5f) / I * ch - 0.5f, c[4] = { 0, 0, 0, 0 };
+            int x0 = (int)floorf(sx), y0 = (int)floorf(sy); float fx = sx - x0, fy = sy - y0;
+            for (int j = 0; j < 4; j++) {
+                int xx = x0 + (j & 1), yy = y0 + (j >> 1); xx = xx < 0 ? 0 : xx >= cw ? cw - 1 : xx; yy = yy < 0 ? 0 : yy >= ch ? ch - 1 : yy;
+                float wt = ((j & 1) ? fx : 1 - fx) * ((j >> 1) ? fy : 1 - fy); uint32_t p = in[(cy0 + yy) * w + cx0 + xx]; float a = (p >> 24) / 255.0f;
+                c[0] += wt * a * (p >> 16 & 255); c[1] += wt * a * (p >> 8 & 255); c[2] += wt * a * (p & 255); c[3] += wt * a;
+            }
+            float a = c[3], r = a > 0 ? c[0] / a : 0, g = a > 0 ? c[1] / a : 0, b = a > 0 ? c[2] / a : 0;
+            pic[y * S + x] = (uint32_t)(a * 255 + 0.5f) << 24 | (uint32_t)(r + 0.5f) << 16 | (uint32_t)(g + 0.5f) << 8 | (uint32_t)(b + 0.5f);
+        }
+        free(in);
+        g_self++; g_ball = ox_upload(pic, S); g_self--;
+    }
+    return (IDirect3DBaseTexture8 *)g_ball;
 }
 /* the states for a dot's picture: tinted by the vertex colour (white: the orb as it is), clamped, smooth */
 static void ox_states(IDirect3DBaseTexture8 *t) {
@@ -2226,7 +2269,8 @@ static const frame_t *empty_frame(void) {
 static void empty_release(void) {
     if (g_efr.n) { states_release(&g_efr.r[0].st); g_efr.n = 0; }
     if (g_gtex) { IDirect3DTexture8_Release(g_gtex); g_gtex = NULL; }
-    for (int k = 0; k < 4; k++) ox_release(k);   /* (the dots' pictures too) */
+    for (int k = 0; k < 4; k++) ox_release(k);   /* (the dots' pictures too, and my ball's) */
+    ball_release();
 }
 
 /* our draws in the canvas: the window, the map in it, the window's lines and title over its edge */
