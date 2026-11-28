@@ -120,6 +120,9 @@ static int g_cur;                            /* g_fr[g_cur] is being recorded; t
 /* no map from the plugin (it hides itself where you have not found the map, or the zone has none): a frame of our own
  * in its place, an empty map (see empty_frame); on, and my facing on its screen (x right, y down) */
 static frame_t g_efr; static int g_empty; static float g_emp_dir[2] = { 0, -1 };
+/* the game's own map drawn in the empty map's place (gamemap.h): its picture, on, my place on it (0..1), a yalm in it */
+static IDirect3DTexture8 *g_gm_tex; static int g_gm_on; static float g_gm_uv[2], g_gm_k;
+static void gm_release(void);
 /* the entities on it, as the addon finds them (the plugin draws none): each one's map point (u, v, as the empty map's
  * texture) and kind (0 monster, 1 NPC, 2 player, 3 trust); each of the first three kinds' colour's alpha (0: not
  * shown; the trusts': mmn_trusts) */
@@ -1599,6 +1602,8 @@ static void zoom_learn(float span, void *tex) {
     if (g_zpend && (fabsf(span / g_zspan0 - 1) > 0.003f || ++g_zpend > 30)) g_zpend = 0;   /* (taken, or as good as) */
     if (!g_zpend && g_zp > 0 && span > 0) g_zC = span * g_zp;
 }
+/* (its map's span at zoom 1, as learned: its texture's 0..1 across the map; 0 not yet) */
+EXPORT float mmn_zoom_c(void) { return g_zC; }
 /* a map at zoom z: the plugin's pixels per its own, over psize / its size (the ratio as sent until learned) */
 static float zoom_k(float z, float span, float sent) { return g_zC > 0 && z > 0 && span > 0 ? (g_zC / z) / span : sent; }
 /* (for replay: a frame of the plugin drawing this span with these zooms told; the small and big maps' ratios) */
@@ -2134,9 +2139,10 @@ EXPORT void mmn_track_name(const char *name) { snprintf(g_name, sizeof g_name, "
  * map: the window and its rows stay (replacing the compass, it is the only compass there is), the letters on its
  * edge, my arrow in its middle (the plugin draws none: draw_marks draws it); the grid moves under me as I walk, turns
  * with me if the map does, and zooms with the map's zoom. EMP_CELL: a square's side (yalms), EMP_CELLS: how many
- * across the map at zoom 1 */
+ * across the map at zoom 1: 100 yalms, as the plugin shows (its span at zoom 1, learned, is 100 yalms of its map in
+ * every zone, whatever the map's scale: 0.039 of West Ronfaure's picture, scale 1; 0.156 of N. San d'Oria's, 4) */
 #define EMP_CELL 20.0f
-#define EMP_CELLS 6.0f
+#define EMP_CELLS 5.0f
 #define GT 64
 static IDirect3DTexture8 *g_gtex;            /* (the parchment cell: a square, its edge the grid's line; all its levels) */
 static float g_emp[4];                       /* my place (yalms: east, north), my facing (radians: 0 east, clockwise), turned with me */
@@ -2193,7 +2199,10 @@ static const frame_t *empty_frame(void) {
         g_self++;
         states_t keep; states_get(&keep);
         ui_states(0);
-        IDirect3DDevice8_SetTexture(d, 0, (IDirect3DBaseTexture8 *)g_gtex); IDirect3DDevice8_SetTexture(d, 1, NULL);
+        IDirect3DDevice8_SetTexture(d, 0, (IDirect3DBaseTexture8 *)(g_gm_on ? g_gm_tex : g_gtex)); IDirect3DDevice8_SetTexture(d, 1, NULL);
+        DWORD ad = g_gm_on ? D3DTADDRESS_CLAMP : D3DTADDRESS_WRAP;   /* (the game's map: its edge, not repeated) */
+        IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_ADDRESSU, ad);
+        IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_ADDRESSV, ad);
         IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_COLOROP, D3DTOP_MODULATE);
         IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_ALPHAOP, D3DTOP_MODULATE);
         IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
@@ -2213,6 +2222,7 @@ static const frame_t *empty_frame(void) {
     float sx = g_bbw / (float)g_cw, sy = g_bbh / (float)g_ch, S = fmaxf(g_lsize, g_lheight);
     float x0 = g_lx * sx, y0 = g_ly * sy, w = S * sx, h = S * sy;
     float hs = 0.5f * EMP_CELLS / (g_zp > 0.01f ? g_zp : 1), cu = g_emp[0] / EMP_CELL, cv = -g_emp[1] / EMP_CELL;
+    if (g_gm_on) { hs *= EMP_CELL * g_gm_k; cu = g_gm_uv[0]; cv = g_gm_uv[1]; }   /* (the game's map: the same yalms across, in its texels) */
     float ph = g_emp[3] != 0 ? g_emp[2] + 1.5707963f : 0, c = cosf(ph), s = sinf(ph);
     mvtx_t *v = (mvtx_t *)f->v;
     for (int i = 0; i < 4; i++) {
@@ -2226,6 +2236,7 @@ static const frame_t *empty_frame(void) {
 static void empty_release(void) {
     if (g_efr.n) { states_release(&g_efr.r[0].st); g_efr.n = 0; }
     if (g_gtex) { IDirect3DTexture8_Release(g_gtex); g_gtex = NULL; }
+    gm_release();
     for (int k = 0; k < 4; k++) ox_release(k);   /* (the dots' pictures too) */
 }
 
@@ -2973,6 +2984,7 @@ static const uint8_t *game_find(const char *pat) {
     }
     return NULL;
 }
+#include "gamemap.h"
 /* The game's map screen keeps the player's marker where the player was when it opened (it sets it only then). Kept
  * where the player is, each frame while it is open, as the game sets it: the code that does (found once: mov ecx,
  * <the actors>; call <the player's actor>; ...; and 0x48 on, the call to the player's map position) gives the calls;

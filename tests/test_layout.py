@@ -291,9 +291,9 @@ def main():
         paper = [pixel(E, mx + ms * a, my + ms * b) for a, b in ((0.3, 0.3), (0.62, 0.71), (0.8, 0.2))] if E else []
         check('... an empty map in it: the paper\'s colour', any(abs(p[2] - 240) < 14 and abs(p[1] - 219) < 14 and abs(p[0] - 166) < 14 for p in paper), str(paper))
         # (a dot, outlined: round, in its own shape, as the plugin's (0.26.1 drew the outline a black square); this
-        # monster 10, 10 yalms from me: half a square up and right of the middle, its quad 4.15 texels each way)
+        # monster 10, 10 yalms from me: half a square up and right of the middle, its quad 4.15 texels each way; 100 yalms across the map at zoom 1, as the plugin)
         D = run(dll, cap, PLACE + ['empty=10,30,-90', 'edot=20,40,0', 'marks=3,1,1', 'orbs=ff0000,00ff00,0000ff'], 'emptydot')
-        dc, dm = D and pixel(D, mx + ms / 2 + 8.9 + 3.7, my + ms / 2 - 8.9 - 3.7), D and pixel(D, mx + ms / 2 + 8.9, my + ms / 2 - 8.9)
+        dc, dm = D and pixel(D, mx + ms / 2 + 10.68 + 3.7, my + ms / 2 - 10.68 - 3.7), D and pixel(D, mx + ms / 2 + 10.68, my + ms / 2 - 10.68)
         check('... its dots round, outline and all (paper at the corner of a dot\'s square, the dot in its middle)',
               dc and dm and dc[2] > 200 and dc[1] > 180 and dm[2] - dm[1] > 40, str((dc, dm)))
         # (an NPC under a home point's crystal (the home point is one): its dot not drawn, the icon is its (0.26.13); an

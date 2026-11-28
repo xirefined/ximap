@@ -41,7 +41,7 @@
 
 addon.name      = 'ximap';
 addon.author    = 'petreman';
-addon.version     = '0.27.15';
+addon.version     = '0.28.4';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = 'https://github.com/petreman/ximap';
 
@@ -55,6 +55,7 @@ local plugin   = require 'mmn_plugin';
 local ui       = require 'mmn_ui';
 local buttons  = require 'mmn_buttons';
 local track    = require 'mmn_track';
+local gamemap  = require 'mmn_gamemap';
 local update   = require 'xiupdate';               -- (the suite's: a newer release on GitHub told in the chat, once)
 local report   = require 'xireport';               -- (the suite's /xm report: what an issue needs, on the clipboard)
 
@@ -131,6 +132,11 @@ ffi.cdef[[
     int mmn_map_point(double* out, int n);
     void mmn_empty(int on, float x, float y, float heading, int turn);
     void mmn_empty_dots(int n, const float* uv, const int* kind, float am, float an, float ap);
+    int mmn_gm_player(double* out, int n);
+    int mmn_gm_load(const char* ffxi, int fid);
+    void mmn_gm(int on, float u, float v, float k);
+    void mmn_gm_overlays(const char* list);
+    float mmn_zoom_c(void);
     void mmn_trusts(int on, uint32_t rgb, float alpha, int n, const float* uv);
     void mmn_turn(int turn);
     void mmn_style(float radius, uint32_t border, float border_w, float vignette);
@@ -145,6 +151,7 @@ local defaults = T{
     pads_own = false,                         -- the padding each side's own (else pad all round):
     pads = T{ left = 8, top = 8, right = 8, bottom = 8, under = 8 },   -- ... under: between the map and the rows under it
     title = 'Map',
+    game_map = true,                          -- where the plugin draws no map: the game's own (its map screen's) if you hold it, else the grid
     radius = 0,                               -- the map's corners (interface units; half its size: a circle, or a pill)
     border = false, border_color = 'E8DCC0', border_width = 1,
     vignette = 0,                             -- darker toward the map's edge (0..1)
@@ -377,7 +384,8 @@ local function empty_dots()
             if (i == me or bit.band(e:GetRenderFlags0(i) or 0, 0x200) == 0) then ed_known[i] = nil;
             elseif (n < 512) then
                 local fl = e:GetSpawnFlags(i) or 0;
-                ed_uv[2 * n], ed_uv[2 * n + 1] = e:GetLocalPositionX(i) / EMPTY_CELL, -e:GetLocalPositionY(i) / EMPTY_CELL;
+                local f = track.exact;
+                ed_uv[2 * n], ed_uv[2 * n + 1] = f.a * e:GetLocalPositionX(i) + f.b, f.c * e:GetLocalPositionY(i) + f.d;
                 ed_kind[n] = trust_set[i] and 3 or bit.band(fl, 0x10) ~= 0 and 0 or bit.band(fl, 0x01) ~= 0 and 2 or 1;
                 n = n + 1;
             end
@@ -401,11 +409,19 @@ local function login_status() return AshitaCore:GetMemoryManager():GetPlayer():G
 local is_out, loading = false, false;            -- (looked at as each scene begins, and in present)
 local function logged_out() return is_out; end
 local function look_login() local ok, n = pcall(login_status); if (ok and n == 0 and not is_out) then lib.mmn_zoning(0); end is_out = ok and n == 0; loading = ok and n == 1; lib.mmn_black((is_out or loading) and 1 or 0); end
+local gm_out = ffi.new('double[13]');
+local function has_key(id)
+    local ok, r = pcall(function () return AshitaCore:GetMemoryManager():GetPlayer():HasKeyItem(id); end);
+    return ok and r == true;
+end
 local function empty_update()
-    local want = s.on and not logged_out() and not arriving() and plugin.loaded() and not st.map and (zone or 0) ~= 0 and os.clock() - zoned_at > 3;
+    local want = s.on and not logged_out() and not arriving() and (plugin.loaded() or s.game_map ~= false) and not st.map and (zone or 0) ~= 0 and os.clock() - zoned_at > 3;
     if (not want) then nomap_since = nil; else nomap_since = nomap_since or os.clock(); end
     st.empty = want and os.clock() - nomap_since > 0.5;
-    track.exact = st.empty and { a = 1 / EMPTY_CELL, b = 0, c = -1 / EMPTY_CELL, d = 0 } or nil;
+    -- (the game's own map, if it has one here and you hold it: its fit; else the grid's)
+    local g = st.empty and s.game_map ~= false and gamemap.update(lib, gm_out, st.ffxi, has_key) or nil;
+    if (g ~= nil) then lib.mmn_gm(1, g.u, g.v, g.k); else lib.mmn_gm(0, 0, 0, 0); end
+    track.exact = g and g.fit or st.empty and { a = 1 / EMPTY_CELL, b = 0, c = -1 / EMPTY_CELL, d = 0 } or nil;
     if (st.empty) then empty_dots(); end
     local x, y, h = 0, 0, 0;
     if (st.empty) then                           -- (me on it: my place and facing)
@@ -459,7 +475,11 @@ local function small_place()
 end
 -- the plugin told where the map is and how large (in screen pixels), when that changed
 local function place()
-    if (st.cw == 0 or not plugin.loaded()) then return; end
+    if (st.cw == 0) then return; end
+    if (not plugin.loaded()) then               -- (no plugin: ximap's own map, the game's; first run: where the plugin puts its)
+        if (s.x < 0 or s.y < 0) then local kk = k(); s.x, s.y = math.floor(25 / kk + 0.5), math.floor(25 / kk + 0.5); save(); end
+        return;
+    end
     if (s.turn == '') then                      -- first run: as the plugin was set
         local t = plugin.read_ini();
         s.turn = (t and t.main and tonumber(t.main.rotate_map) == 1) and 'me' or 'north'; save();
@@ -535,6 +555,14 @@ local function status_lines()
     out[#out + 1] = st.map and ('The map is in the game\'s interface (%dx%d interface units, %d x %d on screen).'):fmt(st.cw, st.ch, st.bw, st.bh)
         or st.empty and 'No map from the plugin here (you have not found this zone\'s map, or it has none): an empty map in its place.'
         or 'No map drawn by the plugin yet (hidden, loading, or the plugin is off).';
+    if (st.map) then out[#out + 1] = ('The plugin\'s map: %.4f of its picture across at zoom 1.'):fmt(lib.mmn_zoom_c()); end
+    local g = gamemap.cur;
+    if (st.empty and g ~= nil) then
+        out[#out + 1] = ('The game\'s own map drawn: zone %d map %d (scale %d, offsets %d, %d; file %d), you at %d, %d (%s).'):fmt(
+            g.zone, g.map, g.scale, g.offx, g.offy, g.file, g.px, g.py, gamemap.square(g.px, g.py) or '?');
+    elseif (st.empty) then
+        out[#out + 1] = s.game_map == false and 'The game\'s own map: off.' or 'The game\'s own map: none here, or you do not hold it: the grid instead.';
+    end
     out[#out + 1] = ('Window type %d (the one the game\'s windows are drawn in).'):fmt(st.type or 1);
     local mn = control.menu_name() or '';          -- (the game's window in front, by its name: what a rule would follow)
     out[#out + 1] = mn ~= '' and ('The game\'s window in front: %s.'):fmt(mn) or 'No game window in front.';
@@ -688,6 +716,13 @@ ashita.events.register('load', 'mmn_load', function ()
     st.ffxi = game_dir();
     local sh = ffi.new('int[1]');
     st.dat = lib.mmn_dat_load(st.ffxi, sh); st.sheets = sh[0];
+    -- (the game's own map's pictures: Pivot's overlays first, as the game and the plugin read them: Remapster's)
+    pcall(function ()
+        local ash = AshitaCore:GetInstallPath():gsub('[\\/]$', '');
+        local f = io.open(ash .. '\\config\\pivot\\pivot.ini', 'r');
+        local text = f and f:read('*a'); if (f) then f:close(); end
+        lib.mmn_gm_overlays(gamemap.pivot_overlays(text, ash .. '\\polplugins\\DATs'));
+    end);
     hd_pack();
     make_sounds();
     -- the game's sound-effect volume: read from its click as it plays it (and kept, for before it plays one)

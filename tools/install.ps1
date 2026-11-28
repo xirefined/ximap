@@ -40,6 +40,8 @@ try {
     if (Test-Path "$ffxi\ROM") {
         & .\test_dat.exe "$root\dll\ximap-$version.dll" $ffxi | Out-Null
         if ($LASTEXITCODE) { throw 'DAT test failed (tests\test_dat.exe)' }
+        & .\test_gamemap.exe $ffxi | Out-Null       # (the game's own map pictures: found and decoded)
+        if ($LASTEXITCODE) { throw 'game map test failed (tests\test_gamemap.exe)' }
         # (the window's layout and drawing, on hdui's in-game captures with the map in them; skipped when there are none)
         python test_layout.py "$root\dll\ximap-$version.dll" | Out-Null
         if ($LASTEXITCODE) { throw 'layout test failed (python tests\test_layout.py)' }

@@ -44,6 +44,9 @@ local party = { GetMemberTargetIndex = function (_, i) return (trust_test and i 
                 GetMemberIsActive = function (_, i) return (trust_test and (i == 1 or i == 2)) and 1 or 0 end, GetMemberServerId = function () return 1234 end,
                 GetMemberName = function () return 'Tester' end, GetMemberZone = function () return 249 end }
 local plugin_loaded = true
+keys_held = {}
+-- (when gm_test is on: the game's own map here: map 0 of zone 249, scale 50, offsets 100, -200, its key item 0x181)
+gm_sent, gm_loads = nil, 0
 game_sound_on = 1
 effect_step = 0                                   -- (the DLL's Window Effect step: 0 closed)
 AshitaCore = {
@@ -55,7 +58,8 @@ AshitaCore = {
     GetPluginManager = function () return { IsLoaded = function () return plugin_loaded end, RaiseEvent = function () raised = raised + 1 end } end,
     GetResourceManager = function () return { GetString = function (_, t, id) return t == 'zones.names' and id == 249 and 'Mhaura' or nil end } end,
     GetMemoryManager = function () return { GetParty = function () return party end, GetEntity = function () return entity end,
-        GetPlayer = function () return { GetBuffs = function () return {} end, GetLoginStatus = function () return login or 2 end } end } end,
+        GetPlayer = function () return { GetBuffs = function () return {} end, GetLoginStatus = function () return login or 2 end,
+            HasKeyItem = function (_, id) return keys_held[id] == true end } end } end,
     GetDirect3DDevice = function () return nil end,
 }
 function GetPlayerEntity() return { Movement = { LocalPosition = { X = 0, Y = 0, Z = 0 } } } end
@@ -129,6 +133,15 @@ ffi.load = function () return {
     end,
     mmn_track = function (on, u, v, c) cfg.track = { on, u, v } end,
     mmn_empty = function (on, x, y, h, turn) empty_sent = { on, x, y, h, turn } end,
+    mmn_gm_player = function (o, n)
+        if not gm_test then o[0] = 0; return 0 end
+        local v = { [0] = 1, 5, 0, 249, 50, 100, -200, 5313, 0x181, 0, 0, player_x, player_y }
+        for i = 0, n - 1 do o[i] = v[i] or 0 end
+        return 1
+    end,
+    mmn_gm_load = function (ffxi, fid) gm_loads = gm_loads + 1; return fid == 5313 and 1 or 0 end,
+    mmn_gm = function (on, u, v, k) gm_sent = { on, u, v, k } end,
+    mmn_zoom_c = function () return 0.25 end,
     mmn_empty_dots = function (n, uv, kind, am, an, ap)
         edots_sent = { n, n > 0 and uv[0] or nil, n > 0 and kind[0] or nil, kinds = {}, party = {} }
         for i = 0, n - 1 do edots_sent.kinds[kind[i]] = uv[2 * i]; if kind[i] == 3 then edots_sent.party[uv[2 * i]] = true end end
@@ -591,6 +604,19 @@ do   -- no map from the plugin (a zone whose map you have not found): the empty 
     events.command({ command = '/xm big', blocked = false }); tick()
     events.command({ command = '/xm turn me', blocked = false }); tick()
     check('... turned with me if the map is', empty_sent[5] == 1)
+    -- (the game's own map here, and its key item: drawn in the grid's place, fitted as the game fits it)
+    gm_test = true; tick()
+    check('the game has a map here but you lack its key item: still the grid', gm_sent[1] == 0 and package.loaded['mmn_track'].exact.a == 1 / 20)
+    keys_held[0x181] = true; tick()
+    local k = 0.2 * 50 / 512
+    local ex = package.loaded['mmn_track'].exact
+    check("... holding it: the game's map, me where the game puts me (u = (10 x + 0.5 - 100) / 512)", gm_sent[1] == 1
+          and math.abs(gm_sent[2] - (k * player_x + (0.5 - 100) / 512)) < 1e-6 and math.abs(gm_sent[3] - (-k * player_y + (-0.5 + 200) / 512)) < 1e-6
+          and math.abs(gm_sent[4] - k) < 1e-9 and math.abs(ex.a - k) < 1e-9 and math.abs(ex.c + k) < 1e-9)
+    check('... its picture asked for each frame but loaded by the DLL once (it keeps it)', gm_loads >= 1)
+    events.command({ command = '/xm turn north', blocked = false }); tick()
+    gm_test = false; keys_held = {}; tick()
+    check("... no map of the game's here: the grid again", gm_sent[1] == 0 and package.loaded['mmn_track'].exact.a == 1 / 20)
     events.command({ command = '/xm turn north', blocked = false })
     events.packet_in({ id = package.loaded['mmn_control'].ZONE_IN, data = string.rep('\0', 0x40) }); tick()
     check('... just after zoning: not (no map while the zone loads)', empty_sent[1] == 0)
@@ -711,6 +737,14 @@ do
 end
 check('the status read with its room given', status_room == 16)
 check('unloaded', true)
+do   -- Pivot's overlays, for the game's map's pictures: in its order, under its root (or Ashita's DATs folder)
+    local gm = require('mmn_gamemap')
+    check("Pivot's overlays: first first, under its root_path",
+          gm.pivot_overlays('[settings]\nroot_path=D:\\dats\n[overlays]\n1=b\n0=remapster\n', 'X') == 'D:\\dats\\remapster|D:\\dats\\b')
+    check("... no root_path: Ashita's polplugins\\DATs; no file: none",
+          gm.pivot_overlays('[overlays]\r\n0=remapster\r\n', 'A\\DATs') == 'A\\DATs\\remapster' and gm.pivot_overlays(nil, 'A') == '')
+    check('the grid square of a map pixel, as the compass names it (407, 305: M-10)', gm.square(407, 305) == 'M-10')
+end
 ffi.load = real_load
 print(fails == 0 and 'all passed' or (fails .. ' failed'))
 os.exit(fails == 0 and 0 or 1)
