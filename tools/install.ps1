@@ -33,6 +33,13 @@ try {
     if ($LASTEXITCODE) { throw 'addon test failed (tests\test_addon.lua)' }
     wsl -e luajit test_xireport.lua | Out-Null
     if ($LASTEXITCODE) { throw 'report test failed (tests\test_xireport.lua)' }
+    wsl -e luajit test_native.lua | Out-Null     # (the exports as declared, against the C)
+    if ($LASTEXITCODE) { throw 'export declarations test failed (tests\test_native.lua)' }
+    $windower = Join-Path (Split-Path $Ashita -Parent) 'windower'
+    if (Test-Path "$windower\plugins\LuaCore.dll") {   # (Windower's build through its own Lua, outside the game)
+        & .\test_wmodule.exe $windower "$root\dll\ximap-$version-windower.dll" | Out-Null
+        if ($LASTEXITCODE) { throw 'Windower module test failed (tests\test_wmodule.exe)' }
+    }
     & .\test_gdip.exe | Out-Null                 # (the plugin's map built through gdiphook.h, against real GDI+)
     if ($LASTEXITCODE) { throw 'GDI+ test failed (tests\test_gdip.exe)' }
     $ffxi = if ($env:MMN_FFXI) { $env:MMN_FFXI } else { Join-Path (Split-Path $Ashita -Parent) 'SquareEnix\FINAL FANTASY XI' }

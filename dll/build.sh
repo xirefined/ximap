@@ -7,8 +7,13 @@ set -e
 here="$(cd "$(dirname "$0")" && pwd)"
 v="${1:-0.0.0}"
 i686-w64-mingw32-gcc -O2 -Wall -shared -static-libgcc -s -o "$here/ximap-$v.dll" "$here/ximap.c"
+# Windower 4's: the same code as a Lua C module (windower/lua_module.c, which includes ximap.c) calling Lua through
+# Windower's LuaCore.dll, by an import library made from windower/luacore.def
+i686-w64-mingw32-dlltool -d "$here/windower/luacore.def" -l "$here/windower/libluacore.a" -D LuaCore.dll
+i686-w64-mingw32-gcc -O2 -Wall -shared -static-libgcc -s -o "$here/ximap-$v-windower.dll" "$here/windower/lua_module.c" "$here/windower/libluacore.a" -Wl,--kill-at
 i686-w64-mingw32-gcc -O1 -Wall -o "$here/replay.exe" "$here/replay.c" -ld3d8 -lgdi32 -lm
 i686-w64-mingw32-gcc -O1 -Wall -o "$here/../tests/test_dat.exe" "$here/../tests/test_dat.c"
 i686-w64-mingw32-gcc -O2 -Wall -Wno-unused-function -o "$here/../tests/test_gdip.exe" "$here/../tests/test_gdip.c"
 i686-w64-mingw32-gcc -O1 -Wall -Wno-unused-function -o "$here/../tests/test_gamemap.exe" "$here/../tests/test_gamemap.c" -lm
+i686-w64-mingw32-gcc -O1 -Wall -o "$here/../tests/test_wmodule.exe" "$here/../tests/test_wmodule.c"
 echo "built $here/ximap-$v.dll and replay.exe"
