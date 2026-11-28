@@ -57,6 +57,8 @@ local buttons  = require 'mmn_buttons';
 local track    = require 'mmn_track';
 local gamemap  = require 'mmn_gamemap';
 local cdef     = require 'mmn_cdef';
+local host     = require 'mmn_host_ashita';        -- (Ashita's answers to the shared code: mmn_game, mmn_mem)
+local game     = require 'mmn_game';
 local update   = require 'xiupdate';               -- (the suite's: a newer release on GitHub told in the chat, once)
 local report   = require 'xireport';               -- (the suite's /xm report: what an issue needs, on the clipboard)
 
@@ -640,6 +642,7 @@ ashita.events.register('load', 'mmn_load', function ()
     local r = l.mmn_install(ffi.cast('void*', AshitaCore:GetDirect3DDevice()));
     if (r ~= 0) then warn(('ximap could not start (error %d).'):fmt(r)); return; end
     lib = l;
+    host.start(lib);                             -- (the game's memory read through it, as on Windower)
     -- the window's pieces, from the game's own files (read-only)
     st.ffxi = game_dir();
     local sh = ffi.new('int[1]');

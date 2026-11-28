@@ -3029,6 +3029,7 @@ static const uint8_t *game_find(const char *pat) {
     return NULL;
 }
 #include "gamemap.h"
+#include "memread.h"
 /* The game's map screen keeps the player's marker where the player was when it opened (it sets it only then). Kept
  * where the player is, each frame while it is open, as the game sets it: the code that does (found once: mov ecx,
  * <the actors>; call <the player's actor>; ...; and 0x48 on, the call to the player's map position) gives the calls;

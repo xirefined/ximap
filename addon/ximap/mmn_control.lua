@@ -5,10 +5,13 @@
 * entity list instead of from packets).
 --]]
 
-require 'common';
-local struct = require 'struct';
+local mem = require 'mmn_mem';
+local game = require 'mmn_game';
 
-local control = T{};
+local control = {};
+-- the plugin's opacities (map, frame, arrow, monsters, npcs, players): Ashita's loader sends them to the Minimap plugin;
+-- with no plugin (Windower) nothing to send
+control.plugin_opacities = function () end
 
 -- the game's menus, by the names it gives them (minimapcontrol's defines.lua)
 local M = {
@@ -43,36 +46,41 @@ control.RULES = {
     { 'map_open', 'With the map open' }, { 'auction_open', 'At the auction house' }, { 'chat_expanded', 'With the chat log expanded' },
 };
 
--- the game's state (minimapcontrol's memory patterns)
-local pMenu = ashita.memory.find('FFXiMain.dll', 0, '8B480C85C974??8B510885D274??3B05', 16, 0);
-local pEvent = ashita.memory.find('FFXiMain.dll', 0, 'A0????????84C0741AA1????????85C0741166A1????????663B05????????0F94C0C3', 0, 0);
-local pHidden = ashita.memory.find('FFXiMain.dll', 0, '8B4424046A016A0050B9????????E8????????F6D81BC040C3', 0, 0);
-local pChat = ashita.memory.find('FFXiMain.dll', 0, '83EC??B9????????E8????????0FBF4C24??84C0', 0x04, 0);
+-- the game's state (minimapcontrol's memory patterns), found once the DLL that reads memory is loaded (mmn_mem)
+local pMenu, pEvent, pHidden, pChat = nil, 0, 0, 0;
+local function find_all()
+    if (pMenu ~= nil or not mem.ready()) then return pMenu ~= nil; end
+    pMenu = mem.find('8B480C85C974??8B510885D274??3B05', 16);
+    pEvent = mem.find('A0????????84C0741AA1????????85C0741166A1????????663B05????????0F94C0C3', 0);
+    pHidden = mem.find('8B4424046A016A0050B9????????E8????????F6D81BC040C3', 0);
+    pChat = mem.find('83EC??B9????????E8????????0FBF4C24??84C0', 0x04);
+    return true;
+end
 
 local function menu_name()
     if (control.menu_stand_in ~= nil) then return control.menu_stand_in; end   -- (the tests')
-    if (pMenu == 0) then return ''; end
-    local p = ashita.memory.read_uint32(pMenu);
-    local v = p ~= 0 and ashita.memory.read_uint32(p) or 0;
+    if (not find_all() or pMenu == 0) then return ''; end
+    local p = mem.u32(pMenu);
+    local v = p ~= 0 and mem.u32(p) or 0;
     if (v == 0) then return ''; end
-    local head = ashita.memory.read_uint32(v + 4);
+    local head = mem.u32(v + 4);
     if (head == 0) then return ''; end
-    return ashita.memory.read_string(head + 0x46, 16):gsub('\x00', ''):gsub('menu[%s]+', ''):trimex();
+    return (mem.str(head + 0x46, 16):gsub('menu[%s]+', ''):gsub('^%s+', ''):gsub('%s+$', ''));
 end
 local function in_event()
-    if (pEvent == 0) then return false; end
-    local p = ashita.memory.read_uint32(pEvent + 1);
-    return p ~= 0 and ashita.memory.read_uint8(p) == 1;
+    if (not find_all() or pEvent == 0) then return false; end
+    local p = mem.u32(pEvent + 1);
+    return p ~= 0 and mem.u8(p) == 1;
 end
 local function ui_hidden()
-    if (pHidden == 0) then return false; end
-    local p = ashita.memory.read_uint32(pHidden + 10);
-    return p ~= 0 and ashita.memory.read_uint8(p + 0xB4) == 1;
+    if (not find_all() or pHidden == 0) then return false; end
+    local p = mem.u32(pHidden + 10);
+    return p ~= 0 and mem.u8(p + 0xB4) == 1;
 end
 local function chat_expanded()
-    if (pChat == 0) then return false; end
-    local p = ashita.memory.read_uint32(pChat);
-    return p ~= 0 and ashita.memory.read_uint8(p + 0xF1) ~= 0;
+    if (not find_all() or pChat == 0) then return false; end
+    local p = mem.u32(pChat);
+    return p ~= 0 and mem.u8(p + 0xF1) ~= 0;
 end
 local function matches(name, list)
     for _, v in ipairs(list) do if (name:match(v)) then return true; end end
@@ -98,35 +106,32 @@ end
 -- moving, and fighting: engaged, or a monster with HP left is claimed by someone in the party
 local last_pos, moving = nil, false;
 local function update_player()
-    local mm = AshitaCore:GetMemoryManager();
-    local party, ent = mm:GetParty(), mm:GetEntity();
-    local me = party:GetMemberTargetIndex(0);
-    local pe = GetPlayerEntity();
+    local me = game.me();
     moving = false;
-    if (pe ~= nil) then
-        local p = pe.Movement.LocalPosition;
-        local pos = { p.X, p.Y, p.Z };
-        moving = last_pos ~= nil and (pos[1] ~= last_pos[1] or pos[2] ~= last_pos[2] or pos[3] ~= last_pos[3]);
-        last_pos = pos;
+    local x, y, z = nil, nil, nil;
+    if (me ~= nil) then x, y, z = game.pos(me); end
+    if (x ~= nil) then
+        moving = last_pos ~= nil and (x ~= last_pos[1] or y ~= last_pos[2] or z ~= last_pos[3]);
+        last_pos = { x, y, z };
     end
-    return ent, party, me;
+    return me;
 end
 local function mounted()
-    for _, b in pairs(AshitaCore:GetMemoryManager():GetPlayer():GetBuffs()) do if (b == 252) then return true; end end
+    for _, b in pairs(game.buffs()) do if (b == 252) then return true; end end
     return false;
 end
 -- (the claims: the whole monster part of the entity list, so looked at four times a second, not with every rules check)
 local claim = { at = -1, was = false };
-local function fighting(ent, party, me)
-    if (ent:GetStatus(me) == 1) then return true; end
+local function fighting(me)
+    if (me ~= nil and game.status(me) == 1) then return true; end
     if (os.clock() - claim.at < 0.25) then return claim.was; end
     claim.at, claim.was = os.clock(), false;
     local ids = {};
-    for i = 0, 17 do if (party:GetMemberIsActive(i) == 1) then ids[party:GetMemberServerId(i)] = true; end end
+    for i = 0, 17 do local m = game.party(i); if (m ~= nil and m.active) then ids[m.id] = true; end end
     for i = 1, 0x3FF do                                  -- (monsters: the first part of the entity list)
-        if (bit.band(ent:GetSpawnFlags(i), 0x10) ~= 0 and ent:GetHPPercent(i) > 0) then
-            local c = ent:GetClaimStatus(i);
-            if (c ~= nil and c ~= 0 and ids[bit.band(c, 0xFFFFFFFF)]) then claim.was = true; return true; end
+        if (game.kind(i) == 'monster' and game.hpp(i) > 0) then
+            local c = game.claim(i);
+            if (c ~= nil and c ~= 0 and ids[c]) then claim.was = true; return true; end
         end
     end
     return false;
@@ -136,7 +141,7 @@ end
 function control.visible(s)
     if (ui_hidden()) then return false; end
     update_menus();
-    local ent, party, me = update_player();
+    local me = update_player();
     local w = s.show_when;
     if (not w.moving and moving) then return false; end
     if (not w.during_events and in_event()) then return false; end
@@ -150,7 +155,7 @@ function control.visible(s)
     if (rule == nil and state.main) then rule = w.main_menu_open; end
     if (rule == nil and state.any) then rule = w.any_menu_open; end
     if (rule == false) then return false; end
-    if (not w.in_combat and not mounted() and fighting(ent, party, me)) then return false; end
+    if (not w.in_combat and not mounted() and fighting(me)) then return false; end
     if (not w.chat_expanded and chat_expanded()) then return false; end
     return true;
 end
@@ -184,8 +189,7 @@ function control.update(s, force, instant, shown_by, hold)
     for i = 1, 6 do if (same and math.abs(now[i] - sent[i]) > 1e-4) then same = false; end end
     if (not same) then
         sent = now;
-        local data = struct.pack('Lffffff', 0x01, now[1], now[2], now[3], now[4], now[5], now[6]);
-        AshitaCore:GetPluginManager():RaiseEvent('minimap', data:totable());
+        control.plugin_opacities(now[1], now[2], now[3], now[4], now[5], now[6]);
     end
     return fade;
 end
@@ -228,8 +232,8 @@ function control.in_event() return in_event(); end
 -- engaged (weapon drawn): the game's battle commands sit where the compass is, the compass shown only while they step
 -- aside (the cursor on the chat log, a spell's target being chosen)
 function control.engaged()
-    local mm = AshitaCore:GetMemoryManager();
-    return mm:GetEntity():GetStatus(mm:GetParty():GetMemberTargetIndex(0)) == 1;
+    local me = game.me();
+    return me ~= nil and game.status(me) == 1;
 end
 
 return control;

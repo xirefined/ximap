@@ -142,6 +142,17 @@ ffi.load = function () return {
     mmn_gm_load = function (ffxi, fid) gm_loads = gm_loads + 1; return fid == 5313 and 1 or 0 end,
     mmn_gm = function (on, u, v, k) gm_sent = { on, u, v, k } end,
     mmn_zoom_c = function () return 0.25 end,
+    -- (the game's memory through the DLL, here on the tests' stand-in for it, ashita.memory: a word at each address)
+    mmn_mem_find = function (pat, off) return ashita.memory.find('FFXiMain.dll', 0, pat, off, 0) end,
+    mmn_mem_read = function (a, buf, n)
+        local b = require('ffi').cast('uint8_t*', buf)
+        for j = 0, math.ceil(n / 4) - 1 do
+            local v = ashita.memory.read_uint32(a + 4 * j) or 0
+            if v < 0 then v = v + 4294967296 end
+            for k = 0, 3 do if 4 * j + k < n then b[4 * j + k] = math.floor(v / 256 ^ k) % 256 end end
+        end
+        return 1
+    end,
     mmn_empty_dots = function (n, uv, kind, am, an, ap)
         edots_sent = { n, n > 0 and uv[0] or nil, n > 0 and kind[0] or nil, kinds = {}, party = {} }
         for i = 0, n - 1 do edots_sent.kinds[kind[i]] = uv[2 * i]; if kind[i] == 3 then edots_sent.party[uv[2 * i]] = true end end
@@ -305,7 +316,15 @@ focus = 'buff'; events.d3d_present(); pad(15, 1); pad(15, 0); focus = ''; events
 check('the game\'s cursor back on the chat log: the buttons let go', cfg.buttons[2] == -1)
 
 -- the tracked target: the map learned as the player moves, the game's track packet put on it
-events.packet_in({ id = 0x0F5, size = 0x18, data = string.rep('\0', 0x18) })   -- (the stand-in struct reads 249 for each)
+-- (a track packet as the game sends it: x at 0x04, height at 0x08, y at 0x0C, the index at 0x12)
+function track_packet(x, z, y, index)
+    local ffi = require('ffi')
+    local b = ffi.new('uint8_t[24]')
+    ffi.cast('float*', b + 4)[0], ffi.cast('float*', b + 8)[0], ffi.cast('float*', b + 12)[0] = x, z, y
+    ffi.cast('uint16_t*', b + 0x12)[0] = index
+    return ffi.string(b, 24)
+end
+events.packet_in({ id = 0x0F5, size = 0x18, data = track_packet(249, 249, 249, 249) })   -- (249 each, as the stand-in struct read them)
 events.d3d_present()
 check('tracked, but the map not learned yet: no marker', cfg.track and cfg.track[1] == 0)
 for i = 1, 12 do player_x = i * 1.5; player_y = i * (i % 3); events.d3d_present() end
@@ -534,10 +553,11 @@ do   -- a name from the game's lists, spaced as it shows it
     check("names from the game's lists spaced: HugeHornet, Goblin_Smithy", sp('HugeHornet') == 'Huge Hornet' and sp('Goblin_Smithy') == 'Goblin Smithy' and sp('Leech') == 'Leech')
 end
 do   -- the tracked target's distance, from xirange's shared block (here a stand-in in memory)
-    local ffi, tr = require('ffi'), package.loaded['mmn_track']
+    local ffi, xr = require('ffi'), require('mmn_xr')
     local b = ffi.new('uint8_t[96]'); local u = ffi.cast('uint32_t*', b)
     u[0] = 0x474E5258; u[3] = 7; u[14] = 42; ffi.copy(b + 68, '12.3')
-    tr._xr.p = b
+    xr.p = b
+    local tr = { _distance = xr.distance }
     local d = tr._distance(42)
     check('tracked distance: xirange asked for it (track_req), its answer read', u[13] == 42 and d == '12.3')
     u[14] = 41
@@ -546,7 +566,7 @@ do   -- the tracked target's distance, from xirange's shared block (here a stand
     check('... while xirange writes (seq odd): none', tr._distance(41) == '')
     u[2] = 2; tr._distance(nil)
     check('... not tracking: track_req 0', u[13] == 0)
-    tr._xr.p = nil
+    xr.p = nil
 end
 local function tick() local t = os.clock(); while os.clock() - t < 0.06 do end; events.d3d_present() end   -- (the rules: twenty times a second)
 do   -- the game's map screen: its marker kept live only on the player's own map (a stand-in map object, its map at +0xFC)
@@ -554,7 +574,7 @@ do   -- the game's map screen: its marker kept live only on the player's own map
     local saved = { find = mem.find, read_uint32 = mem.read_uint32, read_int32 = mem.read_int32 }
     local shown = 3
     mem.find = function () return 0x1000 end
-    mem.read_uint32 = function (a) return (a == 0x1001 and 0x3000) or (a == 0x3000 and 0x4000) or 0 end
+    mem.read_uint32 = function (a) return (a == 0x1001 and 0x3000) or (a == 0x3000 and 0x4000) or (a == 0x4000 + 0xFC and shown) or 0 end
     mem.read_int32 = function (a) return a == 0x4000 + 0xFC and shown or 0 end
     tr._mp_pts.g = nil; tr._mp_pts.tries = 0; tr._mp_pts.looked = -10
     local function at(menu) ctl.menu_stand_in = menu; cfg.follow = nil; tick(); tick(); return cfg.follow end
@@ -584,7 +604,7 @@ do   -- no map from the plugin (a zone whose map you have not found): the empty 
     -- (a target tracked: placed at once by the empty map's own mapping (x / 20, -y / 20), not by the one learned on the
     -- plugin's map, and that one kept as the zone's, untouched by walking on the empty map)
     local kept = settings_obj.track_fit and settings_obj.track_fit['249'] and settings_obj.track_fit['249'].a
-    events.packet_in({ id = 0x0F5, size = 0x18, data = string.rep('\0', 0x18) }); tick()
+    events.packet_in({ id = 0x0F5, size = 0x18, data = track_packet(249, 249, 249, 249) }); tick()
     check('... a target tracked on it: its marker at once, where the empty map has it (249, 249: u 12.45, v -12.45)',
           cfg.track[1] == 1 and math.abs(cfg.track[2] - 12.45) < 1e-4 and math.abs(cfg.track[3] + 12.45) < 1e-4)
     for i = 1, 8 do player_x = player_x + 3; tick() end

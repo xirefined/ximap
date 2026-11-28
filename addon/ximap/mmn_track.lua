@@ -10,63 +10,20 @@
 * gives the map's scale and place: u = a * x + b, v = c * y + d (the map is north up, the same scale both ways, its
 * signs as they come), fitted to the points seen, kept for the zone; another zone or map (keyed by both: a new zone's
 * map can come in the old one's texture, reused) or points that no longer fit start it again.
+*
+* Shared by both loaders (plain Lua 5.1): the game through mmn_game, its memory through mmn_mem (the DLL), packets
+* through mmn_bytes.
 --]]
 
-require 'common';
-local ffi = require 'ffi';
-local struct = require 'struct';
+local mem = require 'mmn_mem';
+local game = require 'mmn_game';
+local bytes = require 'mmn_bytes';
 
-local track = T{ index = nil, x = nil, y = nil, heard = 0, names = {} };   -- names: from the Wide Scan list, by index
+local track = { index = nil, x = nil, y = nil, heard = 0, names = {} };   -- names: from the Wide Scan list, by index
 
--- the distance to it, measured by xirange (0.2.0 on): its shared block Local\xirange_<pid> (96 bytes: track_req at 52,
--- written here, the index it is about to measure, 0 none; xirange answers track_index at 56 and track_text at 68, and
--- counts frame at 12; seq at 8 odd while it writes; its magic at 0, its layout's version (1) at 4). Opened when first
--- found, looked for again every second until then; the handle closed once mapped (the view keeps the block open), the
--- view let go when it is not xirange's (or not that layout), and at unload.
-pcall(ffi.cdef, [[
-    void* OpenFileMappingA(uint32_t access, int inherit, const char* name);
-    void* MapViewOfFile(void* h, uint32_t access, uint32_t hi, uint32_t lo, size_t n);
-    int UnmapViewOfFile(const void* p);
-    int CloseHandle(void* h);
-    uint32_t GetCurrentProcessId(void);
-]]);
-local xr = { p = nil, view = nil, looked = -10, frame = nil, seen = 0 };
-local function xr_block()
-    if (xr.p ~= nil) then return xr.p; end
-    if (os.clock() - xr.looked < 1) then return nil; end
-    xr.looked = os.clock();
-    pcall(function ()
-        local k = ffi.load('kernel32');
-        local h = k.OpenFileMappingA(0x0006, 0, ('Local\\xirange_%d'):fmt(k.GetCurrentProcessId()));   -- (read, write)
-        if (h == nil) then return; end
-        local v = k.MapViewOfFile(h, 0x0006, 0, 0, 96);
-        k.CloseHandle(h);
-        if (v == nil) then return; end
-        local u = ffi.cast('uint32_t*', v);
-        if (u[0] == 0x474E5258 and u[1] == 1) then xr.p, xr.view = ffi.cast('uint8_t*', v), v; else k.UnmapViewOfFile(v); end
-    end);
-    return xr.p;
-end
--- the tracked entity's distance as xirange gives it ("" when there is none, it is not current, or xirange stopped)
-local function xr_distance(index)
-    local p = xr_block();
-    if (p == nil) then return ''; end
-    local u = ffi.cast('uint32_t*', p);
-    u[13] = index or 0;                                  -- (track_req)
-    if (index == nil) then return ''; end
-    local f = u[3];
-    if (f ~= xr.frame) then xr.frame = f; xr.seen = os.clock(); end
-    if (os.clock() - xr.seen > 0.5) then return ''; end  -- (stale: xirange stopped)
-    for _ = 1, 3 do                                      -- (its seqlock: equal and even before and after)
-        local a = u[2];
-        if (a % 2 == 0) then
-            local i, t = u[14], ffi.string(p + 68, 24);
-            if (u[2] == a) then return i == index and (t:match('^[^%z]*') or '') or ''; end
-        end
-    end
-    return '';
-end
-track._xr, track._distance = xr, xr_distance   -- (for the test)
+-- the distance to it as xirange measures it ('' none): Ashita's loader sets this (mmn_xr.lua); Windower's xirange shares
+-- none, and the label takes the distance from the track
+track.xr_distance = function () return ''; end
 
 -- The game's map points (home points, survival guides, zone changes, ...): its map screen's own list, read from the
 -- game's memory. Its map object is a single one the game keeps at a global (found by the code that makes it: mov eax,
@@ -80,52 +37,61 @@ local TYPE_ICON = { [0] = 0x0C, 0x0C, 0x0D, 0x13, 0x10, 0x0E, 0x0F, 0x11, 0x12, 
 -- The list is the same for every zone (all of them, 20 blocks of 32 records, from the game's files), but the game
 -- loads it only for its map screen and drops it after: so each block is kept as the game is seen to have it (+0x6B8:
 -- the blocks it has), in track.points_file, and the map points come from that copy: seen once on the map screen, any
--- zone's show from then on.
+-- zone's show from then on. The copy: its 32-bit words (w[0] on), as the game's memory has them.
 local NBLK, BLK = 20, 0x280;
-local cache = { raw = ffi.new('uint8_t[?]', NBLK * BLK), mask = 0, loaded = false };
+local NW = NBLK * BLK / 4;
+local cache = { w = {}, mask = 0, loaded = false };
+for i = 0, NW - 1 do cache.w[i] = 0; end
+-- record i of the copy: id, type, zone, map, its byte after, x, y (thousandths of a yalm)
+local function s32(v) return v >= 2147483648 and v - 4294967296 or v; end
+local function record(i)
+    local w0, w1 = cache.w[i * 5], cache.w[i * 5 + 1];
+    return w0 % 65536, math.floor(w0 / 65536), w1 % 65536, math.floor(w1 / 65536) % 256, math.floor(w1 / 16777216),
+        s32(cache.w[i * 5 + 2]), s32(cache.w[i * 5 + 3]);
+end
 local function cache_load()
     cache.loaded = true;
     local f = track.points_file and io.open(track.points_file, 'rb');
     if (f == nil) then return; end
     local d = f:read('*a'); f:close();
     if (#d ~= 4 + NBLK * BLK) then return; end
-    cache.mask = d:byte(1) + d:byte(2) * 256 + d:byte(3) * 65536 + d:byte(4) * 16777216;
-    ffi.copy(cache.raw, d:sub(5), NBLK * BLK);
+    cache.mask = bytes.u32(d, 0);
+    for i = 0, NW - 1 do cache.w[i] = bytes.u32(d, 4 + i * 4); end
 end
 local function cache_save()
     local f = track.points_file and io.open(track.points_file, 'wb');
     if (f == nil) then return; end
-    local m = cache.mask;
-    f:write(string.char(m % 256, math.floor(m / 256) % 256, math.floor(m / 65536) % 256, math.floor(m / 16777216) % 256));
-    f:write(ffi.string(cache.raw, NBLK * BLK)); f:close();
+    local out, ch = {}, string.char;
+    local function word(v) return ch(v % 256, math.floor(v / 256) % 256, math.floor(v / 65536) % 256, math.floor(v / 16777216) % 256); end
+    out[1] = word(cache.mask);
+    for i = 0, NW - 1 do out[#out + 1] = word(cache.w[i]); end
+    f:write(table.concat(out)); f:close();
 end
 -- the game's blocks it has now, copied (only those not kept yet: the list does not change)
 local function cache_take(obj)
-    local tab, have = ashita.memory.read_uint32(obj + 0x6BC), ashita.memory.read_uint32(obj + 0x6B8);
+    local tab, have = mem.u32(obj + 0x6BC), mem.u32(obj + 0x6B8);
     if (tab == 0 or have == 0) then return false; end
     local got = false;
-    local w = ffi.cast('uint32_t*', cache.raw);
     for i = 0, NBLK - 1 do
         local bitv = 2 ^ i;
         if (math.floor(have / bitv) % 2 == 1 and math.floor(cache.mask / bitv) % 2 == 0) then
-            for j = 0, BLK / 4 - 1 do w[(i * BLK) / 4 + j] = ashita.memory.read_uint32(tab + i * BLK + j * 4); end
-            cache.mask = cache.mask + bitv; got = true;
+            if (mem.words(tab + i * BLK, BLK / 4, cache.w, i * BLK / 4) == 1) then cache.mask = cache.mask + bitv; got = true; end
         end
     end
     if (got) then cache_save(); end
     return got;
 end
 local function points_read(zone)
-    if (mp_pts.g == nil and mp_pts.tries < 3 and os.clock() - mp_pts.looked > 5) then
+    if (mp_pts.g == nil and mp_pts.tries < 3 and os.clock() - mp_pts.looked > 5 and mem.ready()) then
         mp_pts.looked = os.clock(); mp_pts.tries = mp_pts.tries + 1;
-        local a = ashita.memory.find('FFXiMain.dll', 0, 'A1????????33DB3BC3752568540A0000', 0, 0);
-        if (a ~= nil and a ~= 0) then mp_pts.g = ashita.memory.read_uint32(a + 1); end
-        local l = ashita.memory.find('FFXiMain.dll', 0, '8B3CD5????????EB08', 0, 0);   -- (mov edi, [type * 8 + labels + 4])
-        if (l ~= nil and l ~= 0) then mp_pts.labels = ashita.memory.read_uint32(l + 3) - 4; end
+        local a = mem.find('A1????????33DB3BC3752568540A0000', 0);
+        if (a ~= 0) then mp_pts.g = mem.u32(a + 1); end
+        local l = mem.find('8B3CD5????????EB08', 0);   -- (mov edi, [type * 8 + labels + 4])
+        if (l ~= 0) then mp_pts.labels = mem.u32(l + 3) - 4; end
     end
     if (zone == nil) then return {}; end
     if (not cache.loaded) then cache_load(); end
-    local obj = mp_pts.g ~= nil and ashita.memory.read_uint32(mp_pts.g) or 0;
+    local obj = mp_pts.g ~= nil and mem.u32(mp_pts.g) or 0;
     local key = tostring(zone);
     if (key == mp_pts.key and os.clock() - mp_pts.read < 2) then return mp_pts.list; end
     if (obj ~= 0) then cache_take(obj); end
@@ -133,20 +99,19 @@ local function points_read(zone)
     if (cache.mask == 0) then return mp_pts.list; end
     -- the zone's records, of every map of it: the player's map is not known with the map screen closed, and another
     -- map's points lie where they are in the zone, past this map's edge or off the crop
-    local r16, r32 = ffi.cast('uint16_t*', cache.raw), ffi.cast('int32_t*', cache.raw);
     for i = 0, NBLK * 32 - 1 do
-        if (r16[i * 10 + 2] == zone) then
-            local t = r16[i * 10 + 1];
+        local _, t, z, _, _, x, y = record(i);
+        if (z == zone) then
             local icon = TYPE_ICON[t];
-            if (mp_pts.labels ~= nil and t < 12) then icon = ashita.memory.read_uint8(mp_pts.labels + t * 8); end
+            if (mp_pts.labels ~= nil and t < 12) then icon = mem.u8(mp_pts.labels + t * 8); end
             if (icon ~= nil and icon >= 0x0C and icon <= 0x0F) then
-                mp_pts.list[#mp_pts.list + 1] = { r32[i * 5 + 2] * 0.001, r32[i * 5 + 3] * 0.001, icon - 0x0C };
+                mp_pts.list[#mp_pts.list + 1] = { x * 0.001, y * 0.001, icon - 0x0C };
             end
         end
     end
     return mp_pts.list;
 end
-local pts_uv, pts_icon = ffi.new('float[128]'), ffi.new('int[64]');
+local pts_uv, pts_icon = nil, nil;               -- (the DLL's arrays, made with the first frame)
 track._points_read, track._mp_pts, track._points_cache = points_read, mp_pts, cache   -- (for the test)
 -- the game's map screen open (menu: the game's window with the cursor, 'map' or 'map' and a digit): the game's list of
 -- map points kept as it has it (the minimap, hidden meanwhile, reads nothing then); true when blocks were added
@@ -157,9 +122,9 @@ function track.points_watch(menu)
     if (mp_pts.g == nil) then points_read(nil); end
     if (mp_pts.g == nil) then return false; end
     if (not cache.loaded) then cache_load(); end
-    local obj = ashita.memory.read_uint32(mp_pts.g);
-    mp_pts.seen = ('%s: object %08X, +6B8 %08X, table %08X'):fmt(menu, obj, obj ~= 0 and ashita.memory.read_uint32(obj + 0x6B8) or 0,
-        obj ~= 0 and ashita.memory.read_uint32(obj + 0x6BC) or 0);   -- (for the diagnosis)
+    local obj = mem.u32(mp_pts.g);
+    mp_pts.seen = ('%s: object %08X, +6B8 %08X, table %08X'):format(menu, obj, obj ~= 0 and mem.u32(obj + 0x6B8) or 0,
+        obj ~= 0 and mem.u32(obj + 0x6BC) or 0);   -- (for the diagnosis)
     if (obj == 0 or not cache_take(obj)) then return false; end
     mp_pts.key = nil;                                    -- (the list read again)
     return true;
@@ -175,9 +140,9 @@ function track.map_follow(lib, zone, menu, was)
     if (not (menu or ''):match('^map%d?$')) then follow.open = false; return; end
     if (mp_pts.g == nil) then points_read(nil); end      -- (finds the global, now and then)
     if (mp_pts.g == nil or zone == nil) then return; end
-    local obj = ashita.memory.read_uint32(mp_pts.g);
+    local obj = mem.u32(mp_pts.g);
     if (obj == 0) then return; end
-    local map = ashita.memory.read_int32(obj + 0xFC);
+    local map = mem.i32(obj + 0xFC);
     if (not follow.open) then                            -- (just opened: the player's map, unless from the region map)
         local w = was or '';
         follow.open, follow.zone, follow.map = true, zone, map;
@@ -187,13 +152,7 @@ function track.map_follow(lib, zone, menu, was)
     lib.mmn_map_follow(obj, map);
 end
 track._follow = follow   -- (for the test)
-function track.unload()
-    local p = xr.p;
-    if (p ~= nil) then ffi.cast('uint32_t*', p)[13] = 0; end
-    local v = xr.view;
-    if (v ~= nil) then pcall(function () ffi.load('kernel32').UnmapViewOfFile(v); end); end
-    xr.p, xr.view = nil, nil;
-end
+track.unload = function () end                   -- (Ashita's loader: xirange's block let go)
 
 local QUIET = 3;                                     -- (seconds without word of the target: no longer tracked; the game
                                                      -- sends it about every 0.4 s while it tracks, and no word when it stops)
@@ -201,15 +160,13 @@ local N = 60;                                        -- (the points kept to fit)
 
 -- the fit: per zone and map ('zone:texture id'), the points seen and the mapping
 local fit = { map = nil, pts = {}, a = nil, b = nil, c = nil, d = nil };
-local mp = ffi.new('double[4]');
+local mp = nil;                                      -- (the DLL's map point, a buffer made with the first frame)
 
 local function player()
-    local ok, x, y = pcall(function ()
-        local idx = AshitaCore:GetMemoryManager():GetParty():GetMemberTargetIndex(0);
-        local e = AshitaCore:GetMemoryManager():GetEntity();
-        return e:GetLocalPositionX(idx), e:GetLocalPositionY(idx);
-    end);
-    if (ok) then return x, y; end
+    local me = game.me();
+    if (me == nil) then return nil; end
+    local x, y = game.pos(me);
+    return x, y;
 end
 
 -- least squares, same scale both ways: u = su * s * x + b, v = sv * s * y + d, for the signs su, sv; the best of the four
@@ -244,48 +201,46 @@ function track.points_dump(lib, path, zone)
     local o = {};
     local function w(...) o[#o + 1] = string.format(...); end
     if (mp_pts.g == nil) then mp_pts.tries = 0; mp_pts.looked = -10; points_read(nil); end
-    w('zone %s  fit %s  player map (dll) %s', tostring(zone), tostring(fit.a ~= nil), tostring(mp[0] ~= 0 and mp[3] or nil));
+    w('zone %s  fit %s  player map (dll) %s', tostring(zone), tostring(fit.a ~= nil), tostring(mp ~= nil and mp[0] ~= 0 and mp[3] or nil));
     local x, y = player(); w('player %s %s', tostring(x), tostring(y));
-    w('global %s  labels %s', mp_pts.g and ('%08X'):fmt(mp_pts.g) or 'NOT FOUND', mp_pts.labels and ('%08X'):fmt(mp_pts.labels) or 'NOT FOUND');
+    w('global %s  labels %s', mp_pts.g and ('%08X'):format(mp_pts.g) or 'NOT FOUND', mp_pts.labels and ('%08X'):format(mp_pts.labels) or 'NOT FOUND');
     if (lib ~= nil) then local st = lib.mmn_points_state(); w('dll: %d points, icons loaded %X', math.floor(st / 16), st % 16); end
     if (lib ~= nil and lib.mmn_points_debug ~= nil) then
-        local d = ffi.new('double[12]'); lib.mmn_points_debug(d);
+        local d = mem.buf('d', 12); lib.mmn_points_debug(d);
         w('dll drawing: %d calls (last %d frames ago), last drew %d, past the crop %d, no icon %d; first at %.1f %.1f (map middle %.1f %.1f), its map point %.4f %.4f',
             d[0], d[8], d[1], d[2], d[3], d[4], d[5], d[6], d[7], d[9], d[10]);
     end
-    w('player map point %.4f %.4f; fit %s', mp[1], mp[2], fit.a and ('%.6f %.4f %.6f %.4f'):fmt(fit.a, fit.b, fit.c, fit.d) or 'none');
-    for i, p in ipairs(mp_pts.list) do w('  point %d: %.1f %.1f icon %d -> %s', i, p[1], p[2], p[3], fit.a and ('%.4f %.4f'):fmt(fit.a * p[1] + fit.b, fit.c * p[2] + fit.d) or '?'); end
+    if (mp ~= nil) then w('player map point %.4f %.4f; fit %s', mp[1], mp[2], fit.a and ('%.6f %.4f %.6f %.4f'):format(fit.a, fit.b, fit.c, fit.d) or 'none'); end
+    for i, p in ipairs(mp_pts.list) do w('  point %d: %.1f %.1f icon %d -> %s', i, p[1], p[2], p[3], fit.a and ('%.4f %.4f'):format(fit.a * p[1] + fit.b, fit.c * p[2] + fit.d) or '?'); end
     if (not cache.loaded) then cache_load(); end
     w('kept: blocks %X in %s', cache.mask, tostring(track.points_file));
     w('last on the map screen: %s', mp_pts.seen or 'not seen open this session');
     if (mp_pts.labels ~= nil) then
         local t = {};
-        for i = 0, 11 do t[#t + 1] = ('%02X'):fmt(ashita.memory.read_uint8(mp_pts.labels + i * 8)); end
+        for i = 0, 11 do t[#t + 1] = ('%02X'):format(mem.u8(mp_pts.labels + i * 8)); end
         w('label icons %s', table.concat(t, ' '));
     end
     if (mp_pts.g ~= nil) then
-        local obj = ashita.memory.read_uint32(mp_pts.g);
+        local obj = mem.u32(mp_pts.g);
         w('object %08X', obj);
         if (obj ~= 0) then
-            local tab = ashita.memory.read_uint32(obj + 0x6BC);
-            w('+FC %d  +100 %d  +102 %d  +6B8 %08X  table %08X', ashita.memory.read_int32(obj + 0xFC), ashita.memory.read_uint16(obj + 0x100),
-                ashita.memory.read_uint16(obj + 0x102), ashita.memory.read_uint32(obj + 0x6B8), tab);
+            local tab = mem.u32(obj + 0x6BC);
+            w('+FC %d  +100 %d  +102 %d  +6B8 %08X  table %08X', mem.i32(obj + 0xFC), mem.u16(obj + 0x100),
+                mem.u16(obj + 0x102), mem.u32(obj + 0x6B8), tab);
             if (tab ~= 0) then cache_take(obj); end
         end
     end
     -- the kept copy's records: the zone's, and how many each zone has
-    local r16, r32, u8 = ffi.cast('uint16_t*', cache.raw), ffi.cast('int32_t*', cache.raw), cache.raw;
     local n, zones = 0, {};
     for i = 0, NBLK * 32 - 1 do
-        local id, z = r16[i * 10], r16[i * 10 + 2];
+        local id, t, z, map, arg, rx, ry = record(i);
         if (id ~= 0 or z ~= 0) then n = n + 1; zones[z] = (zones[z] or 0) + 1; end
         if (z == zone and (id ~= 0 or z ~= 0)) then
-            w('  %3d: id %d type %d zone %d map %d arg %d x %d y %d', i, id, r16[i * 10 + 1], z, u8[i * 20 + 6], u8[i * 20 + 7],
-                r32[i * 5 + 2], r32[i * 5 + 3]);
+            w('  %3d: id %d type %d zone %d map %d arg %d x %d y %d', i, id, t, z, map, arg, rx, ry);
         end
     end
     local zl = {};
-    for z, c in pairs(zones) do zl[#zl + 1] = ('%d:%d'):fmt(z, c); end
+    for z, c in pairs(zones) do zl[#zl + 1] = ('%d:%d'):format(z, c); end
     table.sort(zl);
     w('%d records kept; by zone %s', n, table.concat(zl, ' '));
     local f = io.open(path, 'w');
@@ -300,12 +255,13 @@ function track.map_uv(x, y)
 end
 -- once a frame: the fit fed and checked; s: settings (the fits kept per zone), zone
 function track.update(lib, s, zone)
+    if (mp == nil) then mp = mem.buf('d', 4); pts_uv, pts_icon = mem.buf('f', 128), mem.buf('i', 64); end
     lib.mmn_map_point(mp, 4);
     if (mp[0] == 0) then return; end
     local x, y = player();
     if (x == nil) then return; end
     local u, v, map = mp[1], mp[2], mp[3];
-    local key = ('%s:%s'):fmt(tostring(zone), tostring(map));
+    local key = ('%s:%s'):format(tostring(zone), tostring(map));
     if (track.exact ~= nil) then                     -- (the empty map: its mapping known, not learned, nor kept for the zone)
         fit.map = key; fit.pts = {};
         fit.a, fit.b, fit.c, fit.d = track.exact.a, track.exact.b, track.exact.c, track.exact.d;
@@ -324,8 +280,8 @@ function track.update(lib, s, zone)
         if (f ~= nil and f.err / #fit.pts < 2e-5) then   -- (each point within about 0.004 of the map: it fits)
             fit.a, fit.b, fit.c, fit.d = f.a, f.b, f.c, f.d;
             if (zone ~= nil) then
-                s.track_fit = s.track_fit or T{};
-                s.track_fit[tostring(zone)] = T{ a = f.a, b = f.b, c = f.c, d = f.d };
+                s.track_fit = s.track_fit or {};
+                s.track_fit[tostring(zone)] = { a = f.a, b = f.b, c = f.c, d = f.d };
                 track.dirty = true;                  -- (saved by the addon now and then)
             end
         end
@@ -334,11 +290,8 @@ function track.update(lib, s, zone)
     local on = track.index ~= nil and fit.a ~= nil and os.clock() - track.heard < QUIET;
     if (on) then
         local tx, ty = track.x, track.y;
-        local ok, ex, ey, ren = pcall(function ()
-            local e = AshitaCore:GetMemoryManager():GetEntity();
-            return e:GetLocalPositionX(track.index), e:GetLocalPositionY(track.index), e:GetRenderFlags0(track.index);
-        end);
-        if (ok and ren ~= nil and bit.band(ren, 0x200) ~= 0 and (ex ~= 0 or ey ~= 0)) then tx, ty = ex, ey; end   -- (near: live)
+        local ex, ey = game.pos(track.index);
+        if (ex ~= nil and game.drawn(track.index) and (ex ~= 0 or ey ~= 0)) then tx, ty = ex, ey; end   -- (near: live)
         lib.mmn_track(1, fit.a * tx + fit.b, fit.c * ty + fit.d, s.track_color or 0xc02080f0);
     else
         lib.mmn_track(0, 0, 0, 0);
@@ -354,45 +307,29 @@ function track.update(lib, s, zone)
     lib.mmn_points(n, pts_uv, pts_icon, s.points_size or 1);
     lib.mmn_points_alpha(s.points_opacity or 1);
     local nm = track.index ~= nil and track.name(track.index) or '';
-    local d = s.track_distance ~= false and xr_distance(track.index) or xr_distance(nil);
-    -- (xirange measures only what the game has loaded, near you; a target further off (Wide Scan's, most often): from
-    -- where its track says it is, as xirange shows it)
+    local d = s.track_distance ~= false and track.xr_distance(track.index) or track.xr_distance(nil);
+    -- (xirange measures only what the game has loaded, near you; a target further off (Wide Scan's, most often), or no
+    -- xirange to ask: from where its track says it is, as xirange shows it)
     if (d == '' and s.track_distance ~= false and track.index ~= nil and os.clock() - track.heard < QUIET and track.x ~= nil) then
-        local px, py = player();
+        local me = game.me();
+        local px, py, pz = nil, nil, nil;
+        if (me ~= nil) then px, py, pz = game.pos(me); end
         if (px ~= nil) then
-            local pz = nil;
-            pcall(function ()
-                local mm = AshitaCore:GetMemoryManager();
-                pz = mm:GetEntity():GetLocalPositionZ(mm:GetParty():GetMemberTargetIndex(0));
-            end);
             local dz = (pz ~= nil and track.z ~= nil) and (pz - track.z) or 0;
-            d = ('%.1f'):fmt(math.sqrt((px - track.x) ^ 2 + (py - track.y) ^ 2 + dz ^ 2));
+            d = ('%.1f'):format(math.sqrt((px - track.x) ^ 2 + (py - track.y) ^ 2 + dz ^ 2));
         end
     end
     if (nm ~= '' and d ~= '' and s.track_distance ~= false) then nm = nm .. '  ' .. d; end
     lib.mmn_track_name(nm);
 end
 
--- the zone's entities' names by index, from the game's files (its npc list, as Ashita's ffxi.dats finds it: 32-byte
--- entries, a 28-byte name then the id, its index the id's low 12 bits); read once a zone, when first needed
+-- the zone's entities' names by index, from the game's files (its npc list), read once a zone, when first needed
 local zone_names, zone_names_of = {}, nil;
 local function zone_name(index)
-    local zone = nil;
-    pcall(function () zone = AshitaCore:GetMemoryManager():GetParty():GetMemberZone(0); end);
+    local zone = game.zone();
     if (zone == nil or zone == 0) then return nil; end
     if (zone_names_of ~= zone) then
-        zone_names, zone_names_of = {}, zone;
-        pcall(function ()
-            local file = require('ffxi.dats').get_zone_npclist(zone, 0);
-            local f = file and file ~= '' and io.open(file, 'rb') or nil;
-            if (f == nil) then return; end
-            local data = f:read('*a'); f:close();
-            for o = 1, #data - 0x1F, 0x20 do
-                local nm = data:sub(o, o + 27):gsub('%z.*', '');
-                local id = struct.unpack('L', data, o + 28);
-                if (nm ~= '') then zone_names[bit.band(id, 0x0FFF)] = nm; end
-            end
-        end);
+        zone_names, zone_names_of = game.npc_names(zone) or {}, zone;
     end
     return zone_names[index];
 end
@@ -406,23 +343,24 @@ local function spaced(n)
 end
 track._spaced = spaced   -- (for the test)
 function track.name(index)
-    local ok, n = pcall(function () return AshitaCore:GetMemoryManager():GetEntity():GetName(index); end);
+    local n = game.name(index);
     local function real(x) return type(x) == 'string' and x ~= '' and x:lower() ~= 'none' and x or nil; end   -- ("none": an empty slot)
-    return real(ok and n) or spaced(real(track.names[index])) or spaced(real(zone_name(index))) or '';
+    return real(n) or spaced(real(track.names[index])) or spaced(real(zone_name(index))) or '';
 end
 
--- the game's track packets, and its Wide Scan list (0x0F4: an entry's index at 0x04, its name at 0x0C, 16 bytes)
+-- the game's track packets, and its Wide Scan list (0x0F4: an entry's index at 0x04, its name at 0x0C, 16 bytes).
+-- e: { id, size, data } (data the packet's bytes, its header too, as both loaders give them)
 function track.packet_in(e)
     if (e.id == 0x0F4 and e.size >= 0x1C) then
-        local idx = struct.unpack('H', e.data, 0x04 + 1);
-        local nm = e.data:sub(0x0C + 1, 0x0C + 16):gsub('%z.*', '');
+        local idx = bytes.u16(e.data, 0x04);
+        local nm = bytes.str(e.data, 0x0C, 16);
         if (nm ~= '') then track.names[idx] = nm; end
     end
     if (e.id == 0x0F5 and e.size >= 0x18) then
-        track.x = struct.unpack('f', e.data, 0x04 + 1);
-        track.z = struct.unpack('f', e.data, 0x08 + 1);
-        track.y = struct.unpack('f', e.data, 0x0C + 1);
-        track.index = struct.unpack('H', e.data, 0x12 + 1);
+        track.x = bytes.f32(e.data, 0x04);
+        track.z = bytes.f32(e.data, 0x08);
+        track.y = bytes.f32(e.data, 0x0C);
+        track.index = bytes.u16(e.data, 0x12);
         track.heard = os.clock();
     elseif (e.id == 0x00A or e.id == 0x00B) then     -- (zoning)
         track.index = nil; track.names = {};

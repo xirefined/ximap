@@ -16,7 +16,7 @@ check(('every declaration a signature the module calls (%d)'):format(n), n > 70)
 
 -- the C's exports: "EXPORT <result> <name>(<arguments>)", as signatures the same way
 local c_text = {}
-for _, f in ipairs({ 'ximap.c', 'buttons.h', 'dat.h', 'gamemap.h', 'gdiphook.h', 'soundwatch.h' }) do
+for _, f in ipairs({ 'ximap.c', 'buttons.h', 'dat.h', 'gamemap.h', 'gdiphook.h', 'soundwatch.h', 'memread.h' }) do
     local h = io.open('../dll/' .. f, 'rb'); c_text[#c_text + 1] = h:read('*a'); h:close()
 end
 local decl = {}
@@ -43,5 +43,35 @@ check('signatures: "int mmn_gm_load(const char*, int)" is isi; a buffer out is b
       and sigs.mmn_dat_load == 'usb' and sigs.mmn_uninstall == 'i')
 check('a declaration the module cannot call is refused (a double argument)',
       not pcall(cdef.signatures, '    void mmn_x(double d);'))
+-- the packets' numbers, read from their bytes (mmn_bytes: Windower has no struct library)
+local bytes = require('mmn_bytes')
+local s = string.char(0, 0, 0x79, 0x43) .. string.char(0, 0, 0xC0, 0xBF) .. string.char(0x34, 0x12) .. 'Leech' .. string.char(0, 9)
+check('bytes: floats (249, -1.5), a word (0x1234), text to its 0', bytes.f32(s, 0) == 249 and bytes.f32(s, 4) == -1.5
+      and bytes.u16(s, 8) == 0x1234 and bytes.str(s, 10, 7) == 'Leech' and bytes.u32(s, 0) == 0x43790000 and bytes.i8(s, 7) == -65)
+-- the game's memory through the DLL (mmn_mem), on a stand-in DLL over a table of bytes
+local mem = require('mmn_mem')
+local ram = { [0x100] = 0x78, [0x101] = 0x56, [0x102] = 0x34, [0x103] = 0x92, [0x200] = 65, [0x201] = 66, [0x202] = 0 }
+local function buf(kind, n)   -- (as the loaders' buffers: indexed from 0; bytes kept apart for the stand-in)
+    return { kind = kind, n = n, b = {} }
+end
+local fake = {
+    mmn_mem_find = function (pat, off) return pat == 'A1??' and 0x100 + off or 0 end,
+    mmn_mem_read = function (a, b, n)
+        for k = 0, n - 1 do if ram[a + k] == nil and a + k < 0x100 then return 0 end end
+        for k = 0, n - 1 do b.b[k] = ram[a + k] or 0 end
+        return 1
+    end,
+}
+-- (the stand-in's buffers read as their kind: words from their bytes, chars as signed)
+local mt = { __index = function (t, i)
+    if t.kind == 'u' then local b = t.b; return (b[i * 4] or 0) + (b[i * 4 + 1] or 0) * 256 + (b[i * 4 + 2] or 0) * 65536 + (b[i * 4 + 3] or 0) * 16777216 end
+    local v = t.b[i] or 0; return v >= 128 and v - 256 or v end }
+mem.init(fake, function (k, n) return setmetatable(buf(k, n), mt) end)
+check('mem: found with its offset; 0 not found', mem.find('A1??', 1) == 0x101 and mem.find('FF', 0) == 0)
+check('mem: u32, i32 (negative), u16, u8 as little-endian', mem.u32(0x100) == 0x92345678 and mem.i32(0x100) == 0x92345678 - 4294967296
+      and mem.u16(0x100) == 0x5678 and mem.u8(0x103) == 0x92)
+check('mem: text to its 0; nothing where it cannot read', mem.str(0x200, 8) == 'AB' and mem.u32(0x10) == 0 and mem.str(0, 4) == '')
+local into = {}
+check('mem: words into a table from an index', mem.words(0x100, 1, into, 5) == 1 and into[5] == 0x92345678)
 print(fails == 0 and 'all passed' or (fails .. ' failed'))
 os.exit(fails == 0 and 0 or 1)
