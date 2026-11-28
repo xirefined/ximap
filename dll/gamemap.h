@@ -51,9 +51,11 @@ static void gm_find(void) {
 }
 static int16_t gm_s16(const uint8_t *e, int at) { int16_t v; memcpy(&v, e + at, 2); return v; }
 static int gm_record(int zone, int map) {
+    static int last = -1;                        /* (the one found last: the same frame after frame) */
+    if (last >= 0 && last < g_gm_n && gm_s16(g_gm_table + last * 14, 0) == zone && (int8_t)g_gm_table[last * 14 + 2] == map) return last;
     for (int i = 0; i < g_gm_n; i++) {
         const uint8_t *e = g_gm_table + i * 14;
-        if (gm_s16(e, 0) == zone && (int8_t)e[2] == map) return i;
+        if (gm_s16(e, 0) == zone && (int8_t)e[2] == map) return last = i;
     }
     return -1;
 }
@@ -184,44 +186,144 @@ static uint32_t *gm_decode(const uint8_t *d, size_t len, int *w, int *h) {
     }
     return NULL;
 }
-/* the picture of file fid (ffxi: the game's folder) made a texture (all its levels, each the one above averaged), kept until another's asked */
-EXPORT int mmn_gm_load(const char *ffxi, int fid) {
-    if (ffxi) snprintf(g_dat_from, sizeof g_dat_from, "%s", ffxi);
-    if (fid == g_gm_tex_file && g_gm_tex) return 1;
-    if (!g_dev) return 0;
-    char p[MAX_PATH];
-    if (!gm_path(fid, p, sizeof p)) return 0;
-    FILE *f = fopen(p, "rb"); if (!f) return 0;
+/* --- the picture made ready off the game's thread: a Remapster map is 2048 by 2048, its read, decode and levels about
+ * 20 ms, which on the game's thread was a hitch at each zone-in and each change of floor. A thread of ours reads it
+ * and makes every level in the texture's own format; the game's thread then only copies them in (mmn_gm_load).
+ * A DXT picture stays DXT (a quarter of the memory of 32-bit: 5.6 MB for 2048 with its levels): its own blocks for the
+ * top level, made opaque (DXT3's alpha is the game's half, 0x80 its full), the levels below averaged and encoded
+ * again (simply: each block's colours between its darkest and brightest, enough for a map seen smaller). An 8-bit one
+ * is 32-bit. */
+typedef struct { int fid; char path[MAX_PATH]; volatile LONG state; int w, h, fmt, levels; uint8_t *data; size_t off[16], pitch[16], rows[16]; } gm_job_t;
+enum { GMJ_IDLE, GMJ_RUN, GMJ_DONE, GMJ_FAIL };
+static gm_job_t g_gmj; static HANDLE g_gmj_th;
+/* a 4x4 block of the ARGB level px (W by H; a level under 4 repeats its edge) encoded DXT1-style into out (8 bytes) */
+static void gm_block(const uint32_t *px, int W, int H, int bx, int by, uint8_t *out) {
+    uint32_t c[16]; int lo[3] = { 255, 255, 255 }, hi[3] = { 0, 0, 0 };
+    for (int k = 0; k < 16; k++) {
+        int x = bx * 4 + k % 4, y = by * 4 + k / 4;
+        c[k] = px[(y < H ? y : H - 1) * W + (x < W ? x : W - 1)];
+        for (int ch = 0; ch < 3; ch++) { int v = (c[k] >> (16 - 8 * ch)) & 255; if (v < lo[ch]) lo[ch] = v; if (v > hi[ch]) hi[ch] = v; }
+    }
+    uint16_t c0 = (uint16_t)((hi[0] >> 3) << 11 | (hi[1] >> 2) << 5 | hi[2] >> 3), c1 = (uint16_t)((lo[0] >> 3) << 11 | (lo[1] >> 2) << 5 | lo[2] >> 3);
+    uint32_t bits = 0;
+    if (c0 != c1) {                              /* (c0 > c1: four colours, two between) */
+        if (c0 < c1) { uint16_t t = c0; c0 = c1; c1 = t; }
+        uint32_t q[4] = { gm_565(c0), gm_565(c1), 0, 0 };
+        for (int k = 0; k < 3; k++) {
+            uint32_t a = (q[0] >> (8 * k)) & 255, z = (q[1] >> (8 * k)) & 255;
+            q[2] |= ((2 * a + z) / 3) << (8 * k); q[3] |= ((a + 2 * z) / 3) << (8 * k);
+        }
+        for (int k = 0; k < 16; k++) {
+            int best = 0, bd = 1 << 30;
+            for (int i = 0; i < 4; i++) {
+                int d = 0;
+                for (int ch = 0; ch < 24; ch += 8) { int e = (int)((c[k] >> ch) & 255) - (int)((q[i] >> ch) & 255); d += e * e; }
+                if (d < bd) { bd = d; best = i; }
+            }
+            bits |= (uint32_t)best << (2 * k);
+        }
+    }
+    memcpy(out, &c0, 2); memcpy(out + 2, &c1, 2); memcpy(out + 4, &bits, 4);
+}
+/* the job's levels made (on our thread; also called straight by the tests): 1 made, 0 not */
+static int gm_build(gm_job_t *j) {
+    FILE *f = fopen(j->path, "rb"); if (!f) return 0;
     fseek(f, 0, SEEK_END); long len = ftell(f); fseek(f, 0, SEEK_SET);
     uint8_t *d = len > 0 && len < (64 << 20) ? malloc(len) : NULL;
     int ok = d && fread(d, 1, len, f) == (size_t)len;
     fclose(f);
     int w = 0, h = 0;
     uint32_t *px = ok ? gm_decode(d, len, &w, &h) : NULL;
-    free(d);
-    if (!px) return 0;
-    IDirect3DTexture8 *t = NULL;
-    if (FAILED(IDirect3DDevice8_CreateTexture(g_dev, w, h, 0, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &t))) { free(px); return 0; }
-    DWORD lv = IDirect3DTexture8_GetLevelCount(t);
-    for (DWORD l = 0, W = w, H = h; l < lv; l++, W = W > 1 ? W / 2 : 1, H = H > 1 ? H / 2 : 1) {
-        if (l > 0) {
-            for (DWORD y = 0; y < H; y++) for (DWORD x = 0; x < W; x++) {
-                const uint32_t *s = px + (2 * y) * (2 * W);
-                uint32_t a = s[2 * x], b = s[2 * x + 1], c = s[2 * W + 2 * x], e = s[2 * W + 2 * x + 1], o = 0;
+    /* (the picture's own blocks, where it is DXT: the image chunk as gm_decode found it) */
+    const uint8_t *blk = NULL; int fmt = 0;
+    for (size_t o = 0; px && o + 16 <= (size_t)len;) {
+        uint32_t hdr; memcpy(&hdr, d + o + 4, 4);
+        size_t size = ((hdr >> 7) & 0x7FFFF) * 16;
+        if (!size) break;
+        if ((hdr & 0x7F) == 0x20) {
+            const uint8_t *b = d + o + 16;
+            if (!memcmp(b + 57, "3TXD", 4)) { fmt = 3; blk = b + 69; } else if (!memcmp(b + 57, "1TXD", 4)) { fmt = 1; blk = b + 69; }
+            break;
+        }
+        o += size;
+    }
+    if (!px || (w & (w - 1)) || (h & (h - 1)) || w < 4 || h < 4) { free(d); free(px); return 0; }
+    int bs = fmt == 3 ? 16 : 8, levels = 0;
+    size_t total = 0;
+    for (int W = w, H = h; ; W = W > 1 ? W / 2 : 1, H = H > 1 ? H / 2 : 1) {
+        j->off[levels] = total;
+        if (fmt) { j->pitch[levels] = (size_t)((W + 3) / 4) * bs; j->rows[levels] = (H + 3) / 4; }
+        else { j->pitch[levels] = (size_t)W * 4; j->rows[levels] = H; }
+        total += j->pitch[levels] * j->rows[levels];
+        levels++;
+        if ((W == 1 && H == 1) || levels == 16) break;
+    }
+    uint8_t *out = malloc(total);
+    if (!out) { free(d); free(px); return 0; }
+    for (int l = 0, W = w, H = h, PW = w, PH = h; l < levels; l++, PW = W, PH = H, W = W > 1 ? W / 2 : 1, H = H > 1 ? H / 2 : 1) {
+        if (l > 0) {                             /* (each level the one above (PW by PH) averaged, 2x2) */
+            for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
+                int x1 = PW > W ? 1 : 0, y1 = PH > H ? 1 : 0, sx = x * (PW / W), sy = y * (PH / H);
+                uint32_t a = px[sy * PW + sx], b = px[sy * PW + sx + x1], c = px[(sy + y1) * PW + sx], e = px[(sy + y1) * PW + sx + x1], o = 0;
                 for (int k = 0; k < 32; k += 8) o |= ((((a >> k) & 255) + ((b >> k) & 255) + ((c >> k) & 255) + ((e >> k) & 255) + 2) / 4) << k;
                 px[y * W + x] = o;
             }
         }
-        D3DLOCKED_RECT lr;
-        if (FAILED(IDirect3DTexture8_LockRect(t, l, &lr, NULL, 0))) continue;
-        for (DWORD y = 0; y < H; y++) memcpy((uint8_t *)lr.pBits + y * lr.Pitch, px + y * W, W * 4);
-        IDirect3DTexture8_UnlockRect(t, l);
+        uint8_t *o = out + j->off[l];
+        if (!fmt) { memcpy(o, px, (size_t)W * H * 4); continue; }
+        if (l == 0) memcpy(o, blk, j->pitch[0] * j->rows[0]);
+        else for (size_t by = 0; by < j->rows[l]; by++) for (int bx = 0; bx < (W + 3) / 4; bx++) {
+            uint8_t *q = o + by * j->pitch[l] + (size_t)bx * bs;
+            gm_block(px, W, H, bx, (int)by, q + (bs - 8));
+        }
+        if (fmt == 3) for (size_t i = 0; i < j->pitch[l] * j->rows[l]; i += 16) memset(o + i, 0xFF, 8);   /* (opaque) */
     }
-    free(px);
-    if (g_gm_tex) IDirect3DTexture8_Release(g_gm_tex);
-    g_gm_tex = t; g_gm_tex_file = fid;
-    if (g_efr.n) { states_release(&g_efr.r[0].st); g_efr.n = 0; }   /* (the frame's states again: its texture changed) */
+    free(d); free(px);
+    j->w = w; j->h = h; j->fmt = fmt; j->levels = levels; j->data = out;
     return 1;
+}
+static DWORD WINAPI gm_thread(void *arg) {
+    gm_job_t *j = arg;
+    InterlockedExchange(&j->state, gm_build(j) ? GMJ_DONE : GMJ_FAIL);
+    return 0;
+}
+static void gm_job_wait(void) {               /* (our thread done with, its levels freed) */
+    if (g_gmj_th) { WaitForSingleObject(g_gmj_th, INFINITE); CloseHandle(g_gmj_th); g_gmj_th = NULL; }
+    free(g_gmj.data); g_gmj.data = NULL; g_gmj.state = GMJ_IDLE; g_gmj.fid = 0;
+}
+/* the picture of file fid (ffxi: the game's folder) as the texture drawn, kept until another's asked: 1 ready, 0 being
+ * made (ask again next frame), -1 none (no such file, or not a picture read here) */
+EXPORT int mmn_gm_load(const char *ffxi, int fid) {
+    if (ffxi) snprintf(g_dat_from, sizeof g_dat_from, "%s", ffxi);
+    if (fid == g_gm_tex_file && g_gm_tex) return 1;
+    if (!g_dev) return 0;
+    if (g_gmj.state == GMJ_RUN) return 0;        /* (one at a time: another asked meanwhile waits for it) */
+    if (g_gmj.fid == fid && g_gmj.state == GMJ_FAIL) { gm_job_wait(); return -1; }
+    if (g_gmj.fid == fid && g_gmj.state == GMJ_DONE) {
+        gm_job_t *j = &g_gmj;
+        static const D3DFORMAT F[4] = { D3DFMT_A8R8G8B8, D3DFMT_DXT1, 0, D3DFMT_DXT3 };
+        IDirect3DTexture8 *t = NULL;
+        int r = -1;
+        if (SUCCEEDED(IDirect3DDevice8_CreateTexture(g_dev, j->w, j->h, j->levels, 0, F[j->fmt], D3DPOOL_MANAGED, &t))) {
+            for (int l = 0; l < j->levels; l++) {
+                D3DLOCKED_RECT lr;
+                if (FAILED(IDirect3DTexture8_LockRect(t, l, &lr, NULL, 0))) continue;
+                for (size_t y = 0; y < j->rows[l]; y++) memcpy((uint8_t *)lr.pBits + y * lr.Pitch, j->data + j->off[l] + y * j->pitch[l], j->pitch[l]);
+                IDirect3DTexture8_UnlockRect(t, l);
+            }
+            if (g_gm_tex) IDirect3DTexture8_Release(g_gm_tex);
+            g_gm_tex = t; g_gm_tex_file = fid; r = 1;
+            if (g_efr.n) { states_release(&g_efr.r[0].st); g_efr.n = 0; }   /* (the frame's states again: its texture changed) */
+        }
+        gm_job_wait();
+        return r;
+    }
+    gm_job_wait();                               /* (one made for another picture, not wanted now) */
+    if (!gm_path(fid, g_gmj.path, sizeof g_gmj.path)) return -1;
+    g_gmj.fid = fid; g_gmj.state = GMJ_RUN;
+    g_gmj_th = CreateThread(NULL, 0, gm_thread, &g_gmj, 0, NULL);
+    if (!g_gmj_th) { g_gmj.state = gm_build(&g_gmj) ? GMJ_DONE : GMJ_FAIL; }   /* (no thread: made here) */
+    return 0;
 }
 /* drawn in place of the empty map's grid: on, the player's place on it (u, v: 0..1 of the picture), its texels a yalm
  * over the picture's width (k = 0.2 scale / 512) */
@@ -230,6 +332,7 @@ EXPORT void mmn_gm(int on, float u, float v, float k) {
     g_gm_on = on && g_gm_tex; g_gm_uv[0] = u; g_gm_uv[1] = v; g_gm_k = k;
 }
 static void gm_release(void) {
+    gm_job_wait();
     if (g_gm_tex) { IDirect3DTexture8_Release(g_gm_tex); g_gm_tex = NULL; g_gm_tex_file = 0; }
     g_gm_on = 0;
 }

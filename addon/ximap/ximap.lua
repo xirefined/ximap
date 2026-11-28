@@ -41,7 +41,7 @@
 
 addon.name      = 'ximap';
 addon.author    = 'petreman';
-addon.version     = '0.28.4';
+addon.version     = '0.28.5';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = 'https://github.com/petreman/ximap';
 
@@ -410,8 +410,10 @@ local is_out, loading = false, false;            -- (looked at as each scene beg
 local function logged_out() return is_out; end
 local function look_login() local ok, n = pcall(login_status); if (ok and n == 0 and not is_out) then lib.mmn_zoning(0); end is_out = ok and n == 0; loading = ok and n == 1; lib.mmn_black((is_out or loading) and 1 or 0); end
 local gm_out = ffi.new('double[13]');
+local GRID_FIT = { a = 1 / EMPTY_CELL, b = 0, c = -1 / EMPTY_CELL, d = 0 };   -- (the grid's: u = x / it, v = -y / it)
+local function key_held(id) return AshitaCore:GetMemoryManager():GetPlayer():HasKeyItem(id); end
 local function has_key(id)
-    local ok, r = pcall(function () return AshitaCore:GetMemoryManager():GetPlayer():HasKeyItem(id); end);
+    local ok, r = pcall(key_held, id);
     return ok and r == true;
 end
 local function empty_update()
@@ -421,7 +423,7 @@ local function empty_update()
     -- (the game's own map, if it has one here and you hold it: its fit; else the grid's)
     local g = st.empty and s.game_map ~= false and gamemap.update(lib, gm_out, st.ffxi, has_key) or nil;
     if (g ~= nil) then lib.mmn_gm(1, g.u, g.v, g.k); else lib.mmn_gm(0, 0, 0, 0); end
-    track.exact = g and g.fit or st.empty and { a = 1 / EMPTY_CELL, b = 0, c = -1 / EMPTY_CELL, d = 0 } or nil;
+    track.exact = g and g.fit or st.empty and GRID_FIT or nil;
     if (st.empty) then empty_dots(); end
     local x, y, h = 0, 0, 0;
     if (st.empty) then                           -- (me on it: my place and facing)

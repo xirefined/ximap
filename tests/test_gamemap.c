@@ -35,6 +35,34 @@ int main(int argc, char **argv) {
     }
     printf("%d map files found, %d decoded 512x512\n", found, decoded);
     if (found < 20 || decoded < found * 3 / 4) fails++;
+    /* (the texture's levels as our thread makes them: DXT kept DXT, opaque, every level down to 1 by 1; the levels
+     * below, encoded again, near the picture averaged) */
+    gm_job_t j; memset(&j, 0, sizeof j);
+    if (gm_path(0x14C0, j.path, sizeof j.path) && gm_build(&j)) {
+        int opaque = 1;
+        for (size_t i = 0; i < j.pitch[0] * j.rows[0]; i += 16) for (int k = 0; k < 8; k++) if (j.data[i + k] != 0xFF) opaque = 0;
+        int ok = j.fmt == 3 && j.levels == 10 && j.pitch[0] == 128 * 16 && j.rows[0] == 128 && j.rows[9] == 1 && opaque;
+        /* level 1's block (10, 10) decoded against the picture averaged there */
+        FILE *f = fopen(j.path, "rb"); fseek(f, 0, SEEK_END); long len = ftell(f); fseek(f, 0, SEEK_SET);
+        uint8_t *d = malloc(len); size_t got = fread(d, 1, len, f); fclose(f);
+        int w, h; uint32_t *px = got == (size_t)len ? gm_decode(d, len, &w, &h) : NULL; free(d);
+        const uint8_t *b = j.data + j.off[1] + 10 * j.pitch[1] + 10 * 16 + 8;
+        uint16_t c0, c1; uint32_t bits; memcpy(&c0, b, 2); memcpy(&c1, b + 2, 2); memcpy(&bits, b + 4, 4);
+        uint32_t q[4] = { gm_565(c0), gm_565(c1), 0, 0 };
+        for (int k = 0; k < 3; k++) { uint32_t a = (q[0] >> (8 * k)) & 255, z = (q[1] >> (8 * k)) & 255; q[2] |= ((2 * a + z) / 3) << (8 * k); q[3] |= ((a + 2 * z) / 3) << (8 * k); }
+        int worst = 0;
+        for (int k = 0; px && k < 16; k++) {
+            int x = 40 + k % 4, y = 40 + k / 4;
+            for (int ch = 0; ch < 24; ch += 8) {
+                int avg = (int)(((px[(2 * y) * w + 2 * x] >> ch) & 255) + ((px[(2 * y) * w + 2 * x + 1] >> ch) & 255) + ((px[(2 * y + 1) * w + 2 * x] >> ch) & 255) + ((px[(2 * y + 1) * w + 2 * x + 1] >> ch) & 255) + 2) / 4;
+                int e = abs(avg - (int)((q[(bits >> (2 * k)) & 3] >> ch) & 255)); if (e > worst) worst = e;
+            }
+        }
+        free(px);
+        printf("%s levels: DXT%d, %d of them, opaque %d, level 1 within %d of the picture averaged\n", ok && worst < 24 ? "ok  " : "FAIL", j.fmt, j.levels, opaque, worst);
+        if (!ok || worst >= 24) fails++;
+        free(j.data);
+    } else { printf("FAIL levels: not made\n"); fails++; }
     printf(fails ? "FAILED\n" : "all passed\n");
     return fails != 0;
 }

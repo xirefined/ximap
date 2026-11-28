@@ -12,16 +12,21 @@ local failed = {};                               -- (pictures that would not loa
 -- the map the player is on now, or nil (no map in this zone, its key item not held, or its picture not loaded):
 -- { map, zone, scale, offx, offy, file, key, px, py, x, y, fit = { a, b, c, d }, u, v, k }. lib: the DLL; out: a
 -- double[13] buffer; ffxi: the game's folder; has_key(id): whether the player holds key item id
+-- (one table, filled each frame: nothing made a frame for the collector)
+local c = { fit = {} };
 function gm.update(lib, out, ffxi, has_key)
     if (lib.mmn_gm_player(out, N) == 0 or out[0] == 0) then gm.cur = nil; return nil; end
-    local c = { map = out[2], zone = out[3], scale = out[4], offx = out[5], offy = out[6], file = out[7], key = out[8],
-                px = out[9], py = out[10], x = out[11], y = out[12] };
+    c.map, c.zone, c.scale, c.offx, c.offy, c.file, c.key = out[2], out[3], out[4], out[5], out[6], out[7], out[8];
+    c.px, c.py, c.x, c.y = out[9], out[10], out[11], out[12];
     if (c.key ~= 0 and not has_key(c.key)) then gm.cur = nil; return nil; end
-    if (failed[c.file] or lib.mmn_gm_load(ffxi, c.file) == 0) then failed[c.file] = true; gm.cur = nil; return nil; end
+    local r = failed[c.file] and -1 or lib.mmn_gm_load(ffxi, c.file);
+    if (r < 0) then failed[c.file] = true; end
+    if (r ~= 1) then gm.cur = nil; return nil; end   -- (0: its picture being made, off the game's thread)
     -- (the game's: px = round(0.2 scale x + 0.5) - offx, py = -round(0.2 scale y + 0.5) - offy, in a 512-pixel picture)
     local k = 0.2 * c.scale / 512;
-    c.fit = { a = k, b = (0.5 - c.offx) / 512, c = -k, d = (-0.5 - c.offy) / 512 };
-    c.u, c.v, c.k = c.fit.a * c.x + c.fit.b, c.fit.c * c.y + c.fit.d, k;
+    local f = c.fit;
+    f.a, f.b, f.c, f.d = k, (0.5 - c.offx) / 512, -k, (-0.5 - c.offy) / 512;
+    c.u, c.v, c.k = f.a * c.x + f.b, f.c * c.y + f.d, k;
     gm.cur = c;
     return c;
 end
