@@ -41,7 +41,7 @@
 
 addon.name      = 'ximap';
 addon.author    = 'petreman';
-addon.version     = '0.27.12';
+addon.version     = '0.27.14';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = 'https://github.com/petreman/ximap';
 
@@ -635,6 +635,34 @@ local function import_once()
     s.imported = true; save();
 end
 
+-- in the Mog House or not, as the last zone-in packet said, kept in a file: loaded or reloaded there (an install), no packet
+-- comes to say it. Kept with the character and the zone, and believed only for the same (logging in, a zone-in comes anyway)
+local function mog_file() return ('%s\\config\\addons\\ximap\\mog.txt'):fmt(AshitaCore:GetInstallPath():gsub('[\\/]$', '')); end
+local my_name = nil;                             -- (as last read: while zoning the game has none)
+local function me_zone()
+    local ok, nm, z = pcall(function ()
+        local mm = AshitaCore:GetMemoryManager(); local p = mm:GetParty();
+        local n = p:GetMemberName(0);
+        if (type(n) ~= 'string' or n == '') then n = mm:GetEntity():GetName(p:GetMemberTargetIndex(0)); end
+        return n, p:GetMemberZone(0);
+    end);
+    if (ok and type(nm) == 'string' and nm ~= '') then my_name = nm; end
+    if (my_name ~= nil) then return my_name, ok and tonumber(z) or 0; end
+end
+local function mog_keep(on, z)
+    local nm = me_zone();
+    local f = nm and io.open(mog_file(), 'w');
+    if (f) then f:write(('%s %d %d\n'):fmt(nm, z or 0, on and 1 or 0)); f:close(); end
+end
+local function mog_kept()
+    local nm, z = me_zone();
+    local f = nm and io.open(mog_file(), 'r');
+    if (not f) then return false; end
+    local l = f:read('*l') or ''; f:close();
+    local kn, kz, on = l:match('^(%S+) (%d+) (%d)');
+    return kn == nm and tonumber(kz) == z and on == '1';
+end
+
 ashita.events.register('load', 'mmn_load', function ()
     update.start('petreman/ximap');
     s = settings.load(defaults);
@@ -643,6 +671,7 @@ ashita.events.register('load', 'mmn_load', function ()
     import_once();
     remove_old_dlls();
     track.points_file = ('%s\\config\\addons\\ximap\\mappoints.dat'):fmt(AshitaCore:GetInstallPath():gsub('[\\/]$', ''));   -- (the game's map points, as kept)
+    track.mog = mog_kept();
     local ok, l = pcall(ffi.load, dir .. '\\' .. dllname);
     if (not ok) then                             -- (what to do about it: the file missing, or there and refused)
         local f = io.open(dir .. '\\' .. dllname, 'rb');
@@ -699,11 +728,14 @@ ashita.events.register('packet_in', 'mmn_packet_in', function (e)
     if (e.id == control.ZONE_OUT or e.id == control.ZONE_IN) then zoned_at = os.clock(); end
     if (e.id == control.ZONE_OUT) then
         trip, trip_at = 'leaving', os.clock();
+        me_zone();                               -- (my name read while there is one, for the Mog House's file)
         if (lib ~= nil) then lib.mmn_label_forget(); lib.mmn_zoning(2); end   -- (the old zone's line not shown in the new one; the game's
         -- own line, drawn for a moment without its compass while zoning, kept hidden replacing it, until the compass is back)
     elseif (e.id == control.ZONE_IN) then
         trip, trip_at = 'in', os.clock();
         zone = struct.unpack('H', e.data, 0x30 + 1);
+        -- (the Mog House keeps its town's zone: the packet's byte 0x80 is 1 there, as atom0s' filterscan reads it)
+        track.mog = #e.data > 0x80 and struct.unpack('b', e.data, 0x80 + 1) == 1; mog_keep(track.mog, zone);
         if (lib ~= nil) then lib.mmn_zoning(1); end   -- (and arriving: the game's compass kept hidden till it is drawn in the canvas)
         sent_zoom = nil;                         -- (the plugin's zoom sent again, as the maps want it here)
     end

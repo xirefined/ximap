@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.27.14 (2026-11-28)
+
+- No map points in the Mog House: it keeps its town's zone, and the town's home points and guides were drawn over its empty map.
+
 ## 0.27.12 (2026-11-25)
 
 - minimapcontrol's settings are read at a character's first login with ximap; they were read at a later reload, over choices made since.

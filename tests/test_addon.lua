@@ -691,6 +691,17 @@ do   -- logged out (the title screen, the creator): nothing drawn, the big map c
     check('loaded: the map on', cfg.alpha > 0 and black_sent == 0)
     events.command({ command = '/xm big', blocked = false }); tick()
 end
+do   -- the Mog House: its zone-in packet's byte 0x80 is 1 (the town's zone kept), so the town's map points are not sent
+    local st, tr, ctl = package.loaded.struct, package.loaded['mmn_track'], package.loaded['mmn_control']
+    local u = st.unpack
+    st.unpack = function (f, d, o) if (f == 'b' and o == 0x80 + 1) then return 1 end return u(f, d, o) end
+    events.packet_in({ id = ctl.ZONE_IN, data = string.rep('\0', 0x100) })
+    check('zone-in: the Mog House flag read', tr.mog == true)
+    st.unpack = u
+    events.packet_in({ id = ctl.ZONE_IN, data = string.rep('\0', 0x100) })
+    check('... and cleared arriving anywhere else', tr.mog == false)
+    for _ = 1, 3 do tick() end
+end
 local unload_from = #commands                    -- (the big map left open: unloading, the plugin back at the small map's)
 events.unload()
 do
