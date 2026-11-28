@@ -5,6 +5,7 @@
 * through mmn_game, its memory through mmn_mem. Plain Lua 5.1 (Windower's): no ffi, struct or Ashita's common here.
 --]]
 
+local bit      = require 'bit';
 local game     = require 'mmn_game';
 local bytes    = require 'mmn_bytes';
 local control  = require 'mmn_control';

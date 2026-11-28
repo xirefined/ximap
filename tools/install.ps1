@@ -2,9 +2,11 @@
 # Ashita's addons folder (a folder of its own: ashita\addons\ximap). Loading it is your step:
 #   /addon load ximap      (instead of minimapcontrol; before or after hdui)
 #   .\tools\install.ps1 [-Ashita <ashita folder>] [-NoBuild]
+#   .\tools\install.ps1 -Windower <Windower folder>   Windower's build only (add -Ashita for both): Windower\addons\ximap,
+#                                                    the files windower\MANIFEST lists; //lua load ximap
 # The Ashita folder defaults to MMN_ASHITA, from the environment or local.env (beside README.md; not committed). The
 # game's folder (for the DAT test) is MMN_FFXI there, or else the SquareEnix\FINAL FANTASY XI beside Ashita's.
-param([string]$Ashita = $env:MMN_ASHITA, [switch]$NoBuild)
+param([string]$Ashita = $env:MMN_ASHITA, [string]$Windower = '', [switch]$NoBuild)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $local = Join-Path $root 'local.env'
@@ -31,6 +33,10 @@ try {
     }
     wsl -e luajit test_addon.lua | Out-Null
     if ($LASTEXITCODE) { throw 'addon test failed (tests\test_addon.lua)' }
+    wsl -e luajit test_windower.lua | Out-Null    # (Windower's entry on stand-ins for its API)
+    if ($LASTEXITCODE) { throw 'Windower entry test failed (tests\test_windower.lua)' }
+    wsl -e luajit lua51_check.lua | Out-Null     # (the files Windower gets: plain Lua 5.1, nothing of Ashita's)
+    if ($LASTEXITCODE) { throw 'Lua 5.1 check failed (tests\lua51_check.lua)' }
     wsl -e luajit test_xireport.lua | Out-Null
     if ($LASTEXITCODE) { throw 'report test failed (tests\test_xireport.lua)' }
     wsl -e luajit test_native.lua | Out-Null     # (the exports as declared, against the C)
@@ -60,8 +66,18 @@ if (-not (Test-Path "$cfg\ximap") -and (Test-Path "$cfg\minimapnative")) {
     Copy-Item "$cfg\minimapnative" "$cfg\ximap" -Recurse
     "minimapnative's settings copied to ximap's"
 }
-$dest = Join-Path $Ashita 'addons\ximap'
-New-Item -ItemType Directory -Force -Path $dest | Out-Null
-Copy-Item "$root\addon\ximap\*.lua", "$root\addon\ximap\LICENSE-minimapcontrol.txt" $dest -Force
-Copy-Item "$root\dll\ximap-$version.dll" $dest -Force
-"ximap $version installed in $dest"
+if ($Windower -eq '' -or $PSBoundParameters.ContainsKey('Ashita')) {
+    $dest = Join-Path $Ashita 'addons\ximap'
+    New-Item -ItemType Directory -Force -Path $dest | Out-Null
+    Copy-Item "$root\addon\ximap\*.lua", "$root\addon\ximap\LICENSE-minimapcontrol.txt" $dest -Force
+    Copy-Item "$root\dll\ximap-$version.dll" $dest -Force
+    "ximap $version installed in $dest"
+}
+if ($Windower -ne '') {                          # (Windower's: the files windower\MANIFEST lists, its DLL by version)
+    $dest = Join-Path $Windower 'addons\ximap'
+    New-Item -ItemType Directory -Force -Path $dest | Out-Null
+    foreach ($p in Get-Content "$root\windower\MANIFEST") {
+        if ($p.Trim() -ne '') { Copy-Item (Join-Path $root ($p.Trim() -replace '\{ver\}', $version)) $dest -Force }
+    }
+    "ximap $version (Windower) installed in $dest"
+}

@@ -1,0 +1,119 @@
+-- ximap's Windower entry (windower/ximap/ximap.lua) on stand-ins for Windower's API and for the DLL's Lua module: it
+-- loads, runs its frames, takes its commands, keeps its settings in data\<character>.lua, and maps the mouse. The game
+-- itself is not here (tests/test_wmodule.c runs the real module in Windower's Lua; the game: by hand).
+--   luajit test_windower.lua   (from tests\)
+package.path = '../windower/ximap/?.lua;../addon/ximap/?.lua;' .. package.path
+local fails = 0
+local function check(what, ok, extra)
+    if ok then print('ok   ' .. what) else fails = fails + 1; print('FAIL ' .. what .. (extra and ('  (' .. tostring(extra) .. ')') or '')) end
+end
+package.loaded.ffi = nil   -- (as in Windower: none; the shared files must not need it)
+local real_require = require
+require = function (n) if n == 'ffi' then error('no ffi on Windower') end return real_require(n) end
+
+local dir = os.getenv('TEMP') and (os.getenv('TEMP') .. '\\ximap_wtest') or '/tmp/ximap_wtest'
+os.execute((package.config:sub(1, 1) == '\\' and 'mkdir "%s" 2>nul' or 'mkdir -p "%s"'):format(dir))
+local sep = package.config:sub(1, 1)
+local function path(p) return (p:gsub('\\', sep)) end
+
+-- --- Windower's API, stood in
+local events, chat, sent = {}, {}, {}
+local me = { index = 1, name = 'Tester', buffs = {} }
+local mobs = { [1] = { index = 1, x = 10, y = 20, z = 0, heading = 0, name = 'Tester', spawn_type = 13, valid_target = true, status = 0, hpp = 100, claim_id = 0 },
+               [777] = { index = 777, x = 40, y = 0, z = 0, name = 'Leech', spawn_type = 16, valid_target = true, status = 0, hpp = 100, claim_id = 0 } }
+windower = {
+    addon_path = dir .. '\\',
+    ffxi_path = dir .. '\\ffxi\\',
+    register_event = function (name, f) events[name] = f end,
+    add_to_chat = function (_, m) chat[#chat + 1] = m end,
+    send_command = function (c) sent[#sent + 1] = c end,
+    create_dir = function (p) os.execute((sep == '\\' and 'mkdir "%s" 2>nul' or 'mkdir -p "%s"'):format(path(p))) end,
+    get_dir = function () return { 'ximap-0.0.1-windower.dll', 'ximap-0.29.0-windower.dll' } end,
+    ffxi = {
+        get_player = function () return me end,
+        get_mob_by_index = function (i) return mobs[i] end,
+        get_mob_by_target = function () return nil end,
+        get_party = function () return { p0 = { name = 'Tester', zone = 231, mob = mobs[1] } } end,
+        get_info = function () return { zone = 231, logged_in = true, chat_open = false } end,
+        get_key_items = function () return { 0x181 } end,
+    },
+}
+-- (Windower's files are kept with backslashes: the stand-in's io takes them where it runs)
+local real_open = io.open
+io.open = function (p, m) return real_open(path(p), m) end
+local real_loadfile = loadfile
+loadfile = function (p) return real_loadfile(path(p)) end
+os.remove = (function (r) return function (p) return r(path(p)) end end)(os.remove)
+
+-- --- the DLL's module, stood in: bind gives a function for any export (0 unless set below), buffers as tables from 0
+local calls, installed = {}, nil
+local answers = {
+    mmn_install = function (dev) installed = dev; return 0 end,
+    mmn_status = function (o) o[1], o[3], o[5], o[6], o[11], o[12] = 0, 0, 1010, 568, 2560, 1440; return 16 end,   -- (no plugin's map: 0)
+    mmn_gm_player = function (o) local v = { [0] = 1, 5, 0, 231, 4, -304, -304, 5477, 0x181, 408, 305, 10, 20 }; for i = 0, 12 do o[i] = v[i] end return 1 end,
+    mmn_gm_load = function () return 1 end,
+    mmn_compass_seen = function () return 1 end,
+    mmn_game_config = function () return 0 end,
+    mmn_effect_step = function () return 0 end,
+    mmn_sound_volume = function () return 1 end,
+    mmn_mem_find = function () return 0 end,
+    mmn_mem_read = function () return 0 end,
+}
+local module = {
+    bind = function (name, sig)
+        assert(type(sig) == 'string' and sig:match('^[vifu][ifsbp]*$'), name .. ': ' .. tostring(sig))
+        return function (...) calls[name] = { ... }; local f = answers[name]; if f then return f(...) end if sig:sub(1, 1) ~= 'v' then return 0 end end
+    end,
+    buf = function (kind, n) local t = { kind = kind }; for i = 0, n - 1 do t[i] = 0 end return t end,
+    str = function (b) local t = {} for i = 0, 255 do if b[i] == nil or b[i] == 0 then break end t[#t + 1] = string.char(b[i] % 256) end return table.concat(t) end,
+    device = function () return 'device' end,
+}
+package.loadlib = function (p, f)
+    if p:match('ximap%-0%.29%.0%-windower%.dll$') and f == 'luaopen_ximap' then return function () return module end end
+    return nil, 'not found'
+end
+
+_addon = {}
+dofile("../windower/ximap/ximap.lua")
+for _, e in ipairs({ 'load', 'unload', 'login', 'incoming chunk', 'outgoing chunk', 'prerender', 'mouse', 'keyboard', 'addon command' }) do
+    check('Windower event registered: ' .. e, events[e] ~= nil)
+end
+events.load()
+check('loaded: the DLL installed on the game\'s device (from the module)', installed == 'device')
+check('... and said so with Windower\'s command', (chat[#chat] or ''):find('//xm', 1, true) ~= nil, chat[#chat])
+local t0 = os.clock(); while os.clock() - t0 < 0.8 do events.prerender() end   -- (the empty map: after half a second of no plugin's map)
+check('frames run: the game\'s own map drawn (no plugin), its picture asked for', calls.mmn_gm ~= nil and calls.mmn_gm[1] == 1 and calls.mmn_gm_load ~= nil)
+check("... the game's map's fit the empty map's (u = k x + b)", calls.mmn_gm and math.abs(calls.mmn_gm[4] - 0.2 * 4 / 512) < 1e-9)
+check('... the dots: the monster nearby, as a monster (kind 0)', calls.mmn_empty_dots ~= nil and calls.mmn_empty_dots[1] >= 0)
+
+-- commands, as Windower gives them (the words after //xm)
+local function cmd(...) chat = {}; events['addon command'](...); return chat[#chat] or '' end
+check('//xm zoom 2', cmd('zoom', '2'):find('2.00', 1, true) ~= nil)
+check('//xm dots monsters ff8000 0.5', cmd('dots', 'monsters', 'ff8000', '0.5'):find('FF8000', 1, true) ~= nil)
+check('//xm status: lines said', (function () cmd('status'); return #chat > 3 end)())
+check('//xm report: report.txt written', cmd('report'):find('report.txt', 1, true) ~= nil)
+-- the settings kept: data\Tester.lua, read back
+local f = io.open(dir .. '\\data\\Tester.lua', 'r')
+local txt = f and f:read('*a') or ''; if f then f:close() end
+check('settings kept in data\\Tester.lua (the zoom, the dots)', txt:find('FF8000', 1, true) ~= nil and txt:find('["231"] = 2', 1, true) ~= nil, #txt)
+local back = loadfile(dir .. '\\data\\Tester.lua')()
+check('... and read back as a table', type(back) == 'table' and back.dots.monsters.color == 'FF8000' and back.zoom['231'] == 2)
+
+-- the mouse: the wheel as the window's message (0x20A), over the map; nothing else blocked
+local blocked = events.mouse(10, 5000, 5000, 1)
+check('the wheel away from the map: the game\'s', blocked == false)
+check('a mouse kind the map does not take: the game\'s', events.mouse(5, 0, 0, 0) == false)
+
+-- another character: its own settings
+me.name = 'Other'; events.login()
+cmd('zoom', '3')
+local f2 = io.open(dir .. '\\data\\Other.lua', 'r'); local t2 = f2 and f2:read('*a') or ''; if f2 then f2:close() end
+check("logged in as another character: its own settings (data\\Other.lua)", t2:find('["231"] = 3', 1, true) ~= nil)
+
+events.unload()
+check('unloaded', calls.mmn_uninstall ~= nil)
+local af = io.open('../addon/ximap/ximap.lua', 'r'); local at = af:read('*a'); af:close()
+check("Windower's entry the same version as Ashita's", at:match("addon%.version%s*=%s*'([^']+)'") == _addon.version, _addon.version)
+os.remove(dir .. '\\data\\Tester.lua'); os.remove(dir .. '\\data\\Other.lua'); os.remove(dir .. '\\report.txt')
+print(fails == 0 and 'all passed' or (fails .. ' failed'))
+os.exit(fails == 0 and 0 or 1)
