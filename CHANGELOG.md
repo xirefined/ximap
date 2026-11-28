@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.27.16 (2026-11-28)
+
+- The player's ball on the maps is round: drawn from a picture of its own, its rim no longer cut off at the sides.
+
 ## 0.27.15 (2026-11-28)
 
 - The small map keeps its arrow while the big map is open zoomed far out (the small map zoomed in many times past it took the arrow for the Minimap plugin's frame).
