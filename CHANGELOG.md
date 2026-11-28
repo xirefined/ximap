@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.27.15 (2026-11-28)
+
+- The small map keeps its arrow while the big map is open zoomed far out (the small map zoomed in many times past it took the arrow for the Minimap plugin's frame).
+
 ## 0.27.14 (2026-11-28)
 
 - No map points in the Mog House: it keeps its town's zone, and the town's home points and guides were drawn over its empty map.

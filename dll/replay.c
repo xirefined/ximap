@@ -312,6 +312,8 @@ int main(int argc, char **argv) {
             }
             void (*wxf)(int) = (void *)GetProcAddress(m, "mmn_test_weather"); int wxn;
             if (wxf && sscanf(argv[a], "weather=%d", &wxn) == 1) wxf(wxn);   /* the weather's icon as if read (0-7) */
+            void (*zf)(float, float, float) = (void *)GetProcAddress(m, "mmn_zooms"); float zz[3];   /* zooms=<small>,<big>,<the plugin's> */
+            if (zf && sscanf(argv[a], "zooms=%f,%f,%f", &zz[0], &zz[1], &zz[2]) == 3) zf(zz[0], zz[1], zz[2]);
             void (*hdpf)(const char *) = (void *)GetProcAddress(m, "mmn_hd_pack");
             if (hdpf && !strncmp(argv[a], "hdpack=", 7)) hdpf(argv[a] + 7);   /* hdui's pack, for the HD markers on the screen */
             void (*paf)(int) = (void *)GetProcAddress(m, "mmn_player_arrow");
@@ -621,6 +623,8 @@ int main(int argc, char **argv) {
                s[16], s[17], s[18], s[19], pl[0], pl[1], pl[2], br[0] / kx, br[1] / ky, br[6] / kx, br[7] / ky, (int)br[8], s[10], pl[3]);
         int (*lread)(char *, int) = (void *)GetProcAddress(GetModuleHandleA(argv[3]), "mmn_label_read");
         if (lread) { char lt[64]; int orb = lread(lt, sizeof lt); printf("the line under the compass: \"%s\", orb %d\n", lt, orb); }
+        int (*minef)(void) = (void *)GetProcAddress(GetModuleHandleA(argv[3]), "mmn_marks_mine");
+        if (minef) printf("MINE %d\n", minef());   /* (the mark taken for my arrow, the last map drawn; -1 none) */
         int (*hdr)(void) = (void *)GetProcAddress(GetModuleHandleA(argv[3]), "mmn_hd_read");
         if (hdr) printf("HDREAD %x\n", hdr());
         if (mapptf) { double mp[4] = { 0 }; mapptf(mp, 4); printf("MAPPOINT %d %.5f %.5f\n", (int)mp[0], mp[1], mp[2]); }

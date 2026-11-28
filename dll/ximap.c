@@ -1137,6 +1137,7 @@ static void ox_states(IDirect3DBaseTexture8 *t) {
     IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
     IDirect3DDevice8_SetTextureStageState(d, 1, D3DTSS_COLOROP, D3DTOP_DISABLE);
 }
+static float g_mk_psize;                     /* (the plugin's map's size, its pixels: as draw_ours finds it) */
 static int g_target_kind = -1, g_mk_mine = -1;   /* (the target's kind: 0..2, -1 none; the mark taken for mine, last frame) */
 EXPORT void mmn_target_kind(int k) { g_target_kind = k < 0 || k > 2 ? -1 : k; }
 EXPORT int mmn_marks_mine(void) { return g_mk_mine; }
@@ -1249,6 +1250,10 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
      * Any other larger mark is the target's: drawn as a dot of its kind, at a dot's size, so targeting changes nothing
      * on the map (the dot's picture borrowed from a dot drawn, the kind from its colour, else from the addon) */
     int mine = -1, dref = -1; float mine_area = -1, mine_d = 1e30f, dot_w = 0;
+    /* (the plugin's frame: larger than half what this map shows of the plugin's, or than half the plugin's own map. The
+     * first alone, the small map zoomed in far beyond the plugin's zoom (the big map open, zoomed out, the plugin at its
+     * zoom), took my arrow for the frame: the small map showed none) */
+    float frame_w = fmaxf(p->k * fmaxf(p->hx, p->hy), g_mk_psize / 2);
     for (int i = 0; i < f->n && i < MAXREC; i++) {
         const rec_t *r = &f->r[i];
         if (i == f->map_rec || r->bytes > sizeof buf || r->stride < 8) continue;
@@ -1257,7 +1262,7 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
         for (UINT o = 0; o < nv; o++) { const float *q = (const float *)((const uint8_t *)v + o * r->stride);
             mx += q[0] / sx; my += q[1] / sy; x0 = fminf(x0, q[0] / sx); x1 = fmaxf(x1, q[0] / sx); }
         mx /= nv; my /= nv;
-        if (x1 - x0 > p->k * fmaxf(p->hx, p->hy)) continue;
+        if (x1 - x0 > frame_w) continue;
         if (dot[i]) { if (dref < 0 && r->pt == D3DPT_TRIANGLESTRIP && r->count == 2) { dref = i; dot_w = x1 - x0; } continue; }
         if (fabsf(mx - p->pcx) > x1 - x0 || fabsf(my - p->pcy) > x1 - x0) continue;
         D3DSURFACE_DESC d; IDirect3DBaseTexture8 *t = r->st.tex[0]; float area = 0;
@@ -1284,7 +1289,7 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
         for (UINT o = 0; o < r->bytes; o += r->stride) { float *q = (float *)(buf + o); q[0] /= sx; q[1] /= sy; mx += q[0]; my += q[1];
             x0 = fminf(x0, q[0]); x1 = fmaxf(x1, q[0]); }
         mx /= nv; my /= nv;
-        if (x1 - x0 > p->k * fmaxf(p->hx, p->hy)) continue;               /* (larger than half the map: the plugin's frame, not a mark) */
+        if (x1 - x0 > frame_w) continue;                                  /* (larger than half the map: the plugin's frame, not a mark) */
         /* (my arrow: the plugin turns it about me, the plugin's middle, not about its picture's middle; that middle,
          * taken as a map place, went round me as I turned, the further the more our map is enlarged) */
         if (i == mine) {
@@ -2251,7 +2256,7 @@ static void draw_ours_(void) {
     /* (the marks as the plugin draws them for a map the small map's size, whatever size it draws at: while the big map
      * is open it draws at that one's, and its dots and arrow with it) */
     p.mf = fmaxf(size, height) / psize;
-    g_hr.psize = psize;
+    g_hr.psize = psize; g_mk_psize = psize;
     /* the window as visible as the map: whoever fades the map (the addon's rules, the plugin, another addon), the
      * window fades with it */
     float keep_alpha = g_alpha;

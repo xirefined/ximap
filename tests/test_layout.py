@@ -376,6 +376,14 @@ def main():
         A = run(dll, cap, PLACE)
         check('... a place inside it: where it was set (the map at x 400)', A and abs(A['map'][0] - 400) < 1.01, A and str(A['map']))
 
+    def far_zoom():
+        # the big map open and zoomed far out, the small one zoomed in: the plugin at the big map's zoom, the small map
+        # showing a ninth of its picture. My arrow was taken for the plugin's frame (larger than half of what the small
+        # map shows) and the small map had none (to 0.27.14)
+        A = run(dll, cap, PLACE + ['zooms=0.9,0.1,0.1'])
+        m = A and re.search(r'MINE (-?\d+)', A['out'])
+        check('the small map zoomed in 9 times past the plugin: my arrow still found', m and int(m.group(1)) >= 0, m and m.group(0))
+
     def nobig():
         # replacing the compass, the compass not drawn (a menu over it): the small map gone with it, the big map still shown
         nc = named_capture('20261025_212403')
@@ -436,7 +444,7 @@ def main():
             effect_replace, hdui_state, replace]
            + ([with_hdui([HD], 'hdui loaded first'), with_hdui([HD, 'hduiafter'], 'hdui loaded after'),
                with_hdui([HD, 'hduiafter', 'restack'], 'hdui loaded after, ximap back above it'), hdui_line, hdui_first, empty_hdui, border_even] if hd else [])
-           + [empty, empty_effect, empty_reload, onscreen, nobig, zoning, chat, zoomlag] + [churn(o, w) for o, w in (('churn=30', (6, 0)), ('churnstay=20', (26, 20)), ('churnproto=20', (6, 0)))]
+           + [empty, empty_effect, empty_reload, onscreen, far_zoom, nobig, zoning, chat, zoomlag] + [churn(o, w) for o, w in (('churn=30', (6, 0)), ('churnstay=20', (26, 20)), ('churnproto=20', (6, 0)))]
            + ([each(d) for d in all_captures()[:30]] if len(sys.argv) <= 2 else []))
 
     print('all passed' if fails == 0 else '%d failed' % fails)
