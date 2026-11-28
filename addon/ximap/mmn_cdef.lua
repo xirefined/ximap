@@ -85,6 +85,7 @@ cdef.text = [[
     float mmn_zoom_c(void);
     unsigned mmn_mem_find(const char* pat, int off);
     int mmn_mem_read(unsigned addr, void* out, int n);
+    int mmn_game_config(int id);
     void mmn_trusts(int on, uint32_t rgb, float alpha, int n, const float* uv);
     void mmn_turn(int turn);
     void mmn_style(float radius, uint32_t border, float border_w, float vignette);

@@ -3,6 +3,7 @@
 * windower/ximap/mmn_host_windower.lua), which fills in these functions at load. Until then each answers nothing (nil,
 * 0, false), as with no character logged in. Plain Lua 5.1.
 *   me()              the player's entity index (nil: none)
+*   target()          the current target's entity index (nil: none)
 *   pos(i)            entity i's place: x (east), y (north), z (height), yalms; nil when it is not there
 *   heading(i)        its facing (radians from east, clockwise from above)
 *   drawn(i)          the game draws it (its render flag 0x200: near enough and not hidden)
@@ -22,7 +23,7 @@
 
 local game = {};
 local function none() return nil; end
-for _, k in ipairs({ 'me', 'pos', 'heading', 'kind', 'party' }) do game[k] = none; end
+for _, k in ipairs({ 'me', 'target', 'pos', 'heading', 'kind', 'party' }) do game[k] = none; end
 game.drawn = function () return false; end
 game.name = function () return ''; end
 game.status = function () return 0; end

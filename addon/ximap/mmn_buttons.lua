@@ -4,17 +4,16 @@
 * is pressed.
 --]]
 
-require 'common';
-local ffi = require 'ffi';
+local mem = require 'mmn_mem';
 
-local buttons = T{ hover = -1, press = -1 };
+local buttons = { hover = -1, press = -1 };
 
 local WM_MOUSEMOVE, WM_LBUTTONDOWN, WM_LBUTTONUP = 0x200, 0x201, 0x202;
-local rects = ffi.new('double[9]');
+local rects = nil;                               -- (the DLL's answer: made with the first frame)
 
 -- which button the screen point is on (0 minus, 1 plus), or -1
 local function hit(x, y)
-    if (rects[8] == 0) then return -1; end
+    if (rects == nil or rects[8] == 0) then return -1; end
     for i = 0, 1 do
         if (x >= rects[4 * i] and x < rects[4 * i + 2] and y >= rects[4 * i + 1] and y < rects[4 * i + 3]) then return i; end
     end
@@ -27,6 +26,7 @@ buttons.pad = -1;
 -- once a frame: where the buttons are, and their look; visible: the map is shown; focus: the game's window with the
 -- cursor
 function buttons.update(lib, s, visible, focus)
+    if (rects == nil) then rects = mem.buf('d', 9); end
     lib.mmn_button_rects(rects, 9);                  -- (it writes no more than 9)
     if (not s.buttons) then buttons.hover, buttons.press = -1, -1; end
     -- (the cursor back to the game: the map hidden, or the game's cursor come back to the chat log or the buffs; not

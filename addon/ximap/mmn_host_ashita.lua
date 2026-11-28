@@ -26,6 +26,10 @@ game.me = function ()
     local i = try(function () return mm():GetParty():GetMemberTargetIndex(0); end);
     return (i ~= nil and i > 0) and i or nil;
 end
+game.target = function ()
+    local i = try(function () return mm():GetTarget():GetTargetIndex(0); end);
+    return (i ~= nil and i > 0) and i or nil;
+end
 game.pos = function (i)
     return try(function () local e = mm():GetEntity(); return e:GetLocalPositionX(i), e:GetLocalPositionY(i), e:GetLocalPositionZ(i); end);
 end
@@ -85,5 +89,100 @@ track.xr_distance = xr.distance;
 track.unload = xr.close;
 
 function host.start(lib) mem.init(lib, host.buf); end
+
+-- --- what the shared core (mmn_app.lua) asks of Ashita: host.make(addon) gives it all, as app.init takes it
+local chat = require 'chat';
+local settings = require 'settings';
+local function install() return AshitaCore:GetInstallPath():gsub('[\\/]$', ''); end
+-- (Ashita's settings want its own tables, all the way down)
+local function deep_T(t)
+    if (type(t) ~= 'table') then return t; end
+    local o = T{};
+    for k, v in pairs(t) do o[k] = deep_T(v); end
+    return o;
+end
+local qpc_t, qpf = nil, nil;
+pcall(ffi.cdef, [[
+    int QueryPerformanceCounter(int64_t* c);
+    int QueryPerformanceFrequency(int64_t* f);
+    short GetKeyState(int vk);
+]]);
+local has_qpc = pcall(function () return ffi.C.QueryPerformanceCounter; end);   -- (Windows; the tests: os.clock)
+local has_keys = pcall(function () return ffi.C.GetKeyState; end);
+function host.make(addon, cdef_text)
+    local H = { version = addon.version, cmd = '/xm', dir = addon.path:gsub('[\\/]$', ''),
+                config_dir = install() .. '\\config\\addons\\ximap', buf = host.buf, str = host.str, start = host.start };
+    H.plugin = require 'mmn_plugin';
+    H.ui = require 'mmn_ui';
+    H.update = require 'xiupdate';               -- (the suite's: a newer release on GitHub told in the chat, once)
+    H.report = require 'xireport';               -- (the suite's /xm report: what an issue needs, on the clipboard)
+    function H.say(m) print(chat.header(addon.name):append(chat.message(m))); end
+    function H.warn(m) print(chat.header(addon.name):append(chat.error(m))); H.report.note(m); end
+    function H.save() settings.save(); end
+    function H.settings_load(defaults)
+        local s = settings.load(deep_T(defaults));
+        settings.register('settings', 'mmn_settings_update', function (n) if (H.on_settings) then H.on_settings(n); end end);
+        return s;
+    end
+    function H.command(c) AshitaCore:GetChatManager():QueueCommand(1, c); end
+    -- the addon's DLLs (by name; get_dir lists files)
+    function H.dlls()
+        local ok, files = pcall(function () return ashita.fs.get_dir(H.dir .. '\\', '.*\\.dll$', true); end);
+        local out = {};
+        if (ok and type(files) == 'table') then for _, f in ipairs(files) do out[#out + 1] = (tostring(f):gsub('^.*[\\/]', '')); end end
+        return out;
+    end
+    -- the DLL (ffi), or nil and what to do about it: the file missing, or there and refused
+    function H.load_dll()
+        local name = ('ximap-%s.dll'):fmt(addon.version);
+        local ok, l = pcall(ffi.load, H.dir .. '\\' .. name);
+        if (ok) then return l; end
+        local f = io.open(H.dir .. '\\' .. name, 'rb');
+        if (f ~= nil) then f:close(); end
+        return nil, f == nil
+            and ('ximap could not start: %s is not in its folder. Extract the whole release zip over the addon folder (the DLL goes beside ximap.lua), then /addon reload ximap.'):fmt(name)
+            or ('ximap could not start: Windows would not load %s. If your antivirus quarantined or blocked it, allow it, then /addon reload ximap. (%s)'):fmt(name, tostring(l));
+    end
+    function H.device() return ffi.cast('void*', AshitaCore:GetDirect3DDevice()); end
+    -- the game's folder: from Ashita, or beside Ashita's own folder
+    function H.game_dir()
+        for lang = 0, 4 do
+            local ok, d = pcall(ashita.fs.get_install_directory, lang, 1);
+            if (ok and d ~= nil and ashita.fs.exists(d .. 'sound')) then return (d:gsub('[\\/]$', '')); end
+        end
+        return install():gsub('[\\/][^\\/]+$', '') .. '\\SquareEnix\\FINAL FANTASY XI';
+    end
+    function H.hd_packs()                        -- (xihdui's pack; hdui was its old name)
+        local a = install() .. '\\addons\\';
+        return { a .. 'xihdui\\hdui_textures.bin', a .. 'hdui\\hdui_textures.bin' };
+    end
+    -- the folders laid over the game's files (Pivot's overlays: Remapster's maps), for the DLL ('|' between)
+    function H.overlays()
+        local f = io.open(install() .. '\\config\\pivot\\pivot.ini', 'r');
+        local text = f and f:read('*a'); if (f) then f:close(); end
+        return require('mmn_gamemap').pivot_overlays(text, install() .. '\\polplugins\\DATs');
+    end
+    function H.minimapcontrol(name, id) return ('%s\\config\\addons\\minimapcontrol\\%s_%d\\settings.lua'):fmt(install(), tostring(name), id); end
+    function H.minimapcontrol_loaded()
+        local mc = false;
+        pcall(function () mc = AddonManager ~= nil and AddonManager:IsLoaded('minimapcontrol'); end);
+        return mc == true;
+    end
+    -- the game's sound on (its configuration's 0007, as the game started)
+    function H.game_sound()
+        local ok, v = pcall(function () return AshitaCore:GetConfigurationManager():GetInt32('boot', 'ffxi.registry', '0007', 1); end);
+        return not ok or v ~= 0;
+    end
+    -- seconds, high-resolution (the tests: os.clock)
+    function H.clock()
+        if (not has_qpc) then return os.clock(); end
+        qpc_t = qpc_t or ffi.new('int64_t[1]');
+        if (qpf == nil) then local f = ffi.new('int64_t[1]'); ffi.C.QueryPerformanceFrequency(f); qpf = tonumber(f[0]); end
+        ffi.C.QueryPerformanceCounter(qpc_t);
+        return tonumber(qpc_t[0]) / qpf;
+    end
+    function H.shift_down() return has_keys and ffi.C.GetKeyState(0x10) < 0; end
+    return H;
+end
 
 return host;

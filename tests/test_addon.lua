@@ -143,6 +143,8 @@ ffi.load = function () return {
     mmn_gm = function (on, u, v, k) gm_sent = { on, u, v, k } end,
     mmn_zoom_c = function () return 0.25 end,
     mmn_empty_alpha = function (a) empty_alpha = a end,
+    mmn_gm_overlays = function (l) overlays_sent = l end,
+    mmn_game_config = function () return -1 end,  -- (the game's options: not read here, its Window Effect taken as on)
     -- (the game's memory through the DLL, here on the tests' stand-in for it, ashita.memory: a word at each address)
     mmn_mem_find = function (pat, off) return ashita.memory.find('FFXiMain.dll', 0, pat, off, 0) end,
     mmn_mem_read = function (a, buf, n)
@@ -197,6 +199,14 @@ local real_print = print
 print = function (m) said = tostring(m); real_print(m) end
 local function said_usage() return said:find('/xm size', 1, true) ~= nil end
 local function check(what, ok) if not ok then fails = fails + 1; print('FAIL ' .. what) else print('ok   ' .. what) end end
+-- (a zone-in packet as the game sends it: the zone at 0x30, 1 at 0x80 in the Mog House; 0x100 bytes)
+function zonein(zone, mog)
+    local b = {}
+    for i = 1, 0x100 do b[i] = 0 end
+    b[0x30 + 1], b[0x30 + 2] = zone % 256, math.floor(zone / 256)
+    if mog then b[0x80 + 1] = 1 end
+    return string.char(unpack(b))
+end
 
 dofile('../addon/ximap/ximap.lua')
 events.load()
@@ -233,7 +243,7 @@ do   -- (its old names still answer, with a note)
     check('/mmn (its old name): still answers, with a note', e.blocked and all:find('old name', 1, true) ~= nil)
 end
 events.command({ command = '/xm status', blocked = false })
-events.packet_in({ id = 0x00B }); local leaving = zoning_sent; events.packet_in({ id = 0x00A, data = '' })
+events.packet_in({ id = 0x00B }); local leaving = zoning_sent; events.packet_in({ id = 0x00A, data = zonein(249) })
 check("zoning out: the old line forgotten, the DLL told (the game's line kept hidden till the compass is back)", label_forgets == 1 and leaving == 2 and zoning_sent == 1)
 check("zoning: the zone's zoom ximap's own (minimapcontrol's 2, not minimap.ini's 1.5, maybe the big map's)", settings_obj.zoom['249'] == 2)
 for _ = 1, 2 do events.d3d_present() end
@@ -639,7 +649,7 @@ do   -- no map from the plugin (a zone whose map you have not found): the empty 
     gm_test = false; keys_held = {}; tick()
     check("... no map of the game's here: the grid again", gm_sent[1] == 0 and package.loaded['mmn_track'].exact.a == 1 / 20)
     events.command({ command = '/xm turn north', blocked = false })
-    events.packet_in({ id = package.loaded['mmn_control'].ZONE_IN, data = string.rep('\0', 0x40) }); tick()
+    events.packet_in({ id = package.loaded['mmn_control'].ZONE_IN, data = zonein(249) }); tick()
     check('... just after zoning: not (no map while the zone loads)', empty_sent[1] == 0)
     map_drawn = nil; tick()
     check('the plugin drawing again: no empty map', empty_sent[1] == 0)
@@ -652,7 +662,7 @@ do   -- arriving in a zone: neither map till the game's compass is there (0.27.8
     check('in a zone: the map and the big map there', cfg.alpha > 0.5 and big_sent[1] == 1)
     events.packet_in({ id = ctl.ZONE_OUT }); for _ = 1, 30 do tick() end
     check('leaving: neither, the compass still drawn', cfg.alpha == 0 and big_sent[1] == 0)
-    compass_seen = 0; events.packet_in({ id = ctl.ZONE_IN, data = string.rep('\0', 0x40) }); map_drawn = false
+    compass_seen = 0; events.packet_in({ id = ctl.ZONE_IN, data = zonein(249) }); map_drawn = false
     local t = os.clock(); repeat tick() until os.clock() - t > 4.5
     check('arriving, no compass yet: no map, no big map, not the empty one', cfg.alpha == 0 and big_sent[1] == 0 and empty_sent[1] == 0)
     compass_seen = 1; map_drawn = nil; for _ = 1, 30 do tick() end
@@ -739,13 +749,10 @@ do   -- logged out (the title screen, the creator): nothing drawn, the big map c
     events.command({ command = '/xm big', blocked = false }); tick()
 end
 do   -- the Mog House: its zone-in packet's byte 0x80 is 1 (the town's zone kept), so the town's map points are not sent
-    local st, tr, ctl = package.loaded.struct, package.loaded['mmn_track'], package.loaded['mmn_control']
-    local u = st.unpack
-    st.unpack = function (f, d, o) if (f == 'b' and o == 0x80 + 1) then return 1 end return u(f, d, o) end
-    events.packet_in({ id = ctl.ZONE_IN, data = string.rep('\0', 0x100) })
+    local tr, ctl = package.loaded['mmn_track'], package.loaded['mmn_control']
+    events.packet_in({ id = ctl.ZONE_IN, data = zonein(249, true) })
     check('zone-in: the Mog House flag read', tr.mog == true)
-    st.unpack = u
-    events.packet_in({ id = ctl.ZONE_IN, data = string.rep('\0', 0x100) })
+    events.packet_in({ id = ctl.ZONE_IN, data = zonein(249) })
     check('... and cleared arriving anywhere else', tr.mog == false)
     for _ = 1, 3 do tick() end
 end

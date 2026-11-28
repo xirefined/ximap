@@ -16,7 +16,7 @@ check(('every declaration a signature the module calls (%d)'):format(n), n > 70)
 
 -- the C's exports: "EXPORT <result> <name>(<arguments>)", as signatures the same way
 local c_text = {}
-for _, f in ipairs({ 'ximap.c', 'buttons.h', 'dat.h', 'gamemap.h', 'gdiphook.h', 'soundwatch.h', 'memread.h' }) do
+for _, f in ipairs({ 'ximap.c', 'buttons.h', 'dat.h', 'gamemap.h', 'gdiphook.h', 'soundwatch.h', 'memread.h', 'gameconfig.h' }) do
     local h = io.open('../dll/' .. f, 'rb'); c_text[#c_text + 1] = h:read('*a'); h:close()
 end
 local decl = {}
