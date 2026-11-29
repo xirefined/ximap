@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.30.3 (2026-11-29)
+
+- Without xihdui, the map's border is as thick on every side: the right and bottom were thicker (the sharp map on the screen was not moved where the game's copy of its interface puts it, half a texel right and down).
+
 ## 0.30.2 (2026-11-29)
 
 - A tracked target that is also your target is marked by the target's cursor alone: the Wide Scan arrow was drawn under it. Its name and distance stay in the window; the arrow comes back once you target something else.

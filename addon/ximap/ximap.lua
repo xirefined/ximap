@@ -1,10 +1,11 @@
 --[[
-* ximap - Ashita's Minimap plugin (atom0s) drawn as part of FINAL FANTASY XI's own interface: the map sits
-* in a window of the game's own kind (its background, silver lines and title letters), drawn into the game's
+* ximap - a minimap drawn as part of FINAL FANTASY XI's own interface: the game's own maps (those its map screen
+* shows, for the maps you hold; a grid where you hold none), or with `map_source plugin` Ashita's Minimap plugin's
+* (atom0s; optional). The map sits in a window of the game's own kind (its background, silver lines and title letters), drawn into the game's
 * interface layer with the game's own textures, under every game window, in whichever window type the game is set to
 * (found from the game's own windows as it draws them, so it changes when the game's does). A larger map makes a
-* larger window; its lines and title stay the size of the game's interface. With hdui loaded, the window and the map are drawn in
-* HD by hdui like the rest of the interface; without it, as the game draws its windows.
+* larger window; its lines and title stay the size of the game's interface. With xihdui loaded, the window and the map are drawn in
+* HD by xihdui like the rest of the interface; without it, as the game draws its windows.
 * Also does what the minimapcontrol addon (onimitch, MIT) does: hides the map in menus, fights, cutscenes... and
 * remembers its zoom in each zone (use one or the other).
 *
@@ -34,7 +35,8 @@
 *   /xm update on | off | now  the check for a newer release on GitHub (once a day; told in the chat), or now
 *   /xm shiftdrag on | off    Shift + drag moves the map, the settings window closed
 *   /xm perf                  ximap's time a frame, measured for ten seconds
-*   /xm on | off              ximap on or off (off: the plugin draws its map itself again)
+*   /xm on | off              ximap on or off (off: no map; with the plugin, it draws its map itself again)
+*   (/mmn and /minimapnative, its old names, still work)
 *
 * Files: ximap-<version>.dll, mmn_*.lua. The window's pieces are read from the game's own files (its ROM
 * folder, read-only) each time it loads; nothing is copied or written beside them.
@@ -42,8 +44,8 @@
 
 addon.name      = 'ximap';
 addon.author    = 'petreman';
-addon.version     = '0.30.2';
-addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
+addon.version     = '0.30.3';
+addon.desc      = 'A minimap of the game\'s own maps, drawn as part of its interface in a window of its own kind.';
 addon.link      = 'https://github.com/petreman/ximap';
 
 require 'common';

@@ -835,7 +835,7 @@ static void band(const place_t *p, float d0, float d1, DWORD c0, DWORD c1) {
  * was not, and the border was thin at the left and top and thick at the right and bottom. (With the game's own canvas,
  * its texels larger than pixels, the sharp copy's border is drawn whole, a little further out, as it was.) */
 static int fine(float k) { return k > 1 && g_hs_ok && g_hsc.live; }
-static float over(float k) { return fine(k) ? 0.5f * k - 0.5f : 0; }
+static float over(float k) { return k > 1 ? 0.5f * k - 0.5f : 0; }   /* (the game's own canvas too: its copy puts it as far over) */
 /* the map's edges on whole screen pixels (their edges are on the halves), so its border is as thick on every side */
 static void snap1(float *c, float *h, float k) {
     if (!fine(k)) return;

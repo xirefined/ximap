@@ -4,12 +4,13 @@ The guide for people is [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## What it is
 
-An [Ashita v4](https://www.ashitaxi.com/) addon: a minimap for FINAL FANTASY XI that looks like part of the game: the Minimap plugin's map in a window drawn from the game's own pieces, in the game's own interface layer. A Lua addon loads a 32-bit DLL that hooks the game's Direct3D 8 device. **No game file is changed.** Details:
+An addon for [Ashita v4](https://www.ashitaxi.com/) and Windower 4: a minimap for FINAL FANTASY XI that looks like part of the game: the game's own maps (those its map screen shows, for the maps the player holds) in a window drawn from the game's own pieces, in the game's own interface layer. Ashita's Minimap plugin is optional: with `map_source plugin`, its map is drawn in the window instead. A Lua addon loads a 32-bit DLL that hooks the game's Direct3D 8 device. **No game file is changed.** Details:
 [TECHNICAL.md](TECHNICAL.md). One of a suite of six that work alone or together: xihdui, ximap, xirange, xiperf, imguiscale, xikeys.
 
 | Folder | Contents |
 |---|---|
-| `addon/ximap/` | Lua (LuaJIT): settings, window, buttons, tracking; `mmn_plugin.lua` talks to the Minimap plugin |
+| `addon/ximap/` | Lua: `mmn_app.lua` the logic both loaders share (plain Lua 5.1), `ximap.lua` Ashita's entry, `mmn_host_ashita.lua` Ashita's side; settings, window, buttons, tracking; `mmn_plugin.lua` talks to the Minimap plugin (optional) |
+| `windower/` | Windower's entry (`windower/ximap/ximap.lua`, `mmn_host_windower.lua`) and `MANIFEST`, the files its build gets |
 | `dll/` | C: `ximap.c` draws and hooks; `dat.h` reads pieces from the game's files; `replay.c` plays a recorded frame offline; `buttons.h`, `font0.h`, `letters.h` and `typecol.h` are measurements (numbers only) |
 | `tests/`, `tools/` | tests, installing, the release zip, the Direct3D 8 wrappers check |
 | `xireport.lua`, `xiupdate.lua`, `tests/test_xireport.lua` | shared by the six, the same file in each: change them in xihdui, then run `python tools/suite.py sync` there |
@@ -29,7 +30,7 @@ An [Ashita v4](https://www.ashitaxi.com/) addon: a minimap for FINAL FANTASY XI 
 | The DLL compiles | `bash dll/build.sh 0.0.0` (needs gcc-mingw-w64-i686) | anyone |
 | The layout tests: recorded `/xh capture` frames through `replay.exe` | `python tests\test_layout.py` | anyone with the game |
 
-GitHub runs the checks marked anyone, and refuses game files and built files. Installing: `tools\install.ps1` (everything, then installs).
+GitHub runs the checks marked anyone, and refuses game files and built files. Installing: `tools\install.ps1` (everything, then installs; `-Windower <folder>` for Windower's build).
 
 ## Rules specific to ximap
 
