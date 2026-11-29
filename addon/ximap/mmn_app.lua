@@ -491,11 +491,11 @@ local function status_lines()
             or ei[5] == 1 and 'live, the Window Effect the game\'s' or 'not live (off or unloaded)');
     if (ei[5] >= 0) then out[#out + 1] = ('  (its length %d, the game\'s %d; its frame %d)'):format(ei[8], ei[7], ei[9]); end
     out[#out + 1] = ('Window Effect length %d steps (%s); its length %s, the opening\'s call %s%s.'):format(ei[0],
-        ei[1] == 1 and 'hdui\'s speed: by real time, 240 steps a second' or 'the game\'s pace: 60 steps a second',
+        ei[1] == 1 and 'xihdui\'s speed: by real time, 240 steps a second' or 'the game\'s pace: 60 steps a second',
         ei[2] == 1 and 'found' or 'NOT found', ei[3] == 1 and 'found' or 'NOT found',
-        ei[3] == 1 and (ei[4] == 1 and ', calling hdui' or ei[4] == 0 and ', calling the game' or ei[4] == -2 and ', not a call' or '') or '');
+        ei[3] == 1 and (ei[4] == 1 and ', calling xihdui' or ei[4] == 0 and ', calling the game' or ei[4] == -2 and ', not a call' or '') or '');
     local rs = lib.mmn_restacks();
-    if (rs > 0) then out[#out + 1] = ('Hooked in again above an addon loaded after it (hdui reloaded): %d time%s.'):format(rs, rs == 1 and '' or 's'); end
+    if (rs > 0) then out[#out + 1] = ('Hooked in again above an addon loaded after it (xihdui reloaded): %d time%s.'):format(rs, rs == 1 and '' or 's'); end
     out[#out + 1] = s.sound_vol <= 0 and ('The buttons\' sounds follow the game\'s sound-effect volume (%.1f dB).'):format(s.sound_vol / 100)
         or 'The buttons\' sounds will follow the game\'s sound-effect volume once the game plays its button click.';
     if (not game_sound()) then out[#out + 1] = 'The game\'s sound is off (in its configuration), so the buttons make none.'; end

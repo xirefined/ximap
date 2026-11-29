@@ -6,17 +6,21 @@ install and use it, see the [README](README.md).
 ## How it works
 
 The game draws its whole interface into a small render target (its menu canvas, 1010x568, for example): first a copy of the
-3D scene, then every window; then it copies that onto the screen. The Minimap plugin draws its map, dots and arrow
-afterwards, straight onto the screen. ximap's DLL (`dll\ximap.c`) hooks the game's Direct3D 8 device:
+3D scene, then every window; then it copies that onto the screen. ximap's DLL (`dll\ximap.c`) hooks the game's
+Direct3D 8 device, on Ashita and on Windower alike (the same DLL; each loader's Lua entry calls it):
 
-1. It holds the plugin's draws (from its map, a strip of two textures, to the end of that scene) instead of letting
-   them reach the screen.
-2. From the plugin's map draw it knows which part of the map the plugin shows (a mapping from the screen to the map
-   texture, through any turn or scale the plugin applied). In the next frame, right after the game copies the scene
-   into its canvas, it draws the window, then that map again in its own place and size, cropped to its own shape (a
-   square, its corners rounded as far as you like, up to a circle) that never turns: with "turn the map with me" on,
-   the map turns behind the crop and fills it. Then the vignette and border, the plugin's dots and arrow (moved with the
-   map, keeping their size), and the window's lines and title over its edge.
+1. The map is the game's own by default: the picture its map screen shows for the zone's map you hold (read from the
+   game's files, made off the game's thread and kept DXT), placed by the game's own mapping from the world to it, or a
+   plain grid where you hold none (`empty_frame`, `g_gm_*`); the dots are ximap's own, from the game's entity list.
+   With `map_source plugin` on Ashita, the Minimap plugin's map is drawn instead (the plugin is optional): its draws
+   (from its map, a strip of two textures, to the end of that scene) are held instead of reaching the screen, and from
+   its map draw ximap knows which part of the map the plugin shows (a mapping from the screen to the map texture,
+   through any turn or scale the plugin applied).
+2. In the next frame, right after the game copies the scene into its canvas, it draws the window, then the map in its
+   own place and size, cropped to its own shape (a square, its corners rounded as far as you like, up to a circle) that
+   never turns: with "turn the map with me" on, the map turns behind the crop and fills it. Then the vignette and
+   border, the dots and arrow (moved with the map, keeping their size), the tracked target's and the current target's
+   markers, and the window's lines and title over its edge.
 3. It draws the window the way the game draws its windows in the window type it is set to. Each type has its own
    textures, colours and fades: the textures are read from the game's own files when the addon loads (read-only: each
    type's background, lines, corners and sides from `ROM\0\14` to `ROM\0\21`, the title letters, round buttons, menu
