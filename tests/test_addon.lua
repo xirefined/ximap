@@ -790,7 +790,24 @@ do   -- the settings that were the plugin's, ximap's own now (no plugin needed):
     cmd('/xm set big_band dark')
     check('/xm set big_band dark (one of its words)', settings_obj.big_band == 'dark')
     check('/xm set big_band blue: refused, its words said', cmd('/xm set big_band blue'):find('parchment, dark', 1, true) ~= nil and settings_obj.big_band == 'dark')
-    check('/xm set size big: refused (a number)', cmd('/xm set size big'):find('a number', 1, true) ~= nil)
+    check('/xm set size big: refused, its range said', cmd('/xm set size big'):find('from 40 to 260', 1, true) ~= nil)
+    check('/xm set size 5000: refused (out of its range)', cmd('/xm set size 5000'):find('from 40 to 260', 1, true) ~= nil and settings_obj.size ~= 5000)
+    check('/xm set size 95.5: refused (a whole number)', cmd('/xm set size 95.5'):find('whole', 1, true) ~= nil)
+    do   -- every number setting has a range, its default in it
+        local app = package.loaded['mmn_app']
+        local missing, outside = {}, {}
+        for _, name in ipairs(app._names()) do
+            local d = app._defaults
+            for p in name:gmatch('[^%.]+') do d = d[p] end
+            if type(d) == 'number' then
+                local r = app._range(name)
+                if r == nil then missing[#missing + 1] = name
+                elseif d < r[1] or d > r[2] then outside[#outside + 1] = name end
+            end
+        end
+        check("every number setting has a range (as the settings window's sliders): " .. table.concat(missing, ', '), #missing == 0)
+        check('... its default inside it: ' .. table.concat(outside, ', '), #outside == 0)
+    end
     check('/xm set zoom.249 3: not (the zones\' zooms are /xm zoom\'s)', cmd('/xm set zoom.249 3'):find('takes a setting', 1, true) ~= nil)
     check('/xm get opacity.map', cmd('/xm get opacity.map') == 'opacity.map = 0.5')
     local lines = 0

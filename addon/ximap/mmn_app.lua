@@ -103,6 +103,20 @@ local KEEP = { zoom = true, big_zoom = true, track_fit = true, imported = true, 
 -- those that take one of a few words
 local CHOICES = { turn = { 'north', 'me', 'camera' }, show_motion = { 'game', 'fade', 'instant' }, player_arrow = { 'plugin', 'game' },
                   big_turn = { 'north', 'camera' }, big_band = { 'parchment', 'dark' } };
+-- each number's range (as the settings window's sliders and the commands take it), and whole numbers only (int);
+-- 'opacity.*': any name under opacity. Every number setting has one (tests/test_addon.lua checks)
+local RANGES = {
+    size = { 40, 260, int = true }, height = { 40, 260, int = true }, pad = { 0, 40, int = true }, ['pads.*'] = { 0, 40, int = true },
+    radius = { 0, 130, int = true }, border_width = { 0.25, 4 }, vignette = { 0, 1 }, window_opacity = { 0, 1 },
+    dot_size = { 0.5, 3 }, dot_outline = { 0, 1 }, arrow_size = { 0.5, 3 }, text_size = { 0.4, 2 },
+    compass_size = { 0.5, 3 }, track_size = { 0.5, 3 }, points_opacity = { 0, 1 }, points_size = { 0.5, 3 },
+    big_opacity = { 0.1, 1 }, big_vignette = { 0, 1 }, big_dot_size = { 0.25, 3 }, big_dot_outline = { 0, 1 },
+    big_arrow_size = { 0.25, 3 }, big_points_size = { 0.5, 3 }, big_key = { 0, 255, int = true }, big_pad = { -1, 15, int = true },
+    track_color = { 0, 4294967295, int = true }, zoom_step = { 0.01, 1 }, sound_gain = { 0, 1 }, default_zoom = { 0.1, 6 },
+    zone_pad = { -1, 40, int = true }, x = { -1, 4000, int = true }, y = { -1, 4000, int = true }, ['opacity.*'] = { 0, 1 },
+    ['dots.*'] = { 0, 1 },                       -- (the dots' opacities: dots.monsters.alpha, ...)
+};
+local function range_of(name) return RANGES[name] or RANGES[(name:match('^([^%.]+)%.') or '') .. '.*']; end
 local function setting_names()
     local out = {};
     local function walk(t, pre)
@@ -1033,14 +1047,19 @@ function app.command(e)
         if (t == nil) then say(('%s set takes a setting\'s name, then its value (%s list shows them).'):format(H.cmd, H.cmd)); return; end
         if (type(d) == 'boolean') then
             local l = w:lower(); ok = l == 'on' or l == 'off' or l == 'true' or l == 'false'; val = l == 'on' or l == 'true';
-        elseif (type(d) == 'number') then val = tonumber(w); ok = val ~= nil and val == val and val > -1e9 and val < 1e9;
+        elseif (type(d) == 'number') then
+            local r = range_of(v);
+            val = tonumber(w);
+            ok = r ~= nil and val ~= nil and val == val and val >= r[1] and val <= r[2] and (not r.int or val == math.floor(val));
         else
             val = w; ok = w ~= '';
             local ch = CHOICES[k];
             if (ok and ch ~= nil) then ok = false; for _, x in ipairs(ch) do if (x == w:lower()) then ok = true; val = x; end end end
         end
         if (not ok) then
-            local what = type(d) == 'boolean' and 'on or off' or type(d) == 'number' and 'a number' or CHOICES[k] and table.concat(CHOICES[k], ', ') or 'some text';
+            local r = type(d) == 'number' and range_of(v) or nil;
+            local what = type(d) == 'boolean' and 'on or off' or r and ('%s from %s to %s'):format(r.int and 'a whole number' or 'a number', tostring(r[1]), tostring(r[2]))
+                or CHOICES[k] and table.concat(CHOICES[k], ', ') or 'some text';
             say(('%s takes %s.'):format(v, what)); return;
         end
         t[k] = val; save(); sent = {}; control.resend();
@@ -1059,5 +1078,8 @@ function app.command(e)
         say(('Every setting: %s list [name], %s get <name>, %s set <name> <value>, %s reset <name> | all.'):format(H.cmd, H.cmd, H.cmd, H.cmd));
     else say('/xm, /xm status, /xm report, /xm on | off,/xm size <n>, /xm height <n> | square, /xm pad <n>, /xm title <word> | none, /xm radius <n>, /xm vignette <0..1>, /xm border <RRGGBB> | off, /xm turn north | me | camera, /xm buttons on | off, /xm compass on | north | off | replace | keep, /xm frame <0..1>, /xm text <0.4..2>, /xm effect game | fade | instant, /xm time on | off, /xm place on | off, /xm moon on | off, /xm zone on | off, /xm zonepad <n> | -1, /xm zonewrap on | off, /xm trackdist on | off, /xm points on | off | <0..1> | size <n> | bigsize <n>, /xm follow on | off, /xm party on | off | <RRGGBB>, /xm update on | off | now, /xm shiftdrag on | off, /xm perf, /xm big'); end
 end
+
+-- (for the tests: every setting's name, its range, the defaults)
+app._names, app._range, app._defaults = setting_names, range_of, defaults;
 
 return app;
