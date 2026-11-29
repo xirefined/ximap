@@ -326,7 +326,7 @@ local function look_login() local ok, n = pcall(login_status); if (ok and n == 0
 local GRID_FIT = { a = 1 / EMPTY_CELL, b = 0, c = -1 / EMPTY_CELL, d = 0 };   -- (the grid's: u = x / it, v = -y / it)
 local function has_key(id) return game.key_item(id) == true; end
 local function empty_update()
-    local want = s.on and not logged_out() and not arriving() and (plugin.loaded() or s.game_map ~= false) and not st.map and (zone or 0) ~= 0 and os.clock() - zoned_at > 3;
+    local want = s.on and not logged_out() and not arriving() and not st.map and (zone or 0) ~= 0 and os.clock() - zoned_at > 3;
     if (not want) then nomap_since = nil; else nomap_since = nomap_since or os.clock(); end
     st.empty = want and os.clock() - nomap_since > 0.5;
     -- (the game's own map, if it has one here and you hold it: its fit; else the grid's)
@@ -340,7 +340,7 @@ local function empty_update()
         if (me ~= nil) then x, y = game.pos(me); h = game.heading(me); end
     end
     lib.mmn_empty(st.empty and 1 or 0, x or 0, y or 0, h or 0, s.turn == 'me' and 1 or 0);
-    lib.mmn_empty_alpha((s.opacity and s.opacity.map) or 1);   -- (the map opacity: the plugin applies it to its map, ximap to its own)
+    lib.mmn_empty_alpha((s.opacity and s.opacity.map) or 1, (s.opacity and s.opacity.arrow) or 1);   -- (the map opacity: the plugin applies it to its map, ximap to its own)
 end
 local function zooms()
     local zs = tonumber(zone and s.zoom[tostring(zone)]) or tonumber(s.default_zoom) or 1;

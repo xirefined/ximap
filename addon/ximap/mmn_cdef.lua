@@ -77,7 +77,7 @@ cdef.text = [[
     int mmn_map_point(double* out, int n);
     void mmn_empty(int on, float x, float y, float heading, int turn);
     void mmn_empty_dots(int n, const float* uv, const int* kind, float am, float an, float ap);
-    void mmn_empty_alpha(float a);
+    void mmn_empty_alpha(float a, float arrow);
     int mmn_gm_player(double* out, int n);
     int mmn_gm_load(const char* ffxi, int fid);
     void mmn_gm(int on, float u, float v, float k);

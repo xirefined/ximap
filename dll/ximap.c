@@ -130,6 +130,8 @@ static int g_cur;                            /* g_fr[g_cur] is being recorded; t
 static frame_t g_efr; static int g_empty; static float g_emp_dir[2] = { 0, -1 };
 /* the game's own map drawn in the empty map's place (gamemap.h): its picture, on, my place on it (0..1), a yalm in it */
 static IDirect3DTexture8 *g_gm_tex; static int g_gm_on; static float g_gm_uv[2], g_gm_k;
+/* the empty map's own opacity and my arrow's on it (the map and arrow opacity settings: the plugin applies them to its own) */
+static float g_emp_alpha = 1, g_emp_arrow = 1;
 static void gm_release(void);
 /* the entities on it, as the addon finds them (the plugin draws none): each one's map point (u, v, as the empty map's
  * texture) and kind (0 monster, 1 NPC, 2 player, 3 trust); each of the first three kinds' colour's alpha (0: not
@@ -1288,7 +1290,7 @@ static void draw_marks(const frame_t *f, float sx, float sy, const place_t *p) {
         if (!g_t[T_MARKER] || !g_t[T_ARROW]) return;
         float dx = g_emp_dir[0] * p->c + g_emp_dir[1] * p->s, dy = -g_emp_dir[0] * p->s + g_emp_dir[1] * p->c;
         /* (as long as the plugin's arrow is at its own size: about 14 canvas texels) */
-        draw_player(p->cx * g_okx, p->cy * g_oky, dx, dy, (col(0xff000000u) >> 24) / 255.0f * g_marks_alpha, 14 * g_arrow_k * g_okx);
+        draw_player(p->cx * g_okx, p->cy * g_oky, dx, dy, (col(0xff000000u) >> 24) / 255.0f * g_marks_alpha * g_emp_arrow, 14 * g_arrow_k * g_okx);
         return;
     }
     static signed char dot[MAXREC];              /* (each mark a dot (its texture tiny) or not: the arrow) */
@@ -2197,8 +2199,7 @@ EXPORT void mmn_track_name(const char *name) { snprintf(g_name, sizeof g_name, "
 static IDirect3DTexture8 *g_gtex;            /* (the parchment cell: a square, its edge the grid's line; all its levels) */
 static float g_emp[4];                       /* my place (yalms: east, north), my facing (radians: 0 east, clockwise), turned with me */
 /* the empty map's own opacity (the map opacity setting: the plugin applies it to its own map, ximap to this one) */
-static float g_emp_alpha = 1;
-EXPORT void mmn_empty_alpha(float a) { g_emp_alpha = a < 0 ? 0 : a > 1 ? 1 : a; }
+EXPORT void mmn_empty_alpha(float a, float arrow) { g_emp_alpha = a < 0 ? 0 : a > 1 ? 1 : a; g_emp_arrow = arrow < 0 ? 0 : arrow > 1 ? 1 : arrow; }
 /* on: the plugin draws no map; x, y: my place (yalms, x east, y north); heading: my facing (the game's: radians from
  * east, clockwise as seen from above); turn: the map turned with me (up my facing) */
 EXPORT void mmn_empty(int on, float x, float y, float heading, int turn) {
@@ -2398,7 +2399,13 @@ static void draw_ours_(void) {
     if (rows > 0) Y1 += rows + bm;                  /* (the map, the padding under it, the rows, the bottom's padding) */
     else Y1 = ceilf(my1 + pad_of(PAD_B)) - 0.5f;    /* (no rows: the bottom's padding under the map) */
     float ax, ay; int covered = 0;
-    if (g_replace && compass_anchor(&ax, &ay)) {   /* (in the compass's place: the whole window moved there) */
+    /* (a frame with no compass seen while replacing it (a moment between its draws, as on Windower): where it was last,
+     * not the place the window is set at (the top left by default), which jumped there for a frame) */
+    static float last_ax, last_ay; static int have_anchor;
+    int anchored = g_replace && compass_anchor(&ax, &ay);
+    if (anchored) { last_ax = ax; last_ay = ay; have_anchor = 1; }
+    else if (g_replace && have_anchor) { ax = last_ax; ay = last_ay; anchored = 1; }
+    if (anchored) {                              /* (in the compass's place: the whole window moved there) */
         float dx = ax - X0, dy = floorf(ay - Y1);
         X0 += dx; X1 += dx; lx0 += dx; lx1 += dx; Y0 += dy; Y1 += dy; p.cx += dx; p.cy += dy;
         /* (a window of the game's over its place (the battle's commands, the cursor on the chat log): the game shows its

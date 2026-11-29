@@ -29,7 +29,7 @@ windower = {
     send_command = function (c) sent[#sent + 1] = c end,
     get_windower_settings = function () return { x_res = 2560, y_res = 1440, ui_x_res = 1280, ui_y_res = 720 } end,   -- (UI scale 2)
     create_dir = function (p) os.execute((sep == '\\' and 'mkdir "%s" 2>nul' or 'mkdir -p "%s"'):format(path(p))) end,
-    get_dir = function () return { 'ximap-0.0.1-windower.dll', 'ximap-0.29.3-windower.dll' } end,
+    get_dir = function () return { 'ximap-0.0.1-windower.dll', 'ximap-0.29.5-windower.dll' } end,
     ffxi = {
         get_player = function () return me end,
         get_mob_by_index = function (i) return mobs[i] end,
@@ -71,7 +71,7 @@ local module = {
     device = function () return 'device' end,
 }
 package.loadlib = function (p, f)
-    if p:match('ximap%-0%.29%.3%-windower%.dll$') and f == 'luaopen_ximap' then return function () return module end end
+    if p:match('ximap%-0%.29%.5%-windower%.dll$') and f == 'luaopen_ximap' then return function () return module end end
     return nil, 'not found'
 end
 

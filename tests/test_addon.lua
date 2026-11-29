@@ -142,7 +142,7 @@ ffi.load = function () return {
     mmn_gm_load = function (ffxi, fid) gm_loads = gm_loads + 1; return fid == 5313 and 1 or 0 end,
     mmn_gm = function (on, u, v, k) gm_sent = { on, u, v, k } end,
     mmn_zoom_c = function () return 0.25 end,
-    mmn_empty_alpha = function (a) empty_alpha = a end,
+    mmn_empty_alpha = function (a, arrow) empty_alpha = a; empty_arrow = arrow end,
     mmn_gm_overlays = function (l) overlays_sent = l end,
     mmn_game_config = function () return -1 end,
     mmn_alive = function () alive_n = (alive_n or 0) + 1 end,
