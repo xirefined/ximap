@@ -1,7 +1,7 @@
 # ximap
 
-A minimap that looks like it belongs in FINAL FANTASY XI: the game's own maps (or Ashita's Minimap plugin's), in a
-window just like the game's. For Ashita v4 and Windower 4.
+A minimap that looks like it belongs in FINAL FANTASY XI: the game's own maps, in a window just like the game's. For
+Ashita v4 and Windower 4; nothing else needed.
 
 ## What you get
 
@@ -21,8 +21,9 @@ window just like the game's. For Ashita v4 and Windower 4.
 ## Requirements
 
 - [Ashita v4](https://www.ashitaxi.com/) or [Windower 4](https://www.windower.net/).
-- On Ashita, the **Minimap** plugin is optional: loaded (`/load minimap`), ximap draws its map; not loaded, the
-  game's own maps. Not with **minimapcontrol**: ximap does its job, and the two would fight over the map.
+- No plugin needed. On Ashita, ximap can draw the **Minimap** plugin's map instead (`/xm set map_source plugin`,
+  the plugin loaded), but it does not need it. Not with **minimapcontrol**: ximap does its job, and the two would
+  fight over the map.
 - Optional on Ashita: [xihdui](https://github.com/petreman/xihdui) for HD, [xirange](https://github.com/petreman/xirange)
   for the distance to your tracked target.
 - Works with the game's own Direct3D 8 and with the common replacements for it (DXVK, d3d8to9, dgVoodoo2).
@@ -63,8 +64,7 @@ The mouse wheel over the map zooms it. Every setting and command: [docs/commands
   `addons\ximap-main`).
 - **"ximap-<version>.dll is missing" (or it won't load):** your antivirus may have removed it. Restore it and add
   an exception for `addons\ximap`.
-- **A grid instead of the map:** you don't hold that zone's map (the game's map screen shows none either), or the
-  Minimap plugin (Ashita) has hidden a map you haven't found.
+- **A grid instead of the map:** you don't hold that zone's map (the game's map screen shows none either).
 - **No home points or survival guides:** open the game's map screen (Commands > Map) once; they show from then on.
 - **A problem to report:** type `/xm report`, open a [new issue](https://github.com/petreman/ximap/issues/new/choose)
   and paste it (on Windower, attach `addons\ximap\report.txt`). It holds the versions, your graphics setup and

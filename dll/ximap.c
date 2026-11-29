@@ -128,6 +128,9 @@ static int g_cur;                            /* g_fr[g_cur] is being recorded; t
 /* no map from the plugin (it hides itself where you have not found the map, or the zone has none): a frame of our own
  * in its place, an empty map (see empty_frame); on, and my facing on its screen (x right, y down) */
 static frame_t g_efr; static int g_empty; static float g_emp_dir[2] = { 0, -1 };
+/* ximap's own map drawn whatever the plugin draws (the plugin's held draws unused): the addon's map_source, 'game' */
+static int g_own;
+EXPORT void mmn_own(int on) { g_own = on; }
 /* the game's own map drawn in the empty map's place (gamemap.h): its picture, on, my place on it (0..1), a yalm in it */
 static IDirect3DTexture8 *g_gm_tex; static int g_gm_on; static float g_gm_uv[2], g_gm_k;
 /* the empty map's own opacity and my arrow's on it (the map and arrow opacity settings: the plugin applies them to its own) */
@@ -2306,7 +2309,7 @@ EXPORT void mmn_black(int on) { g_black = on; }
 static void draw_ours(void) { if (g_black) { g_btn_shown = 0; return; } LONGLONG t0 = g_prof ? pf_now() : 0; draw_ours_(); if (t0) g_pf_ours += pf_now() - t0; }
 static void draw_ours_(void) {
     const frame_t *f = &g_fr[g_cur ^ 1];
-    if (g_on && g_empty && (!f->have_map || f->map_rec < 0) && !(f = empty_frame())) return;   /* (no map of the plugin's: ours, empty) */
+    if (g_on && g_empty && (g_own || !f->have_map || f->map_rec < 0) && !(f = empty_frame())) return;   /* (ours: chosen, or the plugin has none) */
     if (!g_on || !f->have_map || f->map_rec < 0 || !g_cw || !g_bbw) return;
     textures_make();                             /* (once, after the game's files are read) */
     float sx = g_bbw / (float)g_cw, sy = g_bbh / (float)g_ch;

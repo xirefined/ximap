@@ -146,7 +146,8 @@ ffi.load = function () return {
     mmn_gm_overlays = function (l) overlays_sent = l end,
     mmn_game_config = function () return -1 end,
     mmn_alive = function () alive_n = (alive_n or 0) + 1 end,
-    mmn_click_save = function (p) return 0 end,  -- (the game's options: not read here, its Window Effect taken as on)
+    mmn_click_save = function (p) return 0 end,
+    mmn_own = function (on) own_sent = on end,  -- (the game's options: not read here, its Window Effect taken as on)
     -- (the game's memory through the DLL, here on the tests' stand-in for it, ashita.memory: a word at each address)
     mmn_mem_find = function (pat, off) return ashita.memory.find('FFXiMain.dll', 0, pat, off, 0) end,
     mmn_mem_read = function (a, buf, n)
@@ -212,6 +213,12 @@ end
 
 dofile('../addon/ximap/ximap.lua')
 events.load()
+-- (ximap's own map by default: the plugin unused; these tests are of the plugin's map, so it is chosen)
+for _ = 1, 2 do events.d3d_present() end
+check("by default ximap's own map, the plugin's unused even loaded (the DLL told: own)", own_sent == 1)
+settings_obj.map_source = 'plugin'
+events.d3d_present()
+check("... map_source plugin: the plugin's map (the DLL told: not own)", own_sent == 0)
 check('minimapcontrol settings read', true)
 for _ = 1, 3 do events.d3d_present() end
 local scale, pos = false, false

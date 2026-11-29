@@ -1,18 +1,23 @@
 # Changelog
 
-## 0.29.2 (2026-11-28)
+## 0.29.6 (2026-11-29)
 
 - **Windower 4:** ximap runs on Windower too (`ximap-<version>-windower.zip`), the same map and window, every setting
   by command (`//xm`).
-- **Without the Minimap plugin:** ximap draws the game's own maps, those its map screen shows, for the maps you hold
+- **No Minimap plugin needed:** ximap draws the game's own maps, those its map screen shows, for the maps you hold
   (a grid where you hold none), placed as the game places you; on Ashita with Remapster (through Pivot), its sharper
-  maps. The plugin, when loaded, still draws its map as before.
+  maps. On Ashita the plugin's map can still be chosen (`/xm set map_source plugin`).
 - The dots' colours, opacity and visibility and the zoom step are ximap's own settings now (taken once from the
   plugin's), sent to the plugin while it is loaded.
 - New commands: `zoom`, `zoomstep`, `dots`, `gamemap`, and every setting by name: `list`, `get`, `set`, `reset`, `help`.
 - The big map's squares (A-O, 1-15) on the game's own map.
 - An addon stopped by an error no longer leaves its map drawn and the game's compass hidden until the game closes.
 - A map picture loads off the game's thread (no hitch on zoning or changing floors) and takes a quarter of the memory.
+- Every number setting by command keeps to its range.
+- The buttons' sounds: the game's muted background volume is no longer kept as its volume (silent buttons), and the
+  game's click is kept as click.wav once heard (on Windower there was no click).
+- Replacing the compass, the window no longer jumps to the top left for a frame.
+- On ximap's own map the arrow takes the arrow opacity, and with the game's map off it shows the grid.
 
 ## 0.27.16 (2026-11-28)
 

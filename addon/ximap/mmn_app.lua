@@ -24,6 +24,8 @@ local defaults = {
     pads_own = false,                         -- the padding each side's own (else pad all round):
     pads = { left = 8, top = 8, right = 8, bottom = 8, under = 8 },   -- ... under: between the map and the rows under it
     title = 'Map',
+    map_source = 'game',                      -- the map drawn: 'game' (ximap's own: the game's maps; no plugin needed), or 'plugin'
+                                              -- (Ashita's Minimap plugin's, while it is loaded)
     game_map = true,                          -- where the plugin draws no map: the game's own (its map screen's) if you hold it, else the grid
     radius = 0,                               -- the map's corners (interface units; half its size: a circle, or a pill)
     border = false, border_color = 'E8DCC0', border_width = 1,
@@ -101,7 +103,7 @@ local defaults = {
 -- (the zones' zooms and fits: /xm zoom; what was imported, the sounds' files, the volume seen)
 local KEEP = { zoom = true, big_zoom = true, track_fit = true, imported = true, dots_imported = true, click = true, hover = true, sound_vol = true };
 -- those that take one of a few words
-local CHOICES = { turn = { 'north', 'me', 'camera' }, show_motion = { 'game', 'fade', 'instant' }, player_arrow = { 'plugin', 'game' },
+local CHOICES = { map_source = { 'game', 'plugin' }, turn = { 'north', 'me', 'camera' }, show_motion = { 'game', 'fade', 'instant' }, player_arrow = { 'plugin', 'game' },
                   big_turn = { 'north', 'camera' }, big_band = { 'parchment', 'dark' } };
 -- each number's range (as the settings window's sliders and the commands take it), and whole numbers only (int);
 -- 'opacity.*': any name under opacity. Every number setting has one (tests/test_addon.lua checks)
@@ -153,6 +155,8 @@ local plugin, ui, update, report = nil, nil, nil, nil;   -- (its Minimap plugin,
 local dir = nil;                                 -- (the addon's folder)
 local zone = nil;
 local B = {};                                    -- (the DLL's buffers, made at load)
+-- the Minimap plugin's map drawn: only when chosen (map_source plugin) and loaded; else ximap's own, the plugin unused
+local function use_plugin() return s ~= nil and s.map_source == 'plugin' and plugin ~= nil and plugin.loaded(); end
 -- the moon's phase from the time: how full (0..100) and waxing; Vana'diel time 25 times Earth's from 2002-01-01
 -- 00:00 JST (Vana'diel year 886), the moon a cycle of 84 Vana'diel days, full at its start
 local function moon_phase()
@@ -198,7 +202,7 @@ local function read_status()
     if (lib == nil) then return; end
     local o = B.status;
     lib.mmn_status(o, 16);                       -- (it writes no more than the room it is given)
-    st.map, st.cw, st.ch, st.bw, st.bh, st.type = o[3] > o[1], o[5], o[6], o[11], o[12], o[13];
+    st.map, st.cw, st.ch, st.bw, st.bh, st.type = use_plugin() and o[3] > o[1], o[5], o[6], o[11], o[12], o[13];
 end
 local function k() return (st.cw > 0 and st.bw > 0) and st.bw / st.cw or 3.8; end
 
@@ -349,7 +353,7 @@ local function zooms()
 end
 local function sync_zoom()
     local zs, zb, zp = zooms();
-    if (sent_zoom == nil or math.abs(sent_zoom - zp) > 0.004) then plugin.command(('/minimap zoom %.2f'):format(zp)); sent_zoom = zp; end
+    if (use_plugin() and (sent_zoom == nil or math.abs(sent_zoom - zp) > 0.004)) then plugin.command(('/minimap zoom %.2f'):format(zp)); sent_zoom = zp; end
     lib.mmn_view_zoom(zp / zs); lib.mmn_zooms(zs, zb, zp);
     if (big_shown() and st.cw > 0) then
         local bx, by, bs = big_box();
@@ -385,7 +389,7 @@ end
 -- the plugin told where the map is and how large (in screen pixels), when that changed
 local function place()
     if (st.cw == 0) then return; end
-    if (not plugin.loaded()) then               -- (no plugin: ximap's own map, the game's; first run: where the plugin puts its)
+    if (not use_plugin()) then                  -- (ximap's own map, the game's; first run: the top left)
         if (s.x < 0 or s.y < 0) then local kk = k(); s.x, s.y = math.floor(25 / kk + 0.5), math.floor(25 / kk + 0.5); save(); end
         return;
     end
@@ -448,13 +452,16 @@ local hidden = {};                               -- (the last time it went: sinc
 local function status_lines()
     local out = {};
     if (lib == nil) then return { 'ximap is not running.' }; end
-    if (not s.on) then out[#out + 1] = 'Off: the Minimap plugin draws its map itself.'; end
-    if (not plugin.loaded()) then out[#out + 1] = "The Minimap plugin is not loaded: ximap draws the game's own maps (those you hold)."; end
+    if (not s.on) then out[#out + 1] = use_plugin() and 'Off: the Minimap plugin draws its map itself.' or 'Off: no map.'; end
+    if (not use_plugin()) then
+        out[#out + 1] = plugin.loaded() and "ximap draws the game's own maps (those you hold); the Minimap plugin is loaded, not used (/xm set map_source plugin: its map)."
+            or "ximap draws the game's own maps (those you hold).";
+    end
     if (st.dat ~= 0xffffffff or bit.band(st.sheets or 0, 0xfff) ~= 0xfff) then   -- (the window's sheets; the points' icons are extra)
         out[#out + 1] = ('Some of the game\'s window pieces could not be read from its files in %s\\ROM (window pieces %08x, sheets %x): the window is not drawn without them.'):format(st.ffxi or '?', st.dat or 0, st.sheets or 0);
     end
     out[#out + 1] = st.map and ('The map is in the game\'s interface (%dx%d interface units, %d x %d on screen).'):format(st.cw, st.ch, st.bw, st.bh)
-        or st.empty and not plugin.loaded() and "ximap's own map: the game's where you hold it, else a grid."
+        or st.empty and not use_plugin() and "ximap's own map: the game's where you hold it, else a grid."
         or st.empty and 'No map from the plugin here (you have not found this zone\'s map, or it has none): an empty map in its place.'
         or 'No map drawn by the plugin yet (hidden, loading, or the plugin is off).';
     if (st.map) then out[#out + 1] = ('The plugin\'s map: %.4f of its picture across at zoom 1.'):format(lib.mmn_zoom_c()); end
@@ -564,7 +571,7 @@ local plugin_sent, plugin_looked = nil, -10;
 local function plugin_push()
     if (os.clock() - plugin_looked < 1) then return; end
     plugin_looked = os.clock();
-    if (not plugin.loaded()) then plugin_sent = nil; return; end
+    if (not use_plugin()) then plugin_sent = nil; return; end
     local d = s.dots;
     local sig = ('%s %s %s %s %s %s %s %s %s %s'):format(d.monsters.color, d.monsters.alpha, tostring(d.monsters.shown), d.npcs.color,
         d.npcs.alpha, tostring(d.npcs.shown), d.players.color, d.players.alpha, tostring(d.players.shown), s.zoom_step);
@@ -680,7 +687,7 @@ function app.unload()
     -- the big map's)
     local o = s.opacity;
     control.plugin_opacities(o.map, 0, o.arrow, o.monsters, o.npcs, o.players);
-    if (s.x >= 0 and s.y >= 0 and st.cw > 0 and plugin.loaded()) then
+    if (s.x >= 0 and s.y >= 0 and st.cw > 0 and use_plugin()) then
         local scale, px, py = small_place();
         if (sent.scale == nil or math.abs(sent.scale - scale) > 1e-4) then plugin.command(('/minimap scale %.4f %.4f'):format(scale, scale)); end
         if (sent.x ~= px or sent.y ~= py) then plugin.command(('/minimap pos %d %d'):format(px, py)); end
@@ -734,6 +741,7 @@ end
 present = function ()
     if (lib == nil or s == nil) then return; end
     lib.mmn_alive();                             -- (the DLL's heartbeat: stopped without its unload, it stops drawing)
+    lib.mmn_own(use_plugin() and 0 or 1);        -- (ximap's own map, whatever the plugin draws, unless the plugin's is chosen)
     look_login();                                -- (and at the frame's start, above: before it is drawn)
     away = loading or arriving();
     if (big and logged_out()) then big = false; end   -- (the big map: not there when you log in again)
@@ -946,7 +954,7 @@ function app.command(e)
         local lines = status_lines();
         for _, l in ipairs(report.settings(s)) do lines[#lines + 1] = 'setting ' .. l; end
         say(report.run({ name = 'ximap', version = H.version, dir = dir, lines = lines }));
-    elseif (c == 'on' or c == 'off') then s.on = c == 'on'; save(); say(s.on and 'On.' or 'Off: the plugin draws its map itself.');
+    elseif (c == 'on' or c == 'off') then s.on = c == 'on'; save(); say(s.on and 'On.' or (use_plugin() and 'Off: the plugin draws its map itself.' or 'Off: no map.'));
     elseif (c == 'size') then num('size', "The map's size", 40, 260, true, ' interface units');
     elseif (c == 'pad') then num('pad', 'The padding', 0, 40, true, ' interface units');
     elseif (c == 'height' and v ~= nil and v:lower() == 'square') or c == 'square' then s.square = true; save(); say("The map: square (its height its width).");

@@ -57,7 +57,8 @@ cycle, and Start opens the big map.
 | `/xm update`, `on`, `off`, `now` | The check for a newer release (on GitHub, once a day, told in the chat): what it found, on, off, or check now (Ashita) |
 | `/xm zoom <0.1..6>`, `in`, `out` | The zoom in this zone (a step: `/xm zoomstep <n>`) |
 | `/xm dots monsters`, `npcs`, `players` `on`, `off`, `<RRGGBB> [opacity]` | Those dots shown or not, their colour and opacity |
-| `/xm gamemap on`, `off` | The game's own maps where the Minimap plugin draws none, and without it (off: a plain grid) |
+| `/xm gamemap on`, `off` | The game's own maps (off: a plain grid) |
+| `/xm set map_source game`, `plugin` | ximap's own map (the default), or, on Ashita, the Minimap plugin's while it is loaded |
 | `/xm help` | The commands, in short |
 
 `/mmn` and `/minimapnative` work too.
