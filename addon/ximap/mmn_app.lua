@@ -532,6 +532,8 @@ local function migrate()
         s.replace_motion = nil; save();
     end
     if (s.buttons_above ~= nil) then s.buttons_above = nil; save(); end   -- (0.15: the buttons are always below the map)
+    -- (before 0.29.3 the game's muted click (-100 dB, in the background) was kept as its volume: silent buttons)
+    if ((tonumber(s.sound_vol) or 1) <= -5000) then s.sound_vol = 1; save(); end
     -- (before 0.16.2 the zooms brought from minimapcontrol were kept by number, and read by text: never found)
     local moved = false;
     for kk, v in pairs(s.zoom or {}) do
@@ -716,6 +718,7 @@ local map_shown = false;                         -- (the map is on screen: the z
 -- each frame), then reported
 local perf = nil;
 local present;
+local click_at = nil;                            -- (the game's click last looked for, to keep)
 function app.present()
     update.step();
     if (perf == nil) then present(); return; end
@@ -806,7 +809,12 @@ present = function ()
     lib.mmn_label(s.replace_compass and 3 or ((s.label_time and 1 or 0) + (s.label_place and 2 or 0)));   -- (the compass's line: in the window, its only place)
     if (track.dirty and os.clock() - (track.saved or 0) > 10) then track.dirty = false; track.saved = os.clock(); save(); end
     local gv = lib.mmn_sound_volume(1);
-    if (gv <= 0 and gv ~= s.sound_vol) then s.sound_vol = gv; save(); end
+    if (gv <= 0 and gv > -5000 and gv ~= s.sound_vol) then s.sound_vol = gv; save(); end
+    -- (the game's click, once it has played it, kept as click.wav: the buttons' click from the start next time)
+    if (s.click == '' and os.clock() - (click_at or -10) > 5) then
+        click_at = os.clock();
+        if (lib.mmn_click_save(dir .. '\\click.wav') == 1) then s.click = 'click.wav'; save(); end
+    end
     ui.draw({ s = s, save = save, status = st, k = k(), zone = zone, plugin = plugin, version = H.version,
               rules = control.RULES, resend = control.resend, status_lines = status_lines, hex_color = hex_color,
               run = H.command });

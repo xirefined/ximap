@@ -15,7 +15,7 @@
 
 _addon.name     = 'ximap';
 _addon.author   = 'petreman';
-_addon.version  = '0.29.2';
+_addon.version  = '0.29.3';
 _addon.commands = { 'ximap', 'xm' };
 
 local host = require 'mmn_host_windower';

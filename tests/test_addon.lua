@@ -145,7 +145,8 @@ ffi.load = function () return {
     mmn_empty_alpha = function (a) empty_alpha = a end,
     mmn_gm_overlays = function (l) overlays_sent = l end,
     mmn_game_config = function () return -1 end,
-    mmn_alive = function () alive_n = (alive_n or 0) + 1 end,  -- (the game's options: not read here, its Window Effect taken as on)
+    mmn_alive = function () alive_n = (alive_n or 0) + 1 end,
+    mmn_click_save = function (p) return 0 end,  -- (the game's options: not read here, its Window Effect taken as on)
     -- (the game's memory through the DLL, here on the tests' stand-in for it, ashita.memory: a word at each address)
     mmn_mem_find = function (pat, off) return ashita.memory.find('FFXiMain.dll', 0, pat, off, 0) end,
     mmn_mem_read = function (a, buf, n)

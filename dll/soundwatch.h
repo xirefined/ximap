@@ -19,6 +19,7 @@ static int g_dsb_cov[2];                      /* (a slot left covered at uninsta
 
 #define CLICK_BYTES 196608u                   /* the game's click: 2.048 s of 48 kHz mono, the sound and its silence */
 #define CLICK_HASH 0xaee54b33b3a08b1aULL
+#define CLICK_MUTED (-5000)                  /* (a volume at or below: muted for now, not the setting; hundredths of a dB) */
 static uint8_t *g_click_pcm; static DWORD g_click_n;   /* the game's click's sound (copied), once seen */
 static WAVEFORMATEX g_click_wf;
 static LONG g_ui_vol; static int g_ui_vol_known;   /* the volume the game gives it (hundredths of a dB, 0 loudest) */
@@ -54,7 +55,9 @@ static void note_click_(IDirectSoundBuffer *b, LONG v, const DSBCAPS *pc) {
         IDirectSoundBuffer_Unlock(b, p1, n1, p2, n2);
     }
     if (!is) return;
-    if (v != 1 || SUCCEEDED(IDirectSoundBuffer_GetVolume(b, &v))) { g_ui_vol = v; g_ui_vol_known = 1; }
+    /* (its volume the sound-effect volume, unless the game has it muted for now: in the background it turns its
+     * sounds right down (-100 dB), and that taken for the setting kept the buttons silent for good) */
+    if ((v != 1 || SUCCEEDED(IDirectSoundBuffer_GetVolume(b, &v))) && v > CLICK_MUTED) { g_ui_vol = v; g_ui_vol_known = 1; }
     DWORD focus = caps.dwFlags & DSBCAPS_GLOBALFOCUS;
     if (focus != g_ui_focus) { g_ui_focus = focus; sound_release(); }   /* (our copies made again with the game's focus) */
 }
@@ -140,6 +143,24 @@ static uint8_t *read_wav(const char *path, WAVEFORMATEX *wf, DWORD *bytes) {
 }
 /* the volume the game last gave its click (hundredths of a dB), or 1 when not seen; set (<= 0): a kept value */
 EXPORT int mmn_sound_volume(int set) { if (set <= 0) { g_ui_vol = set; g_ui_vol_known = 1; } return g_ui_vol_known ? g_ui_vol : 1; }
+/* the game's click, once seen, saved as a WAV at path (the addon's click.wav: there from the start next time, on
+ * Windower too): 1 saved, 0 not seen yet or not written */
+EXPORT int mmn_click_save(const char *path) {
+    if (!path || !g_click_pcm) return 0;
+    EnterCriticalSection(&g_snd_cs);
+    int ok = 0;
+    FILE *f = fopen(path, "wb");
+    if (f) {
+        uint32_t n = g_click_n, fmt = 16, riff = 4 + 8 + fmt + 8 + n;
+        WAVEFORMATEX w = g_click_wf;
+        ok = fwrite("RIFF", 1, 4, f) == 4 && fwrite(&riff, 4, 1, f) == 1 && fwrite("WAVEfmt ", 1, 8, f) == 8 && fwrite(&fmt, 4, 1, f) == 1 &&
+             fwrite(&w, 1, 16, f) == 16 && fwrite("data", 1, 4, f) == 4 && fwrite(&n, 4, 1, f) == 1 && fwrite(g_click_pcm, 1, n, f) == n;
+        fclose(f);
+        if (!ok) DeleteFileA(path);
+    }
+    LeaveCriticalSection(&g_snd_cs);
+    return ok;
+}
 /* a button's sound at the game's volume times gain (0..1): click (1) the game's own click once it has been seen,
  * else path (a WAV); 0, or why not */
 /* the last button sound, for /xm status: [0] its result (mmn_play_sound's), [1] the device's answer (HRESULT),
