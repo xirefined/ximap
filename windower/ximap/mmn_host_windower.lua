@@ -21,6 +21,7 @@ local track = require 'mmn_track';
 local xr = { asked = nil, asked_at = -10, index = nil, text = '', at = -10 };
 track.xr_distance = function (index)
     local i = index or 0;
+    if (i == 0 and (xr.asked == nil or xr.asked == 0)) then xr.asked = 0; return ''; end   -- (nothing tracked: nothing said)
     if (i ~= xr.asked or (i ~= 0 and os.clock() - xr.asked_at > 1)) then
         xr.asked, xr.asked_at = i, os.clock();
         windower.send_command('xr track ' .. i);

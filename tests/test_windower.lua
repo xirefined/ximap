@@ -129,6 +129,9 @@ local function track_pkt(index)
     b[0x12 + 1], b[0x12 + 2] = index % 256, math.floor(index / 256)
     return string.char(unpack(b))
 end
+local before = false
+for _, c in ipairs(sent) do if c:match('^xr track') then before = true end end
+check('nothing tracked: xirange not asked (an older one would say it has no such command)', not before)
 sent = {}
 events['incoming chunk'](0x0F5, track_pkt(777))
 for _ = 1, 3 do events.prerender() end
