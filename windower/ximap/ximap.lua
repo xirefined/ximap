@@ -15,14 +15,13 @@
 
 _addon.name     = 'ximap';
 _addon.author   = 'petreman';
-_addon.version  = '0.30.3';
+_addon.version  = '0.30.4';
 _addon.commands = { 'ximap', 'xm' };
 
 local host = require 'mmn_host_windower';
 local app  = require 'mmn_app';
 
 local H = host.make({ version = _addon.version });
-H.xr_state = host.xr_state;                   -- (//xm status: xirange's answers about the tracked target)
 app.init(H);
 
 windower.register_event('load', function () app.load(); end);
@@ -53,11 +52,6 @@ end);
 windower.register_event('keyboard', function (dik, down) H.key_seen(dik, down); return false; end);
 
 windower.register_event('addon command', function (...)
-    local words = { ... };
-    if ((words[1] or ''):lower() == 'xrdist') then   -- (xirange's answer: the tracked entity's distance, not a command of yours)
-        host.xr_answer(words[2], table.concat(words, ' ', 3));
-        return;
-    end
     local args = { '/xm' };
     for _, a in ipairs({ ... }) do args[#args + 1] = a; end
     app.command({ args = args, blocked = false });

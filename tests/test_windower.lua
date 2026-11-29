@@ -29,7 +29,7 @@ windower = {
     send_command = function (c) sent[#sent + 1] = c end,
     get_windower_settings = function () return { x_res = 2560, y_res = 1440, ui_x_res = 1280, ui_y_res = 720 } end,   -- (UI scale 2)
     create_dir = function (p) os.execute((sep == '\\' and 'mkdir "%s" 2>nul' or 'mkdir -p "%s"'):format(path(p))) end,
-    get_dir = function () return { 'ximap-0.0.1-windower.dll', 'ximap-0.30.3-windower.dll' } end,
+    get_dir = function () return { 'ximap-0.0.1-windower.dll', 'ximap-0.30.4-windower.dll' } end,
     ffxi = {
         get_player = function () return me end,
         get_mob_by_index = function (i) return mobs[i] end,
@@ -72,7 +72,7 @@ local module = {
     device = function () return 'device' end,
 }
 package.loadlib = function (p, f)
-    if p:match('ximap%-0%.30%.3%-windower%.dll$') and f == 'luaopen_ximap' then return function () return module end end
+    if p:match('ximap%-0%.30%.4%-windower%.dll$') and f == 'luaopen_ximap' then return function () return module end end
     return nil, 'not found'
 end
 
@@ -122,36 +122,28 @@ local blocked = events.mouse(10, 5000, 5000, 1)
 check('the wheel away from the map: the game\'s', blocked == false)
 check('a mouse kind the map does not take: the game\'s', events.mouse(5, 0, 0, 0) == false)
 
--- the tracked target's distance from xirange (Windower's: asked and answered through the command queue)
+-- the tracked target's distance: ximap's own (no other addon asked), live from where the game draws it while near
 local function track_pkt(index)
     local b = {}
     for i = 1, 0x18 do b[i] = 0 end
     b[0x12 + 1], b[0x12 + 2] = index % 256, math.floor(index / 256)
     return string.char(unpack(b))
 end
-local before = false
-for _, c in ipairs(sent) do if c:match('^xr track') then before = true end end
-check('nothing tracked: xirange not asked (an older one would say it has no such command)', not before)
 sent = {}
 events['incoming chunk'](0x0F5, track_pkt(777))
 for _ = 1, 3 do events.prerender() end
-local asked = false
-for _, c in ipairs(sent) do if c == 'xr track 777' then asked = true end end
-check('a target tracked: xirange asked for its distance (xr track 777)', asked, table.concat(sent, '; '))
-events['addon command']('xrdist', '777', '12.3')
-events.prerender()
-check("... xirange's answer beside its name on the map", calls.mmn_track_name and calls.mmn_track_name[1] == 'Leech  12.3', calls.mmn_track_name and calls.mmn_track_name[1])
+check("a target tracked: its distance beside its name, from where the game draws it (Tester at 10, 20; Leech at 40, 0)",
+      calls.mmn_track_name and calls.mmn_track_name[1] == 'Leech  36.1', calls.mmn_track_name and calls.mmn_track_name[1])
+mobs[777].x = 13; mobs[777].y = 24; events.prerender()
+check('... and as it moves (live): 5.0', calls.mmn_track_name and calls.mmn_track_name[1] == 'Leech  5.0', calls.mmn_track_name and calls.mmn_track_name[1])
+check('... no other addon asked (nothing sent)', #sent == 0, table.concat(sent, '; '))
 -- another character: its own settings
 me.name = 'Other'; events.login()
 cmd('zoom', '3')
 local f2 = io.open(dir .. '\\data\\Other.lua', 'r'); local t2 = f2 and f2:read('*a') or ''; if f2 then f2:close() end
 check("logged in as another character: its own settings (data\\Other.lua)", t2:find('["231"] = 3', 1, true) ~= nil)
 
-sent = {}
 events.unload()
-local told = false
-for _, c in ipairs(sent) do if c == 'xr track 0' then told = true end end
-check('unloaded: xirange told nothing is tracked any more (xr track 0)', told, table.concat(sent, '; '))
 check('unloaded', calls.mmn_uninstall ~= nil)
 local af = io.open('../addon/ximap/ximap.lua', 'r'); local at = af:read('*a'); af:close()
 check("Windower's entry the same version as Ashita's", at:match("addon%.version%s*=%s*'([^']+)'") == _addon.version, _addon.version)

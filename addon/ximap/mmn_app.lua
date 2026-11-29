@@ -70,7 +70,7 @@ local defaults = {
     compass_north = false,                    -- ... only its N
     compass_size = 1,                         -- their size (1: the compass's own)
     track_size = 1,                           -- the tracked target's marker's size (1: the compass's own)
-    track_distance = true,                    -- the distance to it beside its name (measured by xirange, when loaded)
+    track_distance = true,                    -- the distance to it beside its name (ximap's own: live while near, else its track's)
     target_mark = true,                       -- the current target marked on the maps with the game's field cursor
     target_size = 1,                          -- ... its size (1: half the cursor the game shows over it)
     map_points = true,                        -- the game's map points (home points, survival guides, ...) on the maps
@@ -475,11 +475,6 @@ local function status_lines()
     elseif (st.empty) then
         out[#out + 1] = s.game_map == false and 'The game\'s own map: off.' or 'The game\'s own map: none here, or you do not hold it: the grid instead.';
     end
-    if (H.xr_state ~= nil) then                 -- (Windower: xirange's distance, through the command queue)
-        local asked, idx, text, age, n = H.xr_state();
-        out[#out + 1] = (asked or 0) == 0 and 'Tracked distance: nothing tracked (xirange not asked).'
-            or ('Tracked distance: xirange asked about entity %d; %d answers, the last for %s (%s), %.1f s ago.'):format(asked, n, tostring(idx), text ~= '' and text or 'none', age);
-    end
     out[#out + 1] = ('Window type %d (the one the game\'s windows are drawn in).'):format(st.type or 1);
     local mn = control.menu_name() or '';          -- (the game's window in front, by its name: what a rule would follow)
     out[#out + 1] = mn ~= '' and ('The game\'s window in front: %s.'):format(mn) or 'No game window in front.';
@@ -685,7 +680,7 @@ function app.load()
 end
 
 function app.unload()
-    track.unload(); ui.flush();               -- (xirange told nothing is tracked; a setting being changed, saved)
+    track.unload(); ui.flush();               -- (a setting being changed, saved)
     if (lib == nil) then return; end
     if (lib.mmn_uninstall() == 0) then
         say('ximap is off. Another addon hooked the game\'s graphics after it, so a jump to the next hook stays in its place (no work of its own) until that addon is gone or ximap loads again.');

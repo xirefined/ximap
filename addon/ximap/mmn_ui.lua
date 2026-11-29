@@ -227,7 +227,7 @@ local function tab_map(env, s, plugin)
     end
     ch, v = fslider('Tracking marker size##mmn_tsize', s.track_size or 1, 0.5, 3, '%.2f', 'The marker for the target you track (Wide Scan). 1: the size of the game\'s compass\'s own.');
     if (ch) then s.track_size = v; env.save(); end
-    ch, v = check('Distance to the tracked target##mmn_tdist', s.track_distance ~= false, 'Beside its name in the window, in yalms: measured by the xirange addon while it is loaded and the target is near enough for the game to have it; otherwise from where the target\'s tracking says it is.');
+    ch, v = check('Distance to the tracked target##mmn_tdist', s.track_distance ~= false, 'Beside its name in the window, in yalms: from where the game draws the target while it is near, else from where its tracking says it is.');
     if (ch) then s.track_distance = v; env.save(); end
     ch, v = check('Mark the current target##mmn_tgt', s.target_mark ~= false, 'The target you have selected, marked on the maps with the cursor the game shows over it in the field: its tip on the target, or on the map\'s edge toward it when it is further than the map shows.');
     if (ch) then s.target_mark = v; env.save(); end

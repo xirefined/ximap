@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.30.4 (2026-11-29)
+
+- The distance to the tracked target is ximap's own on both loaders: live while the game draws the target, else from its track. ximap no longer asks xirange for it (on Windower, xirange's answers lagged and stuck for a far target).
+
 ## 0.30.2 (2026-11-29)
 
 - A tracked target that is also your target is marked by the target's cursor alone: the Wide Scan arrow was drawn under it. Its name and distance stay in the window; the arrow comes back once you target something else.

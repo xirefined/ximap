@@ -14,26 +14,6 @@ local cdef = require 'mmn_cdef';
 local host = {};
 local N = nil;                                   -- (the DLL's module: bind, buf, str, device)
 
--- --- the tracked target's distance from xirange, when it is loaded (Ashita's shares a block; Windower's, Windower's
--- command queue): asked with `xr track <index>` (0: none; again every second, so a xirange loaded later hears it),
--- answered with `xm xrdist <index> [text]`; an answer kept two seconds, else ximap's own (from where its track says)
-local track = require 'mmn_track';
-local xr = { asked = nil, asked_at = -10, index = nil, text = '', at = -10 };
-track.xr_distance = function (index)
-    local i = index or 0;
-    if (i == 0 and (xr.asked == nil or xr.asked == 0)) then xr.asked = 0; return ''; end   -- (nothing tracked: nothing said)
-    if (i ~= xr.asked or (i ~= 0 and os.clock() - xr.asked_at > 1)) then
-        xr.asked, xr.asked_at = i, os.clock();
-        windower.send_command('xr track ' .. i);
-    end
-    if (index ~= nil and xr.index == index and os.clock() - xr.at < 2) then return xr.text; end
-    return '';
-end
--- (xirange's answer, from the addon command: the index and the text, '' when it cannot measure)
-function host.xr_answer(index, text) xr.index, xr.text, xr.at = tonumber(index), text or '', os.clock(); xr.n = (xr.n or 0) + 1; end
--- (for //xm status: what was asked, and xirange's last answer)
-function host.xr_state() return xr.asked, xr.index, xr.text, os.clock() - xr.at, xr.n or 0; end
-track.unload = function () if (xr.asked ~= nil and xr.asked ~= 0) then windower.send_command('xr track 0'); end xr.asked = nil; end
 
 -- --- the game, from Windower's API
 local function mob(i) return i and windower.ffxi.get_mob_by_index(i) or nil; end
