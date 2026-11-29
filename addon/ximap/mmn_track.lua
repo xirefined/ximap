@@ -21,9 +21,6 @@ local bytes = require 'mmn_bytes';
 
 local track = { index = nil, x = nil, y = nil, heard = 0, names = {} };   -- names: from the Wide Scan list, by index
 
--- the distance to it as xirange measures it ('' none): Ashita's loader sets this (mmn_xr.lua); Windower's xirange shares
--- none, and the label takes the distance from the track
-track.xr_distance = function () return ''; end
 
 -- The game's map points (home points, survival guides, zone changes, ...): its map screen's own list, read from the
 -- game's memory. Its map object is a single one the game keeps at a global (found by the code that makes it: mov eax,
@@ -152,7 +149,7 @@ function track.map_follow(lib, zone, menu, was)
     lib.mmn_map_follow(obj, map);
 end
 track._follow = follow   -- (for the test)
-track.unload = function () end                   -- (Ashita's loader: xirange's block let go)
+track.unload = function () end
 
 local QUIET = 3;                                     -- (seconds without word of the target: no longer tracked; the game
                                                      -- sends it about every 0.4 s while it tracks, and no word when it stops)
@@ -318,16 +315,21 @@ function track.update(lib, s, zone)
     lib.mmn_points(n, pts_uv, pts_icon, s.points_size or 1);
     lib.mmn_points_alpha(s.points_opacity or 1);
     local nm = track.index ~= nil and track.name(track.index) or '';
-    local d = s.track_distance ~= false and track.xr_distance(track.index) or track.xr_distance(nil);
-    -- (xirange measures only what the game has loaded, near you; a target further off (Wide Scan's, most often), or no
-    -- xirange to ask: from where its track says it is, as xirange shows it)
-    if (d == '' and s.track_distance ~= false and track.index ~= nil and os.clock() - track.heard < QUIET and track.x ~= nil) then
+    -- (its distance, ximap's own: from where the game draws it while it is near (live), else from where its track says
+    -- it is (the game's track packets, about every 0.4 s); the same on both loaders)
+    local d = '';
+    if (s.track_distance ~= false and track.index ~= nil and os.clock() - track.heard < QUIET) then
         local me = game.me();
         local px, py, pz = nil, nil, nil;
         if (me ~= nil) then px, py, pz = game.pos(me); end
-        if (px ~= nil) then
-            local dz = (pz ~= nil and track.z ~= nil) and (pz - track.z) or 0;
-            d = ('%.1f'):format(math.sqrt((px - track.x) ^ 2 + (py - track.y) ^ 2 + dz ^ 2));
+        local tx, ty, tz = track.x, track.y, track.z;
+        if (game.drawn(track.index)) then
+            local ex, ey, ez = game.pos(track.index);
+            if (ex ~= nil and (ex ~= 0 or ey ~= 0)) then tx, ty, tz = ex, ey, ez; end
+        end
+        if (px ~= nil and tx ~= nil) then
+            local dz = (pz ~= nil and tz ~= nil) and (pz - tz) or 0;
+            d = ('%.2f'):format(math.sqrt((px - tx) ^ 2 + (py - ty) ^ 2 + dz ^ 2));
         end
     end
     if (nm ~= '' and d ~= '' and s.track_distance ~= false) then nm = nm .. '  ' .. d; end

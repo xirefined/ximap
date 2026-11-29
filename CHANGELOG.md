@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.30.6 (2026-11-29)
+
+- The window's title is no longer covered by the compass's N: with the title and the compass's letters shown, the window's top leaves room for the letters (and, with the zone's name shown, the room under the name).
+
+## 0.30.5 (2026-11-29)
+
+- The tracked target's distance is shown to two decimal places, as xirange shows it.
+
+## 0.30.4 (2026-11-29)
+
+- The distance to the tracked target is ximap's own on both loaders: live while the game draws the target, else from its track. ximap no longer asks xirange for it (on Windower, xirange's answers lagged and stuck for a far target).
+
 ## 0.30.2 (2026-11-29)
 
 - A tracked target that is also your target is marked by the target's cursor alone: the Wide Scan arrow was drawn under it. Its name and distance stay in the window; the arrow comes back once you target something else.

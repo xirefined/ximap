@@ -24,8 +24,7 @@ Ashita v4 and Windower 4; nothing else needed.
 - No plugin needed. On Ashita, ximap can draw the **Minimap** plugin's map instead (`/xm set map_source plugin`,
   the plugin loaded), but it does not need it. Not with **minimapcontrol**: ximap does its job, and the two would
   fight over the map.
-- Optional on Ashita: [xihdui](https://github.com/petreman/xihdui) for HD, [xirange](https://github.com/petreman/xirange)
-  for the distance to your tracked target.
+- Optional on Ashita: [xihdui](https://github.com/petreman/xihdui) for HD.
 - Works with the game's own Direct3D 8 and with the common replacements for it (DXVK, d3d8to9, dgVoodoo2).
 
 ## Install

@@ -14,6 +14,7 @@ local cdef = require 'mmn_cdef';
 local host = {};
 local N = nil;                                   -- (the DLL's module: bind, buf, str, device)
 
+
 -- --- the game, from Windower's API
 local function mob(i) return i and windower.ffxi.get_mob_by_index(i) or nil; end
 game.me = function () local p = windower.ffxi.get_player(); return p and p.index or nil; end
@@ -171,7 +172,26 @@ function host.make(addon)
     function H.start(lib) mem.init(lib, host.buf); end
     function H.game_dir() return (windower.ffxi_path:gsub('[\\/]$', '')); end
     function H.hd_packs() return {}; end        -- (xihdui is Ashita's)
-    function H.overlays() return ''; end        -- (no Pivot on Windower: the game's own files)
+    -- the folders laid over the game's files: XIPivot's overlays (Windower's Pivot: Remapster's maps, say), as its
+    -- settings have them, the character's own list over the global one, under its data\DATs; '|' between, for the DLL
+    function H.overlays()
+        local root = dir:gsub('[\\/]addons[\\/][^\\/]+$', '') .. '\\addons\\XIPivot\\data';
+        local f = io.open(root .. '\\settings.xml', 'r');
+        if (f == nil) then return ''; end
+        local x = f:read('*a'); f:close();
+        local function list_of(sec)
+            local body = x:match('<' .. sec .. '>(.-)</' .. sec .. '>');
+            return body and body:match('<overlays>(.-)</overlays>') or nil;
+        end
+        local p = windower.ffxi.get_player();
+        local list = (p and p.name and (list_of(p.name) or list_of(p.name:lower()))) or list_of('global') or '';
+        local out = {};
+        for name in list:gmatch('[^,]+') do
+            name = name:gsub('^%s+', ''):gsub('%s+$', '');
+            if (name ~= '') then out[#out + 1] = root .. '\\DATs\\' .. name; end
+        end
+        return table.concat(out, '|');
+    end
     function H.minimapcontrol() return nil; end
     function H.minimapcontrol_loaded() return false; end
     function H.game_sound() return true; end

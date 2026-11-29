@@ -1,6 +1,6 @@
 --[[
 * ximap - Ashita's side of what the shared code asks (mmn_game, mmn_mem, the DLL's buffers), and the pieces only Ashita
-* has: the Minimap plugin's opacities, xirange's shared block. host.start(lib) once the DLL is loaded.
+* has: the Minimap plugin's opacities. host.start(lib) once the DLL is loaded.
 --]]
 
 local ffi = require 'ffi';
@@ -9,7 +9,6 @@ local game = require 'mmn_game';
 local mem = require 'mmn_mem';
 local control = require 'mmn_control';
 local track = require 'mmn_track';
-local xr = require 'mmn_xr';
 
 local host = {};
 
@@ -85,8 +84,6 @@ end
 control.plugin_opacities = function (...)
     AshitaCore:GetPluginManager():RaiseEvent('minimap', struct.pack('Lffffff', 0x01, ...):totable());
 end
-track.xr_distance = xr.distance;
-track.unload = xr.close;
 
 function host.start(lib) mem.init(lib, host.buf); end
 

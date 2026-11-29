@@ -26,7 +26,7 @@
 *   /xm effect game | fade | instant   how it opens and closes (with the game's Window Effect on)
 *   /xm frame <0..1>          the window's own opacity (0: no window, only what is in it)
 *   /xm big                   the big map, open or closed
-*   /xm trackdist on | off    the distance to the tracked target beside its name (measured by xirange)
+*   /xm trackdist on | off    the distance to the tracked target beside its name
 *   /xm target on | off       the current target marked on the maps with the game's field cursor
 *   /xm points on | off       the game's map points (home points, survival guides, zone changes)
 *   /xm follow on | off       the game's own map screen: your marker kept live while it is open
@@ -42,7 +42,7 @@
 
 addon.name      = 'ximap';
 addon.author    = 'petreman';
-addon.version     = '0.30.2';
+addon.version     = '0.30.6';
 addon.desc      = 'The Minimap plugin drawn as part of the game\'s interface, in a window of the game\'s own kind.';
 addon.link      = 'https://github.com/petreman/ximap';
 

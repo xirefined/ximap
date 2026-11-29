@@ -2424,6 +2424,12 @@ static void draw_ours_(void) {
     else if (zon) { zl[0][0] = 0; zn = 1; }
     float zstep = ceilf(12 * tn);                /* (from one of its lines to the next) */
     float zp = fmaxf(g_zpad >= 0 ? g_zpad : pad_of(PAD_T), g_title[0] && g_t[T_TITLE] ? 7 : 2), zrow = zon ? 2 * zp + ceilf(11 * tn) + (zn - 1) * zstep - pad_of(PAD_T) : 0;
+    /* (the compass's letters astride the map's top edge reach half their size above it: the room above the map kept
+     * clear of them, under the zone's name, or else under the title, whose letters reach 7 below the window's top;
+     * at the default padding (8) the N, north up, covered the title) */
+    float nt = g_news_on && g_t[T_NEWS] ? ceilf(8 * g_news_k) + 1 : 0;
+    if (zon) zrow += fmaxf(0, nt - zp);
+    else if (win && g_win_k > 0.004f && g_title[0] && g_t[T_TITLE] && nt > 0) Y0 -= fmaxf(0, ceilf(7 + nt - (my0 - Y0)));
     Y0 -= zrow;
     float rows = (beside ? BTN : 0) + labrow + namerow;
     if (rows > 0) Y1 += rows + bm;                  /* (the map, the padding under it, the rows, the bottom's padding) */
