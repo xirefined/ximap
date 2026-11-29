@@ -30,7 +30,9 @@ track.xr_distance = function (index)
     return '';
 end
 -- (xirange's answer, from the addon command: the index and the text, '' when it cannot measure)
-function host.xr_answer(index, text) xr.index, xr.text, xr.at = tonumber(index), text or '', os.clock(); end
+function host.xr_answer(index, text) xr.index, xr.text, xr.at = tonumber(index), text or '', os.clock(); xr.n = (xr.n or 0) + 1; end
+-- (for //xm status: what was asked, and xirange's last answer)
+function host.xr_state() return xr.asked, xr.index, xr.text, os.clock() - xr.at, xr.n or 0; end
 track.unload = function () if (xr.asked ~= nil and xr.asked ~= 0) then windower.send_command('xr track 0'); end xr.asked = nil; end
 
 -- --- the game, from Windower's API

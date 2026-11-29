@@ -475,6 +475,11 @@ local function status_lines()
     elseif (st.empty) then
         out[#out + 1] = s.game_map == false and 'The game\'s own map: off.' or 'The game\'s own map: none here, or you do not hold it: the grid instead.';
     end
+    if (H.xr_state ~= nil) then                 -- (Windower: xirange's distance, through the command queue)
+        local asked, idx, text, age, n = H.xr_state();
+        out[#out + 1] = (asked or 0) == 0 and 'Tracked distance: nothing tracked (xirange not asked).'
+            or ('Tracked distance: xirange asked about entity %d; %d answers, the last for %s (%s), %.1f s ago.'):format(asked, n, tostring(idx), text ~= '' and text or 'none', age);
+    end
     out[#out + 1] = ('Window type %d (the one the game\'s windows are drawn in).'):format(st.type or 1);
     local mn = control.menu_name() or '';          -- (the game's window in front, by its name: what a rule would follow)
     out[#out + 1] = mn ~= '' and ('The game\'s window in front: %s.'):format(mn) or 'No game window in front.';

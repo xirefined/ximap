@@ -22,6 +22,7 @@ local host = require 'mmn_host_windower';
 local app  = require 'mmn_app';
 
 local H = host.make({ version = _addon.version });
+H.xr_state = host.xr_state;                   -- (//xm status: xirange's answers about the tracked target)
 app.init(H);
 
 windower.register_event('load', function () app.load(); end);
