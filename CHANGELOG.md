@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.30.2 (2026-11-29)
+
+- A tracked target that is also your target is marked by the target's cursor alone: the Wide Scan arrow was drawn under it. Its name and distance stay in the window; the arrow comes back once you target something else.
+
 ## 0.30.1 (2026-11-29)
 
 - The target's cursor and the Wide Scan arrow slide onto the map's edge as their target leaves the map: they jumped down by half their height there, and were cut off under the window's frame just before.
