@@ -27,6 +27,7 @@ windower = {
     register_event = function (name, f) events[name] = f end,
     add_to_chat = function (_, m) chat[#chat + 1] = m end,
     send_command = function (c) sent[#sent + 1] = c end,
+    get_windower_settings = function () return { x_res = 2560, y_res = 1440, ui_x_res = 1280, ui_y_res = 720 } end,   -- (UI scale 2)
     create_dir = function (p) os.execute((sep == '\\' and 'mkdir "%s" 2>nul' or 'mkdir -p "%s"'):format(path(p))) end,
     get_dir = function () return { 'ximap-0.0.1-windower.dll', 'ximap-0.29.1-windower.dll' } end,
     ffxi = {
@@ -58,6 +59,7 @@ local answers = {
     mmn_sound_volume = function () return 1 end,
     mmn_mem_find = function () return 0 end,
     mmn_mem_read = function () return 0 end,
+    mmn_placed = function (o) o[0], o[1], o[2], o[3] = 10, 10, 95, 95; return 4 end,   -- (the map's place: canvas units)
 }
 local module = {
     bind = function (name, sig)
@@ -100,6 +102,13 @@ local back = loadfile(dir .. '\\data\\Tester.lua')()
 check('... and read back as a table', type(back) == 'table' and back.dots.monsters.color == 'FF8000' and back.zoom['231'] == 2)
 
 -- the mouse: the wheel as the window's message (0x20A), over the map; nothing else blocked
+-- (the map at 10, 10, 95 across in the canvas: 25 to 266 screen pixels, 13 to 133 in Windower's units at its UI scale 2)
+local z0 = back.zoom['231']
+-- ((20, 20) on the map only when taken as Windower's units, (140, 140) off it only so)
+check("the wheel over the map (Windower's units): its zoom, the game not seeing it", events.mouse(10, 20, 20, 1) == true)
+check("... beside it, though over it in screen pixels: the game's", events.mouse(10, 140, 140, 1) == false)
+local f3 = io.open(dir .. '\\data\\Tester.lua', 'r'); local t3 = f3 and f3:read('*a') or ''; if f3 then f3:close() end
+check('... zoomed in a step', t3:find('["231"] = ' .. tostring(z0 + 0.1), 1, true) ~= nil, z0)
 local blocked = events.mouse(10, 5000, 5000, 1)
 check('the wheel away from the map: the game\'s', blocked == false)
 check('a mouse kind the map does not take: the game\'s', events.mouse(5, 0, 0, 0) == false)

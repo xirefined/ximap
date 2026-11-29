@@ -32,12 +32,19 @@ windower.register_event('outgoing chunk', function (id, original) app.packet_out
 windower.register_event('prerender', function () app.beginscene(); app.present(); end);
 
 -- the mouse: Windower's kinds as the window's messages the shared code reads (0 move, 1 left down, 2 left up, 10 the
--- wheel); true: it was the map's (the game does not see it)
+-- wheel), its place in screen pixels (Windower gives its interface's units: the window over its UI scale); true: it was
+-- the map's (the game does not see it)
 local MESSAGE = { [0] = 0x200, [1] = 0x201, [2] = 0x202, [10] = 0x20A };
+local function ui_scale()
+    local w = windower.get_windower_settings();
+    if (w and w.y_res and w.ui_y_res and w.ui_y_res > 0) then return w.y_res / w.ui_y_res; end
+    return 1;
+end
 windower.register_event('mouse', function (kind, x, y, delta)
     local m = MESSAGE[kind];
     if (m == nil) then return false; end
-    local e = { message = m, x = x, y = y, delta = delta or 0, blocked = false };
+    local k = ui_scale();
+    local e = { message = m, x = x * k, y = y * k, delta = delta or 0, blocked = false };
     app.mouse(e);
     return e.blocked;
 end);
