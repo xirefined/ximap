@@ -58,6 +58,7 @@ AshitaCore = {
     GetPluginManager = function () return { IsLoaded = function () return plugin_loaded end, RaiseEvent = function () raised = raised + 1 end } end,
     GetResourceManager = function () return { GetString = function (_, t, id) return t == 'zones.names' and id == 249 and 'Mhaura' or nil end } end,
     GetMemoryManager = function () return { GetParty = function () return party end, GetEntity = function () return entity end,
+        GetTarget = function () return { GetTargetIndex = function () return target_idx or 0 end } end,
         GetPlayer = function () return { GetBuffs = function () return {} end, GetLoginStatus = function () return login or 2 end,
             HasKeyItem = function (_, id) return keys_held[id] == true end } end } end,
     GetDirect3DDevice = function () return nil end,
@@ -132,6 +133,7 @@ ffi.load = function () return {
         return 4
     end,
     mmn_track = function (on, u, v, c) cfg.track = { on, u, v } end,
+    mmn_target = function (on, u, v, k) cfg.target = { on, u, v, k } end,
     mmn_empty = function (on, x, y, h, turn) empty_sent = { on, x, y, h, turn } end,
     mmn_gm_player = function (o, n)
         if not gm_test then o[0] = 0; return 0 end
@@ -353,6 +355,17 @@ check('a target tracked before any Wide Scan list: its name from the zone\'s lis
 check('... and its distance from where its track says it is (xirange not loaded)', (cfg.name or ''):match('^Leech  %d+%.%d$') ~= nil)
 events.packet_out({ id = 0x0F6, data = '' }); events.d3d_present()
 check('the game\'s track cancelled: no marker', cfg.track[1] == 0)
+-- the current target: the game's field cursor over it on the maps, at its map point
+check('no target: no cursor on the map', cfg.target and cfg.target[1] == 0)
+target_idx = 777; events.d3d_present()
+check('a target: its cursor at its map point', cfg.target[1] == 1 and math.abs(cfg.target[2] - 0.54) < 1e-3 and math.abs(cfg.target[3] - 0.5) < 1e-3 and cfg.target[4] == 1)
+target_idx = 1; events.d3d_present()
+check('... none when you target yourself', cfg.target[1] == 0)
+target_idx = 777; events.command({ command = '/xm target off', blocked = false }); events.d3d_present()
+check('/xm target off: none', cfg.target[1] == 0)
+events.command({ command = '/xm target on', blocked = false }); events.command({ command = '/xm set target_size 2', blocked = false }); events.d3d_present()
+check('/xm target on, target_size 2: shown at twice its size', cfg.target[1] == 1 and cfg.target[4] == 2)
+target_idx = nil
 check('the compass letters on, at their own size', cfg.compass and cfg.compass[1] == 1 and cfg.compass[2] == 1 and cfg.compass[3] == 1)
 events.command({ command = '/xm compass north', blocked = false }); events.d3d_present()
 check('/xm compass north: only N', cfg.compass[1] == 2)

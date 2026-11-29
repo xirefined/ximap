@@ -13,7 +13,7 @@ Ashita v4 and Windower 4; nothing else needed.
 - Optionally, the map in the compass's place, with the day, time, moon and place under it.
 - The map hides in menus, fights, cutscenes and more, as you choose, and keeps your zoom in each zone.
 - Home points, survival guides and zone changes on the map, with the game's own map icons.
-- Zoom buttons with the game's click, compass letters, the Wide Scan tracking arrow and a big map with its squares
+- Zoom buttons with the game's click, compass letters, the Wide Scan tracking arrow, your target marked with the game's own cursor, and a big map with its squares
   (A-O, 1-15) for a quick look.
 - Your marker moves on the game's own map screen while it's open.
 - On Ashita, in HD with [xihdui](https://github.com/petreman/xihdui), like the rest of the interface.

@@ -234,7 +234,7 @@ static void hd_release(void) { for (int i = 0; i < DAT_SHEETS; i++) if (g_hdt[i]
 static void hd_load(void) {
     if (g_hd_read) return;
     g_hd_read = 1; hd_release(); hd_stamp(g_hd_stamp);
-    static const int WANT[] = { 4, 7, 8, 9, 10, 11, 12, 13, 14, 15 };   /* (sheets: tracking arrow, the days' balls, the three orbs, the markers, the points' icons) */
+    static const int WANT[] = { 3, 4, 7, 8, 9, 10, 11, 12, 13, 14, 15 };   /* (sheets: the menu cursor (the target's), tracking arrow, the days' balls, the three orbs, the markers, the points' icons) */
     FILE *f = g_hdpack[0] ? fopen(g_hdpack, "rb") : NULL;
     if (!f) return;
     char magic[4]; uint32_t n;
@@ -1466,19 +1466,18 @@ static double g_mp[4];                       /* the map point under the player: 
 static unsigned g_mp_at;                     /* (the frame it was last set in) */
 /* when: 0 with the map (in the canvas, and on the screen before the canvas's copy), 1 over it all (after the copy);
  * it is drawn at the one its place calls for */
-static void draw_track(const maff_t *m, const place_t *p, int when) {
-    if (!g_track.on || !g_t[T_ARROW]) return;
+/* a marker pointing down at a map point (u, v), w x h canvas texels, its sheet's corners uv (top left, top right, bottom
+ * left, bottom right, in texels of a 64 sheet): the point inside the crop, its tip on it; past the crop's edge, its
+ * middle on the edge, where the line from the player (the map's middle) to the point crosses it (into the corners of a
+ * square) */
+static void draw_pin(const maff_t *m, const place_t *p, int when, float u, float v, float w, float h, int ti, const float uv[4][2], DWORD cc) {
     /* the plugin's screen point (canvas texels) for the map point: the map's mapping turned round */
     float a = m->g[0][1], b = m->g[0][2], c = m->g[1][1], d = m->g[1][2], det = a * d - b * c;
     if (fabsf(det) < 1e-12f) return;
-    float du = g_track.u - m->g[0][0], dv = g_track.v - m->g[1][0];
+    float du = u - m->g[0][0], dv = v - m->g[1][0];
     float x = m->px + (d * du - b * dv) / det, y = m->py + (-c * du + a * dv) / det;
     float ox = (x - p->pcx) / p->k, oy = (y - p->pcy) / p->k;            /* (as the marks: turned with the map) */
     float dx = ox * p->c + oy * p->s, dy = -ox * p->s + oy * p->c;
-    float r[4]; anim_rect(1, r);
-    float w = (r[2] - r[0]) * 0.5f * g_track_k, h = (r[3] - r[1]) * 0.5f * g_track_k;
-    /* the target inside the crop: the arrow's tip on it; past the crop's edge: the arrow's middle on the edge, where the
-     * line from the player (the map's middle) to the target crosses it (into the corners of a square) */
     int off = crop_dist(p->cx + dx, p->cy + dy, p->cx, p->cy, p->hx, p->hy, p->rr) > 0;
     if (off != when) return;
     if (off) {
@@ -1488,12 +1487,33 @@ static void draw_track(const maff_t *m, const place_t *p, int when) {
     }
     float tx = p->cx + dx, ty = p->cy + dy;       /* (its tip) */
     float x0 = tx - w / 2, y0 = ty - h;
-    vtx_t q[4] = { { x0 * g_okx, y0 * g_oky, 0, 1, col(g_track.c), r[0] / 64, r[1] / 64 }, { (x0 + w) * g_okx, y0 * g_oky, 0, 1, col(g_track.c), r[2] / 64, r[1] / 64 },
-                   { x0 * g_okx, (y0 + h) * g_oky, 0, 1, col(g_track.c), r[0] / 64, r[3] / 64 }, { (x0 + w) * g_okx, (y0 + h) * g_oky, 0, 1, col(g_track.c), r[2] / 64, r[3] / 64 } };
+    DWORD k = col(cc);
+    vtx_t q[4] = { { x0 * g_okx, y0 * g_oky, 0, 1, k, uv[0][0] / 64, uv[0][1] / 64 }, { (x0 + w) * g_okx, y0 * g_oky, 0, 1, k, uv[1][0] / 64, uv[1][1] / 64 },
+                   { x0 * g_okx, (y0 + h) * g_oky, 0, 1, k, uv[2][0] / 64, uv[2][1] / 64 }, { (x0 + w) * g_okx, (y0 + h) * g_oky, 0, 1, k, uv[3][0] / 64, uv[3][1] / 64 } };
     ui_states(0);
-    IDirect3DDevice8_SetTexture(g_dev, 0, tex_hd(T_ARROW));   /* (hdui's HD copy, if its pack has one: hdui swaps nothing on the screen) */
+    IDirect3DDevice8_SetTexture(g_dev, 0, tex_hd(ti));   /* (hdui's HD copy, if its pack has one: hdui swaps nothing on the screen) */
     IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
     strip(q, 4);
+}
+static void draw_track(const maff_t *m, const place_t *p, int when) {
+    if (!g_track.on || !g_t[T_ARROW]) return;
+    float r[4]; anim_rect(1, r);
+    float uv[4][2] = { { r[0], r[1] }, { r[2], r[1] }, { r[0], r[3] }, { r[2], r[3] } };
+    draw_pin(m, p, when, g_track.u, g_track.v, (r[2] - r[0]) * 0.5f * g_track_k, (r[3] - r[1]) * 0.5f * g_track_k, T_ARROW, uv, g_track.c);
+}
+/* the current target, as the game marks it in the field: its menu cursor (the frame it shows now, pointing right on its
+ * sheet) turned to point down, as the game draws it over the target (measured from a capture: the cell at a canvas texel
+ * a texel, untinted); on the map at half that, its tip on the target, as the tracking arrow */
+static struct { int on; float u, v, k; } g_tgt;
+EXPORT void mmn_target(int on, float u, float v, float size) {
+    g_tgt.on = on; g_tgt.u = u; g_tgt.v = v; g_tgt.k = size < 0.25f ? 0.25f : size > 4 ? 4 : size;
+}
+static void draw_target(const maff_t *m, const place_t *p, int when) {
+    if (!g_tgt.on || !g_t[T_CURSOR]) return;
+    float r[4]; anim_rect(0, r);
+    /* (turned a quarter clockwise: the sheet's right edge, its tip, at the bottom) */
+    float uv[4][2] = { { r[0], r[3] }, { r[0], r[1] }, { r[2], r[3] }, { r[2], r[1] } };
+    draw_pin(m, p, when, g_tgt.u, g_tgt.v, (r[3] - r[1]) * 0.5f * g_tgt.k, (r[2] - r[0]) * 0.5f * g_tgt.k, T_CURSOR, uv, 0xff808080);
 }
 /* The game's map points (home points, survival guides, waypoints, ...) as its map screen shows them: each its icon
  * (the map screen's own: 0 maphp, 1 mapsg, 2 mapat, 3 sndgls), centred on its map point (u, v; from the addon, which
@@ -1735,7 +1755,7 @@ static void draw_sharp(void) {
     if ((g_border >> 24) && g_border_w > 0) { flat_states(); border(&g_hr.p); }
     g_grow = 0;
     draw_marks(g_hr.f, g_hr.sx, g_hr.sy, &g_hr.p);
-    draw_points(&g_hr.m, &g_hr.p); draw_track(&g_hr.m, &g_hr.p, 0);
+    draw_points(&g_hr.m, &g_hr.p); draw_track(&g_hr.m, &g_hr.p, 0); draw_target(&g_hr.m, &g_hr.p, 0);
     g_map_alpha = -1; g_marks_alpha = 1;
     g_okx = g_oky = 1; g_alpha = a;
     states_set(&keep); states_release(&keep);
@@ -1888,7 +1908,7 @@ static void draw_after(void) {
     states_t keep; states_get(&keep);
     g_okx = g_hr.sx; g_oky = g_hr.sy;
     float a = g_alpha; g_alpha = g_hr.d;
-    draw_track(&g_hr.m, &g_hr.p, 1);
+    draw_track(&g_hr.m, &g_hr.p, 1); draw_target(&g_hr.m, &g_hr.p, 1);
     if (g_big.on && g_big.size > 1 && g_hr.mr) {   /* (the big map: over everything, the same map at its own size and zoom) */
         place_t b = g_hr.p;
         float h = g_big.size / 2;
@@ -1911,7 +1931,7 @@ static void draw_after(void) {
         draw_marks(g_hr.f, g_hr.sx, g_hr.sy, &b);
         draw_points(&g_hr.m, &b);
         g_dot_k = kd; g_dot_ol = ko; g_arrow_k = ka; g_pts_k = kp;
-        draw_track(&g_hr.m, &b, 0); draw_track(&g_hr.m, &b, 1);
+        draw_track(&g_hr.m, &b, 0); draw_track(&g_hr.m, &b, 1); draw_target(&g_hr.m, &b, 0); draw_target(&g_hr.m, &b, 1);
         if (g_big.grid && (g_hr.f != &g_efr || g_gm_on)) draw_grid(&g_hr.m, &b);   /* (the grid alone: no squares to name; the game's map: its own, its texture its picture) */
         g_map_alpha = -1; g_marks_alpha = 1;
     }
@@ -2481,7 +2501,7 @@ static void draw_ours_(void) {
     if (g_vignette > 0.004f) vignette(&p);
     if ((g_border >> 24) && g_border_w > 0) { flat_states(); border(&p); }
     draw_marks(f, sx, sy, &p);
-    draw_points(&m, &p); draw_track(&m, &p, 0);
+    draw_points(&m, &p); draw_track(&m, &p, 0); draw_target(&m, &p, 0);
     g_map_alpha = -1; g_marks_alpha = 1;
     /* the map's place in the canvas cleared to alpha 0 (to the border's outer edge when it is opaque), for the sharp
      * map drawn on the screen before the canvas is copied over it; half a texel wider, the sharp map's map or border

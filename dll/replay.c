@@ -17,7 +17,7 @@
  *            vignette=<0..1>, frame=<0..1> (the window's opacity), text=<0.4..2>, nobuttons,
  *            nolabel, camera (the map turned to the camera), turn=<degrees> (the plugin's map turned)
  * the state: forcemap (the plugin's draws opaque), squaremask, hover=<0|1>, press=<0|1>, cursor=<0|1>,
- *            label=<text>,<orb> (_ for spaces), name=<text>, track=<du>,<dv>, replace, compass=<x>,<y>,
+ *            label=<text>,<orb> (_ for spaces), name=<text>, track=<du>,<dv>, target=<du>,<dv>[,<size>], replace, compass=<x>,<y>,
  * timing:    bench=<n> (the frame played n times), prof (ximap's own time a frame, from the third)
  * hdui:      hduistate=<n>,<steps a tick> (hdui's shared state, live and timing the Window Effect)
  *            marks=<dots' size>,<outline>,<arrow's size>, moon=<0..100>,<waxing>, bigview=<x>,<y>,<size>,<zoom ratio>,<opacity> (bigturn: with the camera), effect=<step>,<opening> (the Window Effect held at a step), zone=<text> (the zone's name above the map), zonepad=, zonewrap,
@@ -450,9 +450,13 @@ int main(int argc, char **argv) {
     /* track=<du>,<dv>: a tracked target that far (in map texture units) from the map point under the player */
     float tdu = 0, tdv = 0; int track = 0;
     for (int a = 4; a < argc; a++) if (sscanf(argv[a], "track=%f,%f", &tdu, &tdv) == 2) track = 1;
+    /* target=<du>,<dv>[,<size>]: the current target that far from it (the game's field cursor over it) */
+    float gdu = 0, gdv = 0, gk = 1; int tgt = 0;
+    for (int a = 4; a < argc; a++) if (sscanf(argv[a], "target=%f,%f,%f", &gdu, &gdv, &gk) >= 2) tgt = 1;
     HMODULE mm = strcmp(argv[3], "-") ? GetModuleHandleA(argv[3]) : NULL;
     if (mm == NULL && strcmp(argv[3], "-")) mm = LoadLibraryA(argv[3]);
     void (*trackf)(int, float, float, DWORD) = mm ? (void *)GetProcAddress(mm, "mmn_track") : NULL;
+    void (*targetf)(int, float, float, float) = mm ? (void *)GetProcAddress(mm, "mmn_target") : NULL;
     int (*mapptf)(double *, int) = mm ? (void *)GetProcAddress(mm, "mmn_map_point") : NULL;
     void (*namef)(const char *) = mm ? (void *)GetProcAddress(mm, "mmn_track_name") : NULL;
     int empty = 0;
@@ -498,6 +502,7 @@ int main(int argc, char **argv) {
     for (int pass = 0; pass < passes; pass++) {
         if (pass == 2) { QueryPerformanceCounter(&q0); if (prof && proff) proff(1); }   /* (from the third: textures made, the map held) */
         if (track && trackf && mapptf) { double mp[4]; mapptf(mp, 4); if (mp[0]) trackf(1, (float)mp[1] + tdu, (float)mp[2] + tdv, 0xc02080f0); }
+        if (tgt && targetf && mapptf) { double mp[4]; mapptf(mp, 4); if (mp[0]) targetf(1, (float)mp[1] + gdu, (float)mp[2] + gdv, gk); }
         if (npt && ptsf && mapptf) {             /* (the map points, that far from the map point under the player) */
             double mp[4]; mapptf(mp, 4);
             if (mp[0]) { float uv[16]; for (int i = 0; i < npt; i++) { uv[2 * i] = (float)mp[1] + pdu[i]; uv[2 * i + 1] = (float)mp[2] + pdv[i]; } ptsf(npt, uv, picon, 1); }

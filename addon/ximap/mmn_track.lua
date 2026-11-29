@@ -296,6 +296,15 @@ function track.update(lib, s, zone)
     else
         lib.mmn_track(0, 0, 0, 0);
     end
+    -- the current target (not me), placed as the tracked one: the game's field cursor over it on the maps
+    local ti = (s.target_mark ~= false and fit.a ~= nil) and game.target() or nil;
+    local tx, ty = nil, nil;
+    if (ti ~= nil and ti ~= game.me()) then tx, ty = game.pos(ti); end
+    if (tx ~= nil and (tx ~= 0 or ty ~= 0)) then
+        lib.mmn_target(1, fit.a * tx + fit.b, fit.c * ty + fit.d, s.target_size or 1);
+    else
+        lib.mmn_target(0, 0, 0, 1);
+    end
     -- the game's map points, placed as the target is; none in the Mog House (its zone is the town's, and so were the points:
     -- the town's home points and guides, scattered over the empty map where the compass has only the Moogle)
     local list = (s.map_points ~= false and fit.a ~= nil and not track.mog) and points_read(zone) or {};
