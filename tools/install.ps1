@@ -41,9 +41,9 @@ try {
     if ($LASTEXITCODE) { throw 'report test failed (tests\test_xireport.lua)' }
     wsl -e luajit test_native.lua | Out-Null     # (the exports as declared, against the C)
     if ($LASTEXITCODE) { throw 'export declarations test failed (tests\test_native.lua)' }
-    $windower = Join-Path (Split-Path $Ashita -Parent) 'windower'
-    if (Test-Path "$windower\plugins\LuaCore.dll") {   # (Windower's build through its own Lua, outside the game)
-        & .\test_wmodule.exe $windower "$root\dll\ximap-$version-windower.dll" | Out-Null
+    $wtest = Join-Path (Split-Path $Ashita -Parent) 'windower'   # (not $windower: PowerShell names ignore case, and it overwrote -Windower)
+    if (Test-Path "$wtest\plugins\LuaCore.dll") {   # (Windower's build through its own Lua, outside the game)
+        & .\test_wmodule.exe $wtest "$root\dll\ximap-$version-windower.dll" | Out-Null
         if ($LASTEXITCODE) { throw 'Windower module test failed (tests\test_wmodule.exe)' }
     }
     & .\test_gdip.exe | Out-Null                 # (the plugin's map built through gdiphook.h, against real GDI+)
