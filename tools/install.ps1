@@ -69,6 +69,7 @@ if (-not (Test-Path "$cfg\ximap") -and (Test-Path "$cfg\minimapnative")) {
 if ($Windower -eq '' -or $PSBoundParameters.ContainsKey('Ashita')) {
     $dest = Join-Path $Ashita 'addons\ximap'
     New-Item -ItemType Directory -Force -Path $dest | Out-Null
+    Remove-Item "$dest\mmn_*.lua" -ErrorAction SilentlyContinue   # (the modules' names before 0.30.8)
     Copy-Item "$root\addon\ximap\*.lua", "$root\addon\ximap\LICENSE-minimapcontrol.txt" $dest -Force
     Copy-Item "$root\dll\ximap-$version.dll" $dest -Force
     "ximap $version installed in $dest"
@@ -76,6 +77,7 @@ if ($Windower -eq '' -or $PSBoundParameters.ContainsKey('Ashita')) {
 if ($Windower -ne '') {                          # (Windower's: the files windower\MANIFEST lists, its DLL by version)
     $dest = Join-Path $Windower 'addons\ximap'
     New-Item -ItemType Directory -Force -Path $dest | Out-Null
+    Remove-Item "$dest\mmn_*.lua" -ErrorAction SilentlyContinue
     foreach ($p in Get-Content "$root\windower\MANIFEST") {
         if ($p.Trim() -ne '') { Copy-Item (Join-Path $root ($p.Trim() -replace '\{ver\}', $version)) $dest -Force }
     }

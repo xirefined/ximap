@@ -52,7 +52,7 @@ under it and its letters, each a texel into the one before.
 
 The game's own map screen keeps your marker where you were when it opened: the game sets it only then. With "Live
 position on the game's map" (`/xm`, Map; `/xm follow on | off`; on by default), while that screen is open the DLL
-sets it each frame as the game does (`mmn_map_follow`): the code that sets it is found once (`B9 ?? ?? ?? ?? E8 ?? ??
+sets it each frame as the game does (`xm_map_follow`): the code that sets it is found once (`B9 ?? ?? ?? ?? E8 ?? ??
 ?? ?? 85 C0 66 C7 86 74 06 00 00 9F 00`: the actors' object, the call for the player's actor; 0x48 on, the call for the
 player's map position), the map position written into the marker (+0x67A, +0x67C of the map object, for its map at
 +0xFC) and the facing into +0x688 (the actor's vtable 0x1C0, its +4). Nothing else of the screen's (its cursor, its
@@ -214,18 +214,18 @@ FFXiMain by pattern):
 
 ### The two loaders
 
-The logic is `addon\ximap\mmn_app.lua`, plain Lua 5.1 (Windower's): no ffi, struct or Ashita. Each loader gives it
-what only it can (`app.init(host)`): Ashita's `mmn_host_ashita.lua`, Windower's `windower\ximap\mmn_host_windower.lua`
-(events, settings, messages, paths, the DLL). The game is asked through `mmn_game.lua`, its memory read through the
-DLL (`mmn_mem_find`, `mmn_mem_read`; Windower's addons cannot read it), packets with `mmn_bytes.lua`.
+The logic is `addon\ximap\xm_app.lua`, plain Lua 5.1 (Windower's): no ffi, struct or Ashita. Each loader gives it
+what only it can (`app.init(host)`): Ashita's `xm_host_ashita.lua`, Windower's `windower\ximap\xm_host_windower.lua`
+(events, settings, messages, paths, the DLL). The game is asked through `xm_game.lua`, its memory read through the
+DLL (`xm_mem_find`, `xm_mem_read`; Windower's addons cannot read it), packets with `xm_bytes.lua`.
 
-The DLL's exports are declared once, in `mmn_cdef.lua`: Ashita's ffi reads the text; on Windower the DLL is a Lua C
+The DLL's exports are declared once, in `xm_cdef.lua`: Ashita's ffi reads the text; on Windower the DLL is a Lua C
 module (`ximap-<version>-windower.dll`, `dll\windower\lua_module.c`, linked against Windower's `LuaCore.dll` through
 an import library made from `luacore.def` at build time) whose one caller calls any export from a short signature
 made from its declaration (every argument four bytes, every result an int, an unsigned, a float or none). Buffers
 are its own, indexed from 0 as ffi's arrays. `tests\test_native.lua` checks each declaration against the C.
 
-The addon calls `mmn_alive` each frame: a DLL unheard for 30 frames (its addon stopped without its unload, as
+The addon calls `xm_alive` each frame: a DLL unheard for 30 frames (its addon stopped without its unload, as
 Ashita does on a Lua error) passes everything through until it is heard again.
 
 ## Build, install and release from source
@@ -316,8 +316,8 @@ DLL's). Rebuild, and replay the capture with `type=<type>` to compare with the g
 | `dll\replay.c`, `dll\build.sh` | the capture replay tool; the build |
 | `dll\gamemap.h`, `dll\memread.h`, `dll\gameconfig.h` | the game's own map; the game's memory and options read for the addon |
 | `dll\windower\` | Windower's build: the Lua module and its `LuaCore.dll` import list |
-| `addon\ximap\` | the addon: `ximap.lua` (Ashita's entry), `mmn_app.lua` (the shared logic: settings, each frame, commands), `mmn_host_ashita.lua` (Ashita's side), `mmn_game.lua`, `mmn_mem.lua`, `mmn_bytes.lua`, `mmn_cdef.lua` (the game, its memory, packets, the DLL's exports), `mmn_gamemap.lua` (the game's own map), `mmn_ui.lua` (settings window), `mmn_control.lua` (when the map shows: minimapcontrol's rules), `mmn_buttons.lua` (the zoom buttons: mouse and controller), `mmn_track.lua` (the tracked target), `mmn_plugin.lua` (the plugin's settings and commands) |
-| `windower\` | Windower's entry and side (`ximap\ximap.lua`, `ximap\mmn_host_windower.lua`), and `MANIFEST` (its files) |
+| `addon\ximap\` | the addon: `ximap.lua` (Ashita's entry), `xm_app.lua` (the shared logic: settings, each frame, commands), `xm_host_ashita.lua` (Ashita's side), `xm_game.lua`, `xm_mem.lua`, `xm_bytes.lua`, `xm_cdef.lua` (the game, its memory, packets, the DLL's exports), `xm_gamemap.lua` (the game's own map), `xm_ui.lua` (settings window), `xm_control.lua` (when the map shows: minimapcontrol's rules), `xm_buttons.lua` (the zoom buttons: mouse and controller), `xm_track.lua` (the tracked target), `xm_plugin.lua` (the plugin's settings and commands) |
+| `windower\` | Windower's entry and side (`ximap\ximap.lua`, `ximap\xm_host_windower.lua`), and `MANIFEST` (its files) |
 | `tools\install.ps1` | build, run the tests, install |
 | `tools\typecol.py`, `tools\font0.py`, `tools\spw2wav.py` | made `typecol.h` and `font0.h`; a game sound to WAV |
 | `tests\test_addon.lua` | the addon under a stand-in Ashita |

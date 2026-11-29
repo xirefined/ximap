@@ -239,23 +239,23 @@ int main(int argc, char **argv) {
     int (*status)(double *, int) = NULL;
     if (strcmp(argv[3], "-")) {
         HMODULE m = LoadLibraryA(argv[3]);
-        int (*install)(void *) = m ? (void *)GetProcAddress(m, "mmn_install") : NULL;
-        void (*config)(int, float, float, const char *) = m ? (void *)GetProcAddress(m, "mmn_config") : NULL;
-        status = m ? (void *)GetProcAddress(m, "mmn_status") : NULL;
+        int (*install)(void *) = m ? (void *)GetProcAddress(m, "xm_install") : NULL;
+        void (*config)(int, float, float, const char *) = m ? (void *)GetProcAddress(m, "xm_config") : NULL;
+        status = m ? (void *)GetProcAddress(m, "xm_status") : NULL;
         if (!install || install(dev) != 0) { printf("ximap did not install\n"); return 2; }
         float pad = 8, alpha = 1; char title[32] = "Map";
         for (int a = 4; a < argc; a++) {
             char k[32], v[64];
             if (sscanf(argv[a], "%31[^=]=%63s", k, v) != 2) continue;
             if (!strcmp(k, "pad")) pad = (float)atof(v);
-            float pp[5]; void (*pads)(float, float, float, float, float) = (void *)GetProcAddress(m, "mmn_pads");   /* pads=l,t,r,b,under */
+            float pp[5]; void (*pads)(float, float, float, float, float) = (void *)GetProcAddress(m, "xm_pads");   /* pads=l,t,r,b,under */
             if (!strcmp(k, "pads") && pads && sscanf(v, "%f,%f,%f,%f,%f", &pp[0], &pp[1], &pp[2], &pp[3], &pp[4]) == 5) pads(pp[0], pp[1], pp[2], pp[3], pp[4]);
             if (!strcmp(k, "alpha")) alpha = (float)atof(v);
             if (!strcmp(k, "title")) snprintf(title, sizeof title, "%s", strcmp(v, "-") ? v : "");
         }
         config(1, pad, alpha, title);
-        void (*layout)(float, float, float) = (void *)GetProcAddress(m, "mmn_layout");
-        void (*style)(float, DWORD, float, float) = (void *)GetProcAddress(m, "mmn_style");
+        void (*layout)(float, float, float) = (void *)GetProcAddress(m, "xm_layout");
+        void (*style)(float, DWORD, float, float) = (void *)GetProcAddress(m, "xm_style");
         float lx = 0, ly = 0, ls = 0, lh = 0, rad = 0, bw = 1, vig = 0; DWORD bc = 0;
         for (int a = 4; a < argc; a++) {
             char k[32], v[64];
@@ -270,77 +270,77 @@ int main(int argc, char **argv) {
             if (!strcmp(k, "vignette")) vig = (float)atof(v);
         }
         /* the window pieces from the game's files: dat=<the game's folder> (where ROM is); type=1..8 the window type */
-        unsigned (*datload)(const char *, int *) = (void *)GetProcAddress(m, "mmn_dat_load");
-        void (*wtype)(int) = (void *)GetProcAddress(m, "mmn_window_type");
+        unsigned (*datload)(const char *, int *) = (void *)GetProcAddress(m, "xm_dat_load");
+        void (*wtype)(int) = (void *)GetProcAddress(m, "xm_window_type");
         const char *ffxi = getenv("MMN_FFXI") ? getenv("MMN_FFXI") : "";   /* (the game's folder: MMN_FFXI, or dat=) */
         for (int a = 4; a < argc; a++) if (!strncmp(argv[a], "dat=", 4)) ffxi = argv[a] + 4;
         if (datload) { int sh = 0; unsigned mask = datload(ffxi, &sh); printf("game files: window pieces %08x, sheets %x\n", mask, sh); }
         for (int a = 4; a < argc; a++) if (!strncmp(argv[a], "type=", 5) && wtype) wtype(atoi(argv[a] + 5));
-        void (*findtype)(int) = (void *)GetProcAddress(m, "mmn_test_find_type");
+        void (*findtype)(int) = (void *)GetProcAddress(m, "xm_test_find_type");
         for (int a = 4; a < argc; a++) if (!strcmp(argv[a], "nofind") && findtype) findtype(0);   /* the type= one, whatever the capture's */
-        void (*turnf)(int) = (void *)GetProcAddress(m, "mmn_turn");
+        void (*turnf)(int) = (void *)GetProcAddress(m, "xm_turn");
         for (int a = 4; a < argc; a++) if (!strcmp(argv[a], "camera") && turnf) turnf(1);   /* the map turned to the camera */
-        void (*buttons)(int, int, int) = (void *)GetProcAddress(m, "mmn_buttons");
+        void (*buttons)(int, int, int) = (void *)GetProcAddress(m, "xm_buttons");
         for (int a = 4; a < argc; a++) {                  /* the zoom buttons: off, or one hovered or pressed */
             if (!strcmp(argv[a], "nobuttons") && buttons) buttons(0, -1, -1);
-            void (*repl)(int, int) = (void *)GetProcAddress(m, "mmn_replace");
+            void (*repl)(int, int) = (void *)GetProcAddress(m, "xm_replace");
             if (!strcmp(argv[a], "replace") && repl) repl(1, 1);              /* the game's compass replaced */
-            void (*effect)(int, int) = (void *)GetProcAddress(m, "mmn_effect");
-            void (*teffect)(float) = (void *)GetProcAddress(m, "mmn_test_effect");
+            void (*effect)(int, int) = (void *)GetProcAddress(m, "xm_effect");
+            void (*teffect)(float) = (void *)GetProcAddress(m, "xm_test_effect");
             float en; int ew;                                                 /* the Window Effect at step n, opening (1) or closing (0) */
             if (sscanf(argv[a], "effect=%f,%d", &en, &ew) == 2 && effect && teffect) { effect(1, ew); teffect(en); }
-            void (*zname)(const char *) = (void *)GetProcAddress(m, "mmn_zone_name");
+            void (*zname)(const char *) = (void *)GetProcAddress(m, "xm_zone_name");
             if (!strncmp(argv[a], "zone=", 5) && zname) {                     /* the zone's name above the map (_ for spaces) */
                 static char zn[64]; snprintf(zn, sizeof zn, "%s", argv[a] + 5);
                 for (char *c = zn; *c; c++) if (*c == '_') *c = ' ';
                 zname(zn);
             }
-            void (*zpad)(float) = (void *)GetProcAddress(m, "mmn_zone_pad");
+            void (*zpad)(float) = (void *)GetProcAddress(m, "xm_zone_pad");
             if (!strncmp(argv[a], "zonepad=", 8) && zpad) zpad((float)atof(argv[a] + 8));   /* the zone's name's padding */
-            void (*newsf)(int, float, float) = (void *)GetProcAddress(m, "mmn_compass");
+            void (*newsf)(int, float, float) = (void *)GetProcAddress(m, "xm_compass");
             int lon; float lk; if (newsf && sscanf(argv[a], "letters=%d,%f", &lon, &lk) == 2) newsf(lon, lk, 1);   /* the compass's letters */
-            void (*bigf)(int, float, float, float, float, float, float) = (void *)GetProcAddress(m, "mmn_big");
+            void (*bigf)(int, float, float, float, float, float, float) = (void *)GetProcAddress(m, "xm_big");
             float bv[5]; if (bigf && sscanf(argv[a], "bigview=%f,%f,%f,%f,%f", &bv[0], &bv[1], &bv[2], &bv[3], &bv[4]) == 5) {
                 bigf(1, bv[0], bv[1], bv[2], bv[3], bv[4], 0);
-                void (*gridf)(int) = (void *)GetProcAddress(m, "mmn_big_grid"); if (gridf) gridf(1);   /* (with its grid) */
-                void (*turnf)(int) = (void *)GetProcAddress(m, "mmn_big_turn");
+                void (*gridf)(int) = (void *)GetProcAddress(m, "xm_big_grid"); if (gridf) gridf(1);   /* (with its grid) */
+                void (*turnf)(int) = (void *)GetProcAddress(m, "xm_big_turn");
                 for (int b = 4; b < argc; b++) if (!strcmp(argv[b], "bigturn") && turnf) turnf(1);   /* (turned with the camera) */
-                void (*stf)(int, int, float) = (void *)GetProcAddress(m, "mmn_big_style");
+                void (*stf)(int, int, float) = (void *)GetProcAddress(m, "xm_big_style");
                 for (int b = 4; b < argc; b++) { int bs, bb; float bv; if (stf && sscanf(argv[b], "bigstyle=%d,%d,%f", &bs, &bb, &bv) == 3) stf(bs, bb, bv); }   /* (band: 0 dark, 1 parchment; border; vignette) */
-                void (*camf)(float) = (void *)GetProcAddress(m, "mmn_test_camera");
+                void (*camf)(float) = (void *)GetProcAddress(m, "xm_test_camera");
                 for (int b = 4; b < argc; b++) if (!strncmp(argv[b], "camera=", 7) && camf) camf((float)atof(argv[b] + 7));   /* (its facing, degrees) */
             }
-            void (*wxf)(int) = (void *)GetProcAddress(m, "mmn_test_weather"); int wxn;
+            void (*wxf)(int) = (void *)GetProcAddress(m, "xm_test_weather"); int wxn;
             if (wxf && sscanf(argv[a], "weather=%d", &wxn) == 1) wxf(wxn);   /* the weather's icon as if read (0-7) */
-            void (*zf)(float, float, float) = (void *)GetProcAddress(m, "mmn_zooms"); float zz[3];   /* zooms=<small>,<big>,<the plugin's> */
+            void (*zf)(float, float, float) = (void *)GetProcAddress(m, "xm_zooms"); float zz[3];   /* zooms=<small>,<big>,<the plugin's> */
             if (zf && sscanf(argv[a], "zooms=%f,%f,%f", &zz[0], &zz[1], &zz[2]) == 3) zf(zz[0], zz[1], zz[2]);
-            void (*hdpf)(const char *) = (void *)GetProcAddress(m, "mmn_hd_pack");
+            void (*hdpf)(const char *) = (void *)GetProcAddress(m, "xm_hd_pack");
             if (hdpf && !strncmp(argv[a], "hdpack=", 7)) hdpf(argv[a] + 7);   /* hdui's pack, for the HD markers on the screen */
-            void (*paf)(int) = (void *)GetProcAddress(m, "mmn_player_arrow");
+            void (*paf)(int) = (void *)GetProcAddress(m, "xm_player_arrow");
             if (paf && !strcmp(argv[a], "gamearrow")) paf(1);   /* my arrow as the game's map screen's */
-            void (*kindf)(int, DWORD, DWORD, DWORD) = (void *)GetProcAddress(m, "mmn_dot_kinds");
+            void (*kindf)(int, DWORD, DWORD, DWORD) = (void *)GetProcAddress(m, "xm_dot_kinds");
             unsigned km, kn, kp; if (kindf && sscanf(argv[a], "orbs=%x,%x,%x", &km, &kn, &kp) == 3) kindf(1, km, kn, kp);   /* the game's orbs for the dots */
-            void (*moonf)(int, int, int) = (void *)GetProcAddress(m, "mmn_moon");
+            void (*moonf)(int, int, int) = (void *)GetProcAddress(m, "xm_moon");
             int mp, mw; if (moonf && sscanf(argv[a], "moon=%d,%d", &mp, &mw) == 2) moonf(1, mp, mw);   /* the moon: how full, waxing */
-            void (*marks)(float, float, float) = (void *)GetProcAddress(m, "mmn_marks");
+            void (*marks)(float, float, float) = (void *)GetProcAddress(m, "xm_marks");
             float mk[3]; if (marks && sscanf(argv[a], "marks=%f,%f,%f", &mk[0], &mk[1], &mk[2]) == 3) marks(mk[0], mk[1], mk[2]);   /* dots' size, outline, arrow's size */
-            void (*zwrap)(int) = (void *)GetProcAddress(m, "mmn_zone_wrap");
+            void (*zwrap)(int) = (void *)GetProcAddress(m, "xm_zone_wrap");
             if (!strcmp(argv[a], "zonewrap") && zwrap) zwrap(1);                 /* the zone's name wrapped when too long */
-            void (*labelon)(int) = (void *)GetProcAddress(m, "mmn_label");
+            void (*labelon)(int) = (void *)GetProcAddress(m, "xm_label");
             if (!strcmp(argv[a], "nolabel") && labelon) labelon(0);           /* no time or place in the window */
-            void (*tsize)(float) = (void *)GetProcAddress(m, "mmn_text_size");
+            void (*tsize)(float) = (void *)GetProcAddress(m, "xm_text_size");
             if (!strncmp(argv[a], "text=", 5) && tsize) tsize((float)atof(argv[a] + 5));   /* the window's text size */
-            void (*walpha)(float) = (void *)GetProcAddress(m, "mmn_window_alpha");
+            void (*walpha)(float) = (void *)GetProcAddress(m, "xm_window_alpha");
             if (!strncmp(argv[a], "frame=", 6) && walpha) walpha((float)atof(argv[a] + 6));   /* the window's own opacity */
-            void (*tcmp)(float, float) = (void *)GetProcAddress(m, "mmn_test_compass");
+            void (*tcmp)(float, float) = (void *)GetProcAddress(m, "xm_test_compass");
             float ccx, ccy; if (sscanf(argv[a], "compass=%f,%f", &ccx, &ccy) == 2 && tcmp) tcmp(ccx, ccy);   /* (as if seen there) */
             if (!strncmp(argv[a], "hover=", 6) && buttons) buttons(1, atoi(argv[a] + 6), -1);
             if (!strncmp(argv[a], "press=", 6) && buttons) buttons(1, -1, atoi(argv[a] + 6));
-            void (*cursor)(int) = (void *)GetProcAddress(m, "mmn_button_cursor");
+            void (*cursor)(int) = (void *)GetProcAddress(m, "xm_button_cursor");
             if (!strncmp(argv[a], "cursor=", 7) && cursor) { cursor(atoi(argv[a] + 7)); if (buttons) buttons(1, atoi(argv[a] + 7), -1); }   /* (the controller's) */
         }
         if (layout) layout(lx, ly, ls);
-        void (*lheight)(float) = (void *)GetProcAddress(m, "mmn_layout_height");
+        void (*lheight)(float) = (void *)GetProcAddress(m, "xm_layout_height");
         if (lheight) lheight(lh);
         if (style) style(rad, bc, bw, vig);
     }
@@ -355,16 +355,16 @@ int main(int argc, char **argv) {
     } }
     /* "restack": as if hdui had been above a while, so ximap goes above it again at the first frame's end */
     for (int a = 4; a < argc; a++) if (!strcmp(argv[a], "restack") && strcmp(argv[3], "-")) {
-        void (*trs)(void) = (void *)GetProcAddress(GetModuleHandleA(argv[3]), "mmn_test_restack");
+        void (*trs)(void) = (void *)GetProcAddress(GetModuleHandleA(argv[3]), "xm_test_restack");
         if (trs) trs();
     }
     /* "reload": ximap unloaded and loaded again, as the addon does (after hdui with hduiafter: it stays in
      * hdui's chain passing through, and installs once more on top) */
     for (int a = 4; a < argc; a++) if (!strcmp(argv[a], "reload") && strcmp(argv[3], "-")) {
         HMODULE m = LoadLibraryA(argv[3]);
-        int (*uninstall)(void) = (void *)GetProcAddress(m, "mmn_uninstall");
-        int (*install)(void *) = (void *)GetProcAddress(m, "mmn_install");
-        unsigned (*datload)(const char *, int *) = (void *)GetProcAddress(m, "mmn_dat_load");
+        int (*uninstall)(void) = (void *)GetProcAddress(m, "xm_uninstall");
+        int (*install)(void *) = (void *)GetProcAddress(m, "xm_install");
+        unsigned (*datload)(const char *, int *) = (void *)GetProcAddress(m, "xm_dat_load");
         int u = uninstall(), i = install(dev);
         const char *ffxi = getenv("MMN_FFXI") ? getenv("MMN_FFXI") : "";   /* (the game's folder: MMN_FFXI, or dat=) */
         for (int b = 4; b < argc; b++) if (!strncmp(argv[b], "dat=", 4)) ffxi = argv[b] + 4;
@@ -374,7 +374,7 @@ int main(int argc, char **argv) {
     /* "zoomlag": the plugin told a new zoom as the big map opens, drawing at its old one a few frames: the ratios by
      * what it draws */
     for (int a = 4; a < argc; a++) if (!strcmp(argv[a], "zoomlag") && strcmp(argv[3], "-")) {
-        void (*tz)(float, float, float, float, float *) = (void *)GetProcAddress(GetModuleHandleA(argv[3]), "mmn_test_zooms");
+        void (*tz)(float, float, float, float, float *) = (void *)GetProcAddress(GetModuleHandleA(argv[3]), "xm_test_zooms");
         float o[2], k1[2], k2[2], k3[2];
         for (int i = 0; i < 3; i++) tz(0.4f, 2, 1, 2, o);         /* (closed: the plugin at the small map's zoom, 2) */
         tz(0.4f, 2, 1, 1, k1); tz(0.4f, 2, 1, 1, k2);             /* (opened: told 1, still drawing at 2) */
@@ -385,7 +385,7 @@ int main(int argc, char **argv) {
      * hide on */
     for (int a = 4; a < argc; a++) { float zx, zy; if (sscanf(argv[a], "zoning=%f,%f", &zx, &zy) == 2 && strcmp(argv[3], "-")) {
         HMODULE m = GetModuleHandleA(argv[3]);
-        void (*tc)(float, float) = (void *)GetProcAddress(m, "mmn_test_compass"); void (*zo)(int) = (void *)GetProcAddress(m, "mmn_zoning");
+        void (*tc)(float, float) = (void *)GetProcAddress(m, "xm_test_compass"); void (*zo)(int) = (void *)GetProcAddress(m, "xm_zoning");
         if (tc && zo) { tc(zx, zy); zo(1); }
     } }
     /* "churn=<n>" / "churnstay=<n>": reloads with a hook over ours, gone again or staying (it passes calls on) */
@@ -393,9 +393,9 @@ int main(int argc, char **argv) {
         if (sscanf(argv[a], "churnproto=%d", &n) == 1) { stay = 1; g_fake_proto = 1; }
         else if (sscanf(argv[a], "churn=%d", &n) != 1 && (stay = sscanf(argv[a], "churnstay=%d", &n) == 1) == 0) continue;
         HMODULE m = LoadLibraryA(argv[3]);
-        int (*uninstall)(void) = (void *)GetProcAddress(m, "mmn_uninstall");
-        int (*install)(void *) = (void *)GetProcAddress(m, "mmn_install");
-        void (*hops)(int *) = (void *)GetProcAddress(m, "mmn_hops");
+        int (*uninstall)(void) = (void *)GetProcAddress(m, "xm_uninstall");
+        int (*install)(void *) = (void *)GetProcAddress(m, "xm_install");
+        void (*hops)(int *) = (void *)GetProcAddress(m, "xm_hops");
         void **vt = *(void ***)dev; DWORD old;
         int slot = offsetof(IDirect3DDevice8Vtbl, DrawPrimitiveUP) / sizeof(void *);
         int u = 0, i = 0;
@@ -455,20 +455,20 @@ int main(int argc, char **argv) {
     for (int a = 4; a < argc; a++) if (sscanf(argv[a], "target=%f,%f,%f", &gdu, &gdv, &gk) >= 2) tgt = 1;
     HMODULE mm = strcmp(argv[3], "-") ? GetModuleHandleA(argv[3]) : NULL;
     if (mm == NULL && strcmp(argv[3], "-")) mm = LoadLibraryA(argv[3]);
-    void (*trackf)(int, float, float, DWORD) = mm ? (void *)GetProcAddress(mm, "mmn_track") : NULL;
-    void (*targetf)(int, float, float, float) = mm ? (void *)GetProcAddress(mm, "mmn_target") : NULL;
-    int (*mapptf)(double *, int) = mm ? (void *)GetProcAddress(mm, "mmn_map_point") : NULL;
-    void (*namef)(const char *) = mm ? (void *)GetProcAddress(mm, "mmn_track_name") : NULL;
+    void (*trackf)(int, float, float, DWORD) = mm ? (void *)GetProcAddress(mm, "xm_track") : NULL;
+    void (*targetf)(int, float, float, float) = mm ? (void *)GetProcAddress(mm, "xm_target") : NULL;
+    int (*mapptf)(double *, int) = mm ? (void *)GetProcAddress(mm, "xm_map_point") : NULL;
+    void (*namef)(const char *) = mm ? (void *)GetProcAddress(mm, "xm_track_name") : NULL;
     int empty = 0;
-    void (*coverf)(float, float, float, float) = mm ? (void *)GetProcAddress(mm, "mmn_test_cover") : NULL;
+    void (*coverf)(float, float, float, float) = mm ? (void *)GetProcAddress(mm, "xm_test_cover") : NULL;
     for (int a = 4; a < argc; a++) { float c[4];
         if (sscanf(argv[a], "cover=%f,%f,%f,%f", &c[0], &c[1], &c[2], &c[3]) == 4 && coverf) coverf(c[0], c[1], c[2], c[3]); }
-    void (*emptyf)(int, float, float, float, int) = mm ? (void *)GetProcAddress(mm, "mmn_empty") : NULL;
+    void (*emptyf)(int, float, float, float, int) = mm ? (void *)GetProcAddress(mm, "xm_empty") : NULL;
     for (int a = 4; a < argc; a++) { float ex, ey, eh; char et[8] = "";
         if (sscanf(argv[a], "empty=%f,%f,%f,%7s", &ex, &ey, &eh, et) >= 3) { empty = 1; if (emptyf) emptyf(1, ex, ey, eh * 0.01745329f, !strcmp(et, "turn")); } }
     /* edot=<x>,<y>,<kind>: an entity on the empty map at x, y yalms (kind 0 monster, 1 NPC, 2 player); up to 16 (its map
      * point as the addon gives it: x / 20, -y / 20, the DLL's EMP_CELL) */
-    void (*edotsf)(int, const float *, const int *, float, float, float) = mm ? (void *)GetProcAddress(mm, "mmn_empty_dots") : NULL;
+    void (*edotsf)(int, const float *, const int *, float, float, float) = mm ? (void *)GetProcAddress(mm, "xm_empty_dots") : NULL;
     { float euv[32]; int ek[16], ne = 0;
       for (int a = 4; a < argc && ne < 16; a++) { float x, y; int k;
           if (sscanf(argv[a], "edot=%f,%f,%d", &x, &y, &k) == 3) { euv[2 * ne] = x / 20; euv[2 * ne + 1] = -y / 20; ek[ne++] = k; } }
@@ -477,14 +477,14 @@ int main(int argc, char **argv) {
      * that far from the map point under the player; up to 8 */
     float pdu[8], pdv[8]; int picon[8], npt = 0;
     for (int a = 4; a < argc && npt < 8; a++) if (sscanf(argv[a], "point=%f,%f,%d", &pdu[npt], &pdv[npt], &picon[npt]) == 3) npt++;
-    void (*ptsf)(int, const float *, const int *, float) = mm ? (void *)GetProcAddress(mm, "mmn_points") : NULL;
+    void (*ptsf)(int, const float *, const int *, float) = mm ? (void *)GetProcAddress(mm, "xm_points") : NULL;
     for (int a = 4; a < argc; a++) if (!strncmp(argv[a], "name=", 5) && namef) {   /* the tracked target's name (_ for spaces) */
         static char nm[64]; snprintf(nm, sizeof nm, "%s", argv[a] + 5);
         for (char *c = nm; *c; c++) if (*c == '_') *c = ' ';
         namef(nm);
     }
     /* label=<text>,<orb>: a line as if read from under the game's compass (_ for spaces) */
-    void (*labelf)(const char *, int) = mm ? (void *)GetProcAddress(mm, "mmn_test_label") : NULL;
+    void (*labelf)(const char *, int) = mm ? (void *)GetProcAddress(mm, "xm_test_label") : NULL;
     for (int a = 4; a < argc; a++) if (!strncmp(argv[a], "label=", 6) && labelf) {
         static char lt[64]; int orb = -1; snprintf(lt, sizeof lt, "%s", argv[a] + 6);
         char *c = strrchr(lt, ','); if (c) { orb = atoi(c + 1); *c = 0; }
@@ -496,8 +496,8 @@ int main(int argc, char **argv) {
     if (passes < 3) passes = 3;
     int at = 0;                                  /* at=<n>: the last pass plays on through the capture's frames to its n-th */
     for (int a = 4; a < argc; a++) if (!strncmp(argv[a], "at=", 3)) at = atoi(argv[a] + 3);
-    void (*proff)(int) = strcmp(argv[3], "-") ? (void *)GetProcAddress(GetModuleHandleA(argv[3]), "mmn_prof") : NULL;
-    int (*profr)(double *, int) = strcmp(argv[3], "-") ? (void *)GetProcAddress(GetModuleHandleA(argv[3]), "mmn_prof_read") : NULL;
+    void (*proff)(int) = strcmp(argv[3], "-") ? (void *)GetProcAddress(GetModuleHandleA(argv[3]), "xm_prof") : NULL;
+    int (*profr)(double *, int) = strcmp(argv[3], "-") ? (void *)GetProcAddress(GetModuleHandleA(argv[3]), "xm_prof_read") : NULL;
     LARGE_INTEGER qf, q0, q1; QueryPerformanceFrequency(&qf);
     for (int pass = 0; pass < passes; pass++) {
         if (pass == 2) { QueryPerformanceCounter(&q0); if (prof && proff) proff(1); }   /* (from the third: textures made, the map held) */
@@ -605,20 +605,20 @@ int main(int argc, char **argv) {
     if (status) {
         double c[3] = { 0, 0, -12345 };                  /* (room for 2: the third must be left alone) */
         status(c, 2);
-        if (c[2] != -12345) { printf("FAIL: mmn_status wrote past the room it was given\n"); return 3; }
+        if (c[2] != -12345) { printf("FAIL: xm_status wrote past the room it was given\n"); return 3; }
         double s[20]; status(s, 20);
         printf("textures found %#x (all: 0xffff), map %g,%g..%g,%g, canvas %gx%g, frames %g, replayed %g, held %g, windows %g\n",
                (int)s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7], s[8], s[9], s[10]);
         printf("window: type %d, pieces read %08lx, sheets %#x\n", (int)s[13], (unsigned long)s[14], (int)s[15]);
         /* (one line for tests/test_layout.py: the window, the map, the buttons, all in canvas texels) */
         HMODULE mm2 = GetModuleHandleA(argv[3]);
-        int (*placed)(double *, int) = (void *)GetProcAddress(mm2, "mmn_placed");
-        int (*brects)(double *, int) = (void *)GetProcAddress(mm2, "mmn_button_rects");
-        float (*cseen)(void) = (void *)GetProcAddress(mm2, "mmn_compass_seen");
+        int (*placed)(double *, int) = (void *)GetProcAddress(mm2, "xm_placed");
+        int (*brects)(double *, int) = (void *)GetProcAddress(mm2, "xm_button_rects");
+        float (*cseen)(void) = (void *)GetProcAddress(mm2, "xm_compass_seen");
         if (cseen) printf("compass seen %.3f\n", cseen());
-        void (*cat)(float *) = (void *)GetProcAddress(GetModuleHandleA(argv[3]), "mmn_compass_at");
+        void (*cat)(float *) = (void *)GetProcAddress(GetModuleHandleA(argv[3]), "xm_compass_at");
         if (cat) { float c[2]; cat(c); printf("compass at %.2f %.2f\n", c[0], c[1]); }
-        int (*einfo)(double *, int) = (void *)GetProcAddress(mm2, "mmn_effect_info");
+        int (*einfo)(double *, int) = (void *)GetProcAddress(mm2, "xm_effect_info");
         if (einfo) { double e[7] = { 0 }; einfo(e, 7); printf("EFFECT n %g timed %g hdui %g rate %g\n", e[0], e[1], e[5], e[6]); }
         double pl[4] = { 0 }, br[9] = { 0 };
         if (placed) placed(pl, 4);
@@ -626,11 +626,11 @@ int main(int argc, char **argv) {
         double kx = s[11] > 0 && s[5] > 0 ? s[11] / s[5] : 1, ky = s[12] > 0 && s[6] > 0 ? s[12] / s[6] : 1;
         printf("LAYOUT window %.2f %.2f %.2f %.2f map %.2f %.2f %.2f buttons %.2f %.2f %.2f %.2f shown %d windows %g mapheight %.2f\n",
                s[16], s[17], s[18], s[19], pl[0], pl[1], pl[2], br[0] / kx, br[1] / ky, br[6] / kx, br[7] / ky, (int)br[8], s[10], pl[3]);
-        int (*lread)(char *, int) = (void *)GetProcAddress(GetModuleHandleA(argv[3]), "mmn_label_read");
+        int (*lread)(char *, int) = (void *)GetProcAddress(GetModuleHandleA(argv[3]), "xm_label_read");
         if (lread) { char lt[64]; int orb = lread(lt, sizeof lt); printf("the line under the compass: \"%s\", orb %d\n", lt, orb); }
-        int (*minef)(void) = (void *)GetProcAddress(GetModuleHandleA(argv[3]), "mmn_marks_mine");
+        int (*minef)(void) = (void *)GetProcAddress(GetModuleHandleA(argv[3]), "xm_marks_mine");
         if (minef) printf("MINE %d\n", minef());   /* (the mark taken for my arrow, the last map drawn; -1 none) */
-        int (*hdr)(void) = (void *)GetProcAddress(GetModuleHandleA(argv[3]), "mmn_hd_read");
+        int (*hdr)(void) = (void *)GetProcAddress(GetModuleHandleA(argv[3]), "xm_hd_read");
         if (hdr) printf("HDREAD %x\n", hdr());
         if (mapptf) { double mp[4] = { 0 }; mapptf(mp, 4); printf("MAPPOINT %d %.5f %.5f\n", (int)mp[0], mp[1], mp[2]); }
     }

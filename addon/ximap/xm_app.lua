@@ -2,16 +2,16 @@
 * ximap - its logic, shared by both loaders (Ashita: ximap.lua; Windower: windower/ximap/ximap.lua): the settings,
 * the map each frame (the plugin's, or the game's own), its window, the rules for showing it, the commands. What only a
 * loader can do (its events, settings file, messages, the DLL, paths) comes from it through app.init(host); the game
-* through mmn_game, its memory through mmn_mem. Plain Lua 5.1 (Windower's): no ffi, struct or Ashita's common here.
+* through xm_game, its memory through xm_mem. Plain Lua 5.1 (Windower's): no ffi, struct or Ashita's common here.
 --]]
 
 local bit      = require 'bit';
-local game     = require 'mmn_game';
-local bytes    = require 'mmn_bytes';
-local control  = require 'mmn_control';
-local buttons  = require 'mmn_buttons';
-local track    = require 'mmn_track';
-local gamemap  = require 'mmn_gamemap';
+local game     = require 'xm_game';
+local bytes    = require 'xm_bytes';
+local control  = require 'xm_control';
+local buttons  = require 'xm_buttons';
+local track    = require 'xm_track';
+local gamemap  = require 'xm_gamemap';
 
 local app = {};
 
@@ -204,7 +204,7 @@ local function exists(p) local f = p and p ~= '' and io.open(p, 'rb'); if (f) th
 local function read_status()
     if (lib == nil) then return; end
     local o = B.status;
-    lib.mmn_status(o, 16);                       -- (it writes no more than the room it is given)
+    lib.xm_status(o, 16);                       -- (it writes no more than the room it is given)
     st.map, st.cw, st.ch, st.bw, st.bh, st.type = use_plugin() and o[3] > o[1], o[5], o[6], o[11], o[12], o[13];
 end
 local function k() return (st.cw > 0 and st.bw > 0) and st.bw / st.cw or 3.8; end
@@ -287,7 +287,7 @@ local function trusts_update()
         end
     end
     local rgb = hex_color(s.trust_color) or 0xFFB4F0F0;
-    lib.mmn_trusts(s.trust_dots ~= false and 1 or 0, bit.band(rgb, 0xffffff), (s.opacity and s.opacity.trusts) or 1, n, trust_uv);
+    lib.xm_trusts(s.trust_dots ~= false and 1 or 0, bit.band(rgb, 0xffffff), (s.opacity and s.opacity.trusts) or 1, n, trust_uv);
 end
 local function empty_dots()
     empty_find(game.me());
@@ -311,7 +311,7 @@ local function empty_dots()
             n = n + 1;
         end
     end
-    lib.mmn_empty_dots(n, ed_uv, ed_kind, kind_a('monsters', o.monsters), kind_a('npcs', o.npcs), kind_a('players', o.players));
+    lib.xm_empty_dots(n, ed_uv, ed_kind, kind_a('monsters', o.monsters), kind_a('npcs', o.npcs), kind_a('players', o.players));
 end
 -- logged out: the title screen, the character list, the character creator. The zone left, the plugin's "no map" and (there)
 -- no compass looked like a zone without a map, and its empty window stayed up. (Between zones the status is not 0.)
@@ -321,14 +321,14 @@ end
 -- leaving does not count
 local trip, trip_at = nil, 0;
 local function arriving()
-    if (trip == 'in' and (lib.mmn_compass_seen() > 0.5 or os.clock() - trip_at > 30)) then trip = nil; end
+    if (trip == 'in' and (lib.xm_compass_seen() > 0.5 or os.clock() - trip_at > 30)) then trip = nil; end
     if (trip == 'leaving' and os.clock() - trip_at > 60) then trip = nil; end   -- (a zone change that never came)
     return trip ~= nil;
 end
 local function login_status() return game.login(); end
 local is_out, loading = false, false;            -- (looked at as each scene begins, and in present)
 local function logged_out() return is_out; end
-local function look_login() local ok, n = pcall(login_status); if (ok and n == 0 and not is_out) then lib.mmn_zoning(0); end is_out = ok and n == 0; loading = ok and n == 1; lib.mmn_black((is_out or loading) and 1 or 0); end
+local function look_login() local ok, n = pcall(login_status); if (ok and n == 0 and not is_out) then lib.xm_zoning(0); end is_out = ok and n == 0; loading = ok and n == 1; lib.xm_black((is_out or loading) and 1 or 0); end
 -- (B.gm: the game's map's answers from the DLL)
 local GRID_FIT = { a = 1 / EMPTY_CELL, b = 0, c = -1 / EMPTY_CELL, d = 0 };   -- (the grid's: u = x / it, v = -y / it)
 local function has_key(id) return game.key_item(id) == true; end
@@ -338,7 +338,7 @@ local function empty_update()
     st.empty = want and os.clock() - nomap_since > 0.5;
     -- (the game's own map, if it has one here and you hold it: its fit; else the grid's)
     local g = st.empty and s.game_map ~= false and gamemap.update(lib, B.gm, st.ffxi, has_key) or nil;
-    if (g ~= nil) then lib.mmn_gm(1, g.u, g.v, g.k); else lib.mmn_gm(0, 0, 0, 0); end
+    if (g ~= nil) then lib.xm_gm(1, g.u, g.v, g.k); else lib.xm_gm(0, 0, 0, 0); end
     track.exact = g and g.fit or st.empty and GRID_FIT or nil;
     if (st.empty) then empty_dots(); end
     local x, y, h = 0, 0, 0;
@@ -346,8 +346,8 @@ local function empty_update()
         local me = game.me();
         if (me ~= nil) then x, y = game.pos(me); h = game.heading(me); end
     end
-    lib.mmn_empty(st.empty and 1 or 0, x or 0, y or 0, h or 0, s.turn == 'me' and 1 or 0);
-    lib.mmn_empty_alpha((s.opacity and s.opacity.map) or 1, (s.opacity and s.opacity.arrow) or 1);   -- (the map opacity: the plugin applies it to its map, ximap to its own)
+    lib.xm_empty(st.empty and 1 or 0, x or 0, y or 0, h or 0, s.turn == 'me' and 1 or 0);
+    lib.xm_empty_alpha((s.opacity and s.opacity.map) or 1, (s.opacity and s.opacity.arrow) or 1);   -- (the map opacity: the plugin applies it to its map, ximap to its own)
 end
 local function zooms()
     local zs = tonumber(zone and s.zoom[tostring(zone)]) or tonumber(s.default_zoom) or 1;
@@ -357,29 +357,29 @@ end
 local function sync_zoom()
     local zs, zb, zp = zooms();
     if (use_plugin() and (sent_zoom == nil or math.abs(sent_zoom - zp) > 0.004)) then plugin.command(('/minimap zoom %.2f'):format(zp)); sent_zoom = zp; end
-    lib.mmn_view_zoom(zp / zs); lib.mmn_zooms(zs, zb, zp);
+    lib.xm_view_zoom(zp / zs); lib.xm_zooms(zs, zb, zp);
     if (big_shown() and st.cw > 0) then
         local bx, by, bs = big_box();
-        lib.mmn_big(1, bx, by, bs, zp / zb, s.big_opacity or 0.85, 0); lib.mmn_big_grid(s.big_grid ~= false and 1 or 0); lib.mmn_big_turn(s.big_turn == 'camera' and 1 or 0);
-        lib.mmn_big_style(s.big_band == 'dark' and 0 or 1, s.big_band_border ~= false and 1 or 0, s.big_vignette or 0);
-        lib.mmn_big_marks(s.big_dot_size or 1, (s.big_dot_outline or 0) > 0 and OUTLINE or 0, s.big_arrow_size or 1);
-        lib.mmn_big_points(s.big_points_size or 1);
-    else lib.mmn_big(0, 0, 0, 0, 1, 1, 0); end
+        lib.xm_big(1, bx, by, bs, zp / zb, s.big_opacity or 0.85, 0); lib.xm_big_grid(s.big_grid ~= false and 1 or 0); lib.xm_big_turn(s.big_turn == 'camera' and 1 or 0);
+        lib.xm_big_style(s.big_band == 'dark' and 0 or 1, s.big_band_border ~= false and 1 or 0, s.big_vignette or 0);
+        lib.xm_big_marks(s.big_dot_size or 1, (s.big_dot_outline or 0) > 0 and OUTLINE or 0, s.big_arrow_size or 1);
+        lib.xm_big_points(s.big_points_size or 1);
+    else lib.xm_big(0, 0, 0, 0, 1, 1, 0); end
 end
 local function apply_config(alpha)
     if (lib == nil) then return; end
-    lib.mmn_config(s.on and 1 or 0, s.pad, alpha, s.title);
-    lib.mmn_replace(s.replace_compass and 1 or 0, replace_snap() and 1 or 0);
-    lib.mmn_window_alpha(s.window_opacity or 1);
+    lib.xm_config(s.on and 1 or 0, s.pad, alpha, s.title);
+    lib.xm_replace(s.replace_compass and 1 or 0, replace_snap() and 1 or 0);
+    lib.xm_window_alpha(s.window_opacity or 1);
     local bx, by, bw, bh = layout_box();
-    lib.mmn_layout(bx >= 0 and bx or 0, by >= 0 and by or 0, (bx >= 0 and by >= 0) and bw or 0);
-    lib.mmn_layout_height(bh);
+    lib.xm_layout(bx >= 0 and bx or 0, by >= 0 and by or 0, (bx >= 0 and by >= 0) and bw or 0);
+    lib.xm_layout_height(bh);
     local pd = s.pads or {};                     -- (each side's own, while "each side" is on; else the padding's)
     local function pv(k) return (s.pads_own and tonumber(pd[k])) or -1; end
-    lib.mmn_pads(pv('left'), pv('top'), pv('right'), pv('bottom'), pv('under'));
+    lib.xm_pads(pv('left'), pv('top'), pv('right'), pv('bottom'), pv('under'));
     local bc = s.border and hex_color(s.border_color) or 0;
-    lib.mmn_style(s.radius, bc or 0, s.border_width, s.vignette);
-    lib.mmn_turn(s.turn == 'camera' and 1 or 0);
+    lib.xm_style(s.radius, bc or 0, s.border_width, s.vignette);
+    lib.xm_turn(s.turn == 'camera' and 1 or 0);
 end
 
 -- the small map's scale for the plugin and its place (screen pixels), as set (not the compass's place); the plugin
@@ -411,7 +411,7 @@ local function place()
     end
     local scale, px, py = small_place();
     if (s.replace_compass) then                 -- (where the DLL put it, in the compass's place)
-        local o = B.placed; lib.mmn_placed(o, 4);
+        local o = B.placed; lib.xm_placed(o, 4);
         if (o[2] > 0) then px, py = math.floor(o[0] * kk + 0.5), math.floor(o[1] * kk + 0.5); end
     end
     if (big_shown()) then                       -- (the big map open: the plugin draws at its size and place, so the big map
@@ -431,11 +431,11 @@ end
 -- 164 is Windows > Shared > Window Effect (0 on, the game's default; 1 off)
 local function game_config(id)                  -- (the DLL calls the game's function: dll/gameconfig.h)
     if (lib == nil) then return nil; end
-    local v = lib.mmn_game_config(id);
+    local v = lib.xm_game_config(id);
     return v >= 0 and v or nil;
 end
 -- (the Window Effect's length: the DLL finds the game's and reads it; 0 with the option off)
-local function window_effect_off() return game_config(164) == 1 or (lib ~= nil and lib.mmn_effect_length() == 0); end
+local function window_effect_off() return game_config(164) == 1 or (lib ~= nil and lib.xm_effect_length() == 0); end
 
 -- how the window opens and closes: 'game' (as the game's windows, in the DLL), 'fade' or 'instant'; with the game's
 -- Window Effect off, or no window to see (its opacity 0), at once
@@ -467,7 +467,7 @@ local function status_lines()
         or st.empty and not use_plugin() and "ximap's own map: the game's where you hold it, else a grid."
         or st.empty and 'No map from the plugin here (you have not found this zone\'s map, or it has none): an empty map in its place.'
         or 'No map drawn by the plugin yet (hidden, loading, or the plugin is off).';
-    if (st.map) then out[#out + 1] = ('The plugin\'s map: %.4f of its picture across at zoom 1.'):format(lib.mmn_zoom_c()); end
+    if (st.map) then out[#out + 1] = ('The plugin\'s map: %.4f of its picture across at zoom 1.'):format(lib.xm_zoom_c()); end
     local g = gamemap.cur;
     if (st.empty and g ~= nil) then
         out[#out + 1] = ('The game\'s own map drawn: zone %d map %d (scale %d, offsets %d, %d; file %d), you at %d, %d (%s).'):format(
@@ -482,11 +482,11 @@ local function status_lines()
         out[#out + 1] = hidden.since ~= nil and ('Hidden now (%.1f s) by %s.'):format(os.clock() - hidden.since, hidden.why)
             or ('Last hidden %d s ago, for %.1f s, by %s.'):format(os.time() - (hidden.at or os.time()), hidden.long or 0, hidden.why);
     end
-    local ei = B.effect; lib.mmn_effect_info(ei, 10);
-    local gp = B.gdip; lib.mmn_gdip_stats(gp);
+    local ei = B.effect; lib.xm_effect_info(ei, 10);
+    local gp = B.gdip; lib.xm_gdip_stats(gp);
     out[#out + 1] = gp[0] ~= 0 and ('The Minimap plugin\'s map built faster (its pixels set directly): %d pixels so far, %d left to GDI+.'):format(gp[1], gp[2])
         or 'The Minimap plugin\'s map building is as the plugin does it (minimap.dll not loaded, or not as known).';
-    local hv = B.hdui; lib.mmn_hdui_version(hv, 24);
+    local hv = B.hdui; lib.xm_hdui_version(hv, 24);
     out[#out + 1] = ei[5] == -1 and 'xihdui\'s shared state: none (xihdui not loaded).'
         or ('xihdui %s\'s shared state: %s.'):format(H.str(hv), ei[5] == 2 and ('live, timing the Window Effect (%d steps, %d a second): used') :format(ei[0], ei[6])
             or ei[5] == 1 and 'live, the Window Effect the game\'s' or 'not live (off or unloaded)');
@@ -495,12 +495,12 @@ local function status_lines()
         ei[1] == 1 and 'xihdui\'s speed: by real time, 240 steps a second' or 'the game\'s pace: 60 steps a second',
         ei[2] == 1 and 'found' or 'NOT found', ei[3] == 1 and 'found' or 'NOT found',
         ei[3] == 1 and (ei[4] == 1 and ', calling xihdui' or ei[4] == 0 and ', calling the game' or ei[4] == -2 and ', not a call' or '') or '');
-    local rs = lib.mmn_restacks();
+    local rs = lib.xm_restacks();
     if (rs > 0) then out[#out + 1] = ('Hooked in again above an addon loaded after it (xihdui reloaded): %d time%s.'):format(rs, rs == 1 and '' or 's'); end
     out[#out + 1] = s.sound_vol <= 0 and ('The buttons\' sounds follow the game\'s sound-effect volume (%.1f dB).'):format(s.sound_vol / 100)
         or 'The buttons\' sounds will follow the game\'s sound-effect volume once the game plays its button click.';
     if (not game_sound()) then out[#out + 1] = 'The game\'s sound is off (in its configuration), so the buttons make none.'; end
-    local sl = B.sound; lib.mmn_sound_last(sl, 7);
+    local sl = B.sound; lib.xm_sound_last(sl, 7);
     out[#out + 1] = ('Last button sound: result %d, device %08x, volume %.1f dB, status %x, focus %s, game in front %s, click %s.'):format(
         sl[0], sl[1], sl[2] / 100, sl[3], sl[4] == 1 and 'global' or 'game only', sl[5] == 1 and 'yes' or 'no', sl[6] == 1 and 'game\'s' or 'click.wav');
     local we = game_config(164);
@@ -517,7 +517,7 @@ local function game_dir() return H.game_dir(); end
 local function make_sounds()
     if (s.hover == '' and not exists(dir .. '\\hover.wav')) then
         local spw = game_dir() .. '\\sound\\win\\se\\se000\\se000001.spw';
-        if (exists(spw) and lib.mmn_make_wav(spw, dir .. '\\hover.wav', 48000) == 0) then s.hover = 'hover.wav'; save(); end
+        if (exists(spw) and lib.xm_make_wav(spw, dir .. '\\hover.wav', 48000) == 0) then s.hover = 'hover.wav'; save(); end
     elseif (s.hover == '' and exists(dir .. '\\hover.wav')) then s.hover = 'hover.wav'; save(); end
     if (s.click == '' and exists(dir .. '\\click.wav')) then s.click = 'click.wav'; save(); end
 end
@@ -528,7 +528,7 @@ local hd_at = nil;
 local function hd_pack()
     hd_at = os.clock();
     for _, p in ipairs(H.hd_packs()) do          -- (xihdui's pack where the loader keeps it; hdui was its old name)
-        if (exists(p)) then lib.mmn_hd_pack(p); return; end
+        if (exists(p)) then lib.xm_hd_pack(p); return; end
     end
 end
 
@@ -632,7 +632,7 @@ local function mog_kept()
     return kn == nm and tonumber(kz) == z and on == '1';
 end
 
--- the loader's pieces (see mmn_host_ashita.lua and Windower's mmn_host_windower.lua for what each gives)
+-- the loader's pieces (see xm_host_ashita.lua and Windower's xm_host_windower.lua for what each gives)
 function app.init(host)
     H = host;
     plugin, ui, update, report = H.plugin, H.ui, H.update, H.report;
@@ -654,7 +654,7 @@ function app.load()
     track.mog = mog_kept();
     local l, why = H.load_dll();                 -- (nil, and what to do about it: the file missing, or there and refused)
     if (l == nil) then warn(why); return; end
-    local r = l.mmn_install(H.device());
+    local r = l.xm_install(H.device());
     if (r ~= 0) then warn(('ximap could not start (error %d).'):format(r)); return; end
     lib = l;
     H.start(lib);                                -- (the game's memory read through it)
@@ -664,14 +664,14 @@ function app.load()
     -- the window's pieces, from the game's own files (read-only)
     st.ffxi = game_dir();
     local sh = B.sheets;
-    st.dat = lib.mmn_dat_load(st.ffxi, sh); st.sheets = sh[0];
+    st.dat = lib.xm_dat_load(st.ffxi, sh); st.sheets = sh[0];
     -- (the game's own map's pictures: the loader's overlays first (Ashita's Pivot: Remapster's), as the game reads them)
     overlays_sent = H.overlays(); overlays_at = os.clock();
-    lib.mmn_gm_overlays(overlays_sent);
+    lib.xm_gm_overlays(overlays_sent);
     hd_pack();
     make_sounds();
     -- the game's sound-effect volume: read from its click as it plays it (and kept, for before it plays one)
-    if (s.sound_vol <= 0) then lib.mmn_sound_volume(s.sound_vol); end
+    if (s.sound_vol <= 0) then lib.xm_sound_volume(s.sound_vol); end
     apply_config(1);
     trip, trip_at = 'in', os.clock() - 22;       -- (loaded while a zone is: the compass waited for here too, 8 seconds at most)
     zone = game.zone();                          -- (its zoom sent with the first frame)
@@ -682,7 +682,7 @@ end
 function app.unload()
     track.unload(); ui.flush();               -- (a setting being changed, saved)
     if (lib == nil) then return; end
-    if (lib.mmn_uninstall() == 0) then
+    if (lib.xm_uninstall() == 0) then
         say('ximap is off. Another addon hooked the game\'s graphics after it, so a jump to the next hook stays in its place (no work of its own) until that addon is gone or ximap loads again.');
     end
     lib = nil;
@@ -708,14 +708,14 @@ function app.packet_in(e)
     if (e.id == control.ZONE_OUT) then
         trip, trip_at = 'leaving', os.clock();
         me_zone();                               -- (my name read while there is one, for the Mog House's file)
-        if (lib ~= nil) then lib.mmn_label_forget(); lib.mmn_zoning(2); end   -- (the old zone's line not shown in the new one; the game's
+        if (lib ~= nil) then lib.xm_label_forget(); lib.xm_zoning(2); end   -- (the old zone's line not shown in the new one; the game's
         -- own line, drawn for a moment without its compass while zoning, kept hidden replacing it, until the compass is back)
     elseif (e.id == control.ZONE_IN) then
         trip, trip_at = 'in', os.clock();
         zone = bytes.u16(e.data, 0x30);
         -- (the Mog House keeps its town's zone: the packet's byte 0x80 is 1 there, as atom0s' filterscan reads it)
         track.mog = #e.data > 0x80 and bytes.i8(e.data, 0x80) == 1; mog_keep(track.mog, zone);
-        if (lib ~= nil) then lib.mmn_zoning(1); end   -- (and arriving: the game's compass kept hidden till it is drawn in the canvas)
+        if (lib ~= nil) then lib.xm_zoning(1); end   -- (and arriving: the game's compass kept hidden till it is drawn in the canvas)
         sent_zoom = nil;                         -- (the plugin's zoom sent again, as the maps want it here)
     end
 end
@@ -736,7 +736,7 @@ function app.present()
     local t0 = H.clock(); present(); local d = (H.clock() - t0) * 1e6;   -- (microseconds)
     perf.lua = perf.lua + d; perf.n = perf.n + 1; if (d > perf.max) then perf.max = d; end
     if (os.clock() - perf.t0 < 10) then return; end
-    local o = B.prof; lib.mmn_prof_read(o, 5); lib.mmn_prof(0);
+    local o = B.prof; lib.xm_prof_read(o, 5); lib.xm_prof(0);
     local us = 1;
     say(('Over %d frames: the DLL %.0f us a frame (worst %.0f; drawing the window and map %.0f), %.0f calls through its hooks a frame; the addon %.0f us a frame (worst %.0f).')
         :format(o[0], o[1], o[2], o[3], o[4], perf.lua * us / math.max(perf.n, 1), perf.max * us));
@@ -744,8 +744,8 @@ function app.present()
 end
 present = function ()
     if (lib == nil or s == nil) then return; end
-    lib.mmn_alive();                             -- (the DLL's heartbeat: stopped without its unload, it stops drawing)
-    lib.mmn_own(use_plugin() and 0 or 1);        -- (ximap's own map, whatever the plugin draws, unless the plugin's is chosen)
+    lib.xm_alive();                             -- (the DLL's heartbeat: stopped without its unload, it stops drawing)
+    lib.xm_own(use_plugin() and 0 or 1);        -- (ximap's own map, whatever the plugin draws, unless the plugin's is chosen)
     look_login();                                -- (and at the frame's start, above: before it is drawn)
     away = loading or arriving();
     if (big and logged_out()) then big = false; end   -- (the big map: not there when you log in again)
@@ -760,13 +760,13 @@ present = function ()
         -- (nor in battle: the compass then shows only while the battle's commands step aside, and the map, larger, came
         -- up in their place)
         local off = control.in_event() or control.engaged();
-        by = off and 0 or lib.mmn_compass_seen();   -- frame as the compass, and the map is not faded here)
+        by = off and 0 or lib.xm_compass_seen();   -- frame as the compass, and the map is not faded here)
         if (m ~= 'fade') then by = off and 0 or 1; end
     end
     -- (as the game's windows: in the DLL, told here whether it is wanted shown (replacing the compass, the DLL decides by
     -- the compass), the plugin's map kept drawn while it closes)
     local effect = m == 'game';
-    local hold = effect and lib.mmn_effect_step() > 0.001;
+    local hold = effect and lib.xm_effect_step() > 0.001;
     -- (logged out: hidden, and the plugin's map with it, at once. Not switched off: off, the plugin draws its map itself,
     -- over the game's error window when the connection was lost, 0.27.1)
     -- (and on the loading screen, logging in or between zones (the status is 1 then), as the game's windows: with no compass seen
@@ -777,13 +777,13 @@ present = function ()
     -- (the big map open: the plugin's map kept drawn, the small map still as its rules say, by the window's fade)
     local fade = control.update(s, ui.open[1] and not s.replace_compass and not out, out or m ~= 'fade' or s.replace_compass, by, hold or (big and not away));
     sync_zoom();
-    lib.mmn_effect(effect and 1 or 0, fade > 0.5 and 1 or 0);
+    lib.xm_effect(effect and 1 or 0, fade > 0.5 and 1 or 0);
     apply_config((effect and hold) and 1 or fade);
     map_shown = s.on and not logged_out() and (st.map or st.empty) and fade > 0.01;
     -- (why it last went, for /xm status: what hid it, and for how long)
     local ev = control.in_event();
     local fight = s.replace_compass and not ev and control.engaged();
-    local up = s.replace_compass and (not ev and not fight and lib.mmn_compass_seen() > 0.5) or (not s.replace_compass and fade > 0.5);
+    local up = s.replace_compass and (not ev and not fight and lib.xm_compass_seen() > 0.5) or (not s.replace_compass and fade > 0.5);
     if (not up and hidden.since == nil) then
         hidden.since = os.clock();
         hidden.why = ev and 'the game\'s event flag (a cutscene or other event)' or fight and 'in battle (the battle\'s commands are in the compass\'s place)'
@@ -804,35 +804,35 @@ present = function ()
     if (os.clock() - (overlays_at or 0) > 10) then
         overlays_at = os.clock();
         local o = H.overlays();
-        if (o ~= overlays_sent) then overlays_sent = o; lib.mmn_gm_overlays(o); end
+        if (o ~= overlays_sent) then overlays_sent = o; lib.xm_gm_overlays(o); end
     end
-    lib.mmn_compass(s.compass and (s.compass_north and 2 or 1) or 0, s.compass_size or 1, s.track_size or 1);
-    lib.mmn_text_size(s.text_size or 1);
+    lib.xm_compass(s.compass and (s.compass_north and 2 or 1) or 0, s.compass_size or 1, s.track_size or 1);
+    lib.xm_text_size(s.text_size or 1);
     local zn = s.zone_name and zone_text(zone) or '';
-    if (zn ~= zone_sent) then lib.mmn_zone_name(zn); zone_sent = zn; end
-    lib.mmn_zone_pad(s.zone_pad or -1);
-    lib.mmn_zone_wrap(s.zone_wrap and 1 or 0);
-    lib.mmn_marks(s.dot_size or 1, (s.dot_outline or 0) > 0 and OUTLINE or 0, s.arrow_size or 1);
+    if (zn ~= zone_sent) then lib.xm_zone_name(zn); zone_sent = zn; end
+    lib.xm_zone_pad(s.zone_pad or -1);
+    lib.xm_zone_wrap(s.zone_wrap and 1 or 0);
+    lib.xm_marks(s.dot_size or 1, (s.dot_outline or 0) > 0 and OUTLINE or 0, s.arrow_size or 1);
     -- (which dot is which: by the plugin's colour for each, read from its settings every few seconds)
     if (dot_kinds == nil or os.clock() - dot_kinds.at > 3) then
         local function rgb(k) return tonumber(s.dots[k].color, 16) or 0; end
         dot_kinds = { at = os.clock(), rgb('monsters'), rgb('npcs'), rgb('players') };
     end
     plugin_push();
-    lib.mmn_dot_kinds(s.game_dots ~= false and 1 or 0, dot_kinds[1], dot_kinds[2], dot_kinds[3]);
-    lib.mmn_target_kind(target_kind());          -- (the plugin draws the target as a crosshair: drawn as its dot, of this kind)
-    lib.mmn_player_arrow(s.player_arrow == 'game' and 1 or 0);
-    lib.mmn_weather(s.label_weather ~= false and 1 or 0);
+    lib.xm_dot_kinds(s.game_dots ~= false and 1 or 0, dot_kinds[1], dot_kinds[2], dot_kinds[3]);
+    lib.xm_target_kind(target_kind());          -- (the plugin draws the target as a crosshair: drawn as its dot, of this kind)
+    lib.xm_player_arrow(s.player_arrow == 'game' and 1 or 0);
+    lib.xm_weather(s.label_weather ~= false and 1 or 0);
     local mp, mw = moon_phase();
-    lib.mmn_moon(s.label_moon and 1 or 0, mp, mw and 1 or 0);
-    lib.mmn_label(s.replace_compass and 3 or ((s.label_time and 1 or 0) + (s.label_place and 2 or 0)));   -- (the compass's line: in the window, its only place)
+    lib.xm_moon(s.label_moon and 1 or 0, mp, mw and 1 or 0);
+    lib.xm_label(s.replace_compass and 3 or ((s.label_time and 1 or 0) + (s.label_place and 2 or 0)));   -- (the compass's line: in the window, its only place)
     if (track.dirty and os.clock() - (track.saved or 0) > 10) then track.dirty = false; track.saved = os.clock(); save(); end
-    local gv = lib.mmn_sound_volume(1);
+    local gv = lib.xm_sound_volume(1);
     if (gv <= 0 and gv > -5000 and gv ~= s.sound_vol) then s.sound_vol = gv; save(); end
     -- (the game's click, once it has played it, kept as click.wav: the buttons' click from the start next time)
     if (s.click == '' and os.clock() - (click_at or -10) > 5) then
         click_at = os.clock();
-        if (lib.mmn_click_save(dir .. '\\click.wav') == 1) then s.click = 'click.wav'; save(); end
+        if (lib.xm_click_save(dir .. '\\click.wav') == 1) then s.click = 'click.wav'; save(); end
     end
     ui.draw({ s = s, save = save, status = st, k = k(), zone = zone, plugin = plugin, version = H.version,
               rules = control.RULES, resend = control.resend, status_lines = status_lines, hex_color = hex_color,
@@ -845,12 +845,12 @@ local function sound(which)
     local f = s[which] or '';
     local p = f ~= '' and (dir .. '\\' .. f) or '';
     if (p ~= '' and not exists(p)) then p = ''; end
-    if (p ~= '' or which == 'click') then lib.mmn_play_sound(p, s.sound_gain, which == 'click' and 1 or 0); end
+    if (p ~= '' or which == 'click') then lib.xm_play_sound(p, s.sound_gain, which == 'click' and 1 or 0); end
 end
 
 function app.packet_out(e) track.packet_out(e); end
 
--- the controller: the zoom buttons as a stop in the game's own Y cycle (see mmn_buttons.lua)
+-- the controller: the zoom buttons as a stop in the game's own Y cycle (see xm_buttons.lua)
 local function buff_count()
     local n = 0;
     for _, id in pairs(game.buffs()) do if (id > 0 and id < 255) then n = n + 1; end end
@@ -877,7 +877,7 @@ end
 -- where the map is on the screen (x, y, w, h, corner radius: pixels), or nil while it is not shown
 local function map_rect()
     if (not map_shown) then return nil; end
-    local o = B.placed; lib.mmn_placed(o, 4);
+    local o = B.placed; lib.xm_placed(o, 4);
     local kk = k();
     if (o[2] <= 0) then return nil; end
     return { x = o[0] * kk, y = o[1] * kk, w = o[2] * kk, h = (o[3] > 0 and o[3] or o[2]) * kk, r = (s.radius or 0) * kk };
@@ -938,9 +938,8 @@ end
 function app.command(e)
     local args = e.args;
     local cmd = #args > 0 and args[1]:lower() or '';
-    if (cmd ~= '/xm' and cmd ~= '/ximap' and cmd ~= '/mmn' and cmd ~= '/minimapnative') then return; end
+    if (cmd ~= '/xm' and cmd ~= '/ximap') then return; end
     e.blocked = true;
-    if (cmd == '/mmn' or cmd == '/minimapnative') then say(('%s is an old name: ximap\'s commands are /ximap and /xm.'):format(cmd)); end
     local c, v = (args[2] or ''):lower(), args[3];
     if (update.command({ c, v and v:lower() }, say)) then return; end   -- (/xm update [on | off | now])
     -- (the settings a command sets, each said back once set; a value it does not take says what it takes, nothing set)
@@ -1042,18 +1041,18 @@ function app.command(e)
         elseif (#t > 23) then say(('The title takes up to 23 letters and spaces (that one has %d).'):format(#t));
         else s.title = t; save(); say(t == '' and 'The title: none.' or ('The title: %s.'):format(t)); end
     elseif (c == 'perf' and lib ~= nil) then
-        lib.mmn_prof(1); perf = { t0 = os.clock(), lua = 0, max = 0, n = 0 };
+        lib.xm_prof(1); perf = { t0 = os.clock(), lua = 0, max = 0, n = 0 };
         say('Measuring for ten seconds: play as usual (open menus, move about).');
     elseif (c == 'big' and lib ~= nil) then big = not big;   -- (the big map, open or closed)
     elseif (c == 'zonetrace' and lib ~= nil) then       -- (a diagnosis: the next zoning's draws in the compass's place)
         local path = dir .. '\\zonetrace.txt';
-        if (lib.mmn_zonetrace(path, 0) ~= 0) then say('Tracing the next zoning (40 seconds from it) to ' .. path .. '.'); end
+        if (lib.xm_zonetrace(path, 0) ~= 0) then say('Tracing the next zoning (40 seconds from it) to ' .. path .. '.'); end
     elseif (c == 'areatrace' and lib ~= nil) then       -- (the same, from now: what is drawn in the compass's place)
         local path = dir .. '\\areatrace.txt';
-        if (lib.mmn_zonetrace(path, 1) ~= 0) then say('Tracing the compass\'s place for 40 seconds to ' .. path .. '.'); end
+        if (lib.xm_zonetrace(path, 1) ~= 0) then say('Tracing the compass\'s place for 40 seconds to ' .. path .. '.'); end
     elseif (c == 'trace' and lib ~= nil) then           -- (a diagnosis: 5 seconds of the plugin's map as read, the big map open)
         local path = dir .. '\\trace.txt';
-        if (lib.mmn_trace(path, 600) ~= 0) then say('Tracing the big map for 600 frames (open it, and move) to ' .. path .. '.'); end
+        if (lib.xm_trace(path, 600) ~= 0) then say('Tracing the big map for 600 frames (open it, and move) to ' .. path .. '.'); end
     elseif (c == 'list') then                    -- (every setting, or those under a name: /xm list opacity)
         local pre = v and v:lower() or nil;
         local n = 0;

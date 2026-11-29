@@ -142,10 +142,10 @@ static uint8_t *read_wav(const char *path, WAVEFORMATEX *wf, DWORD *bytes) {
     return data;
 }
 /* the volume the game last gave its click (hundredths of a dB), or 1 when not seen; set (<= 0): a kept value */
-EXPORT int mmn_sound_volume(int set) { if (set <= 0) { g_ui_vol = set; g_ui_vol_known = 1; } return g_ui_vol_known ? g_ui_vol : 1; }
+EXPORT int xm_sound_volume(int set) { if (set <= 0) { g_ui_vol = set; g_ui_vol_known = 1; } return g_ui_vol_known ? g_ui_vol : 1; }
 /* the game's click, once seen, saved as a WAV at path (the addon's click.wav: there from the start next time, on
  * Windower too): 1 saved, 0 not seen yet or not written */
-EXPORT int mmn_click_save(const char *path) {
+EXPORT int xm_click_save(const char *path) {
     if (!path || !g_click_pcm) return 0;
     EnterCriticalSection(&g_snd_cs);
     int ok = 0;
@@ -163,14 +163,14 @@ EXPORT int mmn_click_save(const char *path) {
 }
 /* a button's sound at the game's volume times gain (0..1): click (1) the game's own click once it has been seen,
  * else path (a WAV); 0, or why not */
-/* the last button sound, for /xm status: [0] its result (mmn_play_sound's), [1] the device's answer (HRESULT),
+/* the last button sound, for /xm status: [0] its result (xm_play_sound's), [1] the device's answer (HRESULT),
  * [2] the volume given (hundredths of a dB), [3] its buffer's status after Play (DSBSTATUS bits), [4] the game's focus
  * behaviour (1: heard when the game is in the background), [5] the game's window is in front, [6] the click is the
  * game's own (copied) */
 static double g_snd_last[7];
 static int play_sound(const char *path, float gain, int click);
-EXPORT int mmn_sound_last(double *out, int n) { for (int i = 0; i < n && i < 7; i++) out[i] = g_snd_last[i]; return 7; }
-EXPORT int mmn_play_sound(const char *path, float gain, int click) {
+EXPORT int xm_sound_last(double *out, int n) { for (int i = 0; i < n && i < 7; i++) out[i] = g_snd_last[i]; return 7; }
+EXPORT int xm_play_sound(const char *path, float gain, int click) {
     if (!g_dsb_slot) return 6;                   /* (not installed) */
     EnterCriticalSection(&g_snd_cs);
     g_snd_last[1] = g_snd_last[2] = g_snd_last[3] = 0;

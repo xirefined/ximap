@@ -35,7 +35,7 @@ def named_capture(name):   # (a capture named by its folder, in whichever folder
     return os.path.join(CAPTURE_DIRS[0] if CAPTURE_DIRS else '', name, 'capture.txt')
 # the replay tool: MMN_REPLAY (a copy beside another Direct3D 8, tools\wrappers.py), else dll\replay.exe
 REPLAY = os.environ.get('MMN_REPLAY') or os.path.join(DLLDIR, 'replay.exe')
-OUT = tempfile.mkdtemp(prefix='mmn_layout_')
+OUT = tempfile.mkdtemp(prefix='xm_layout_')
 # the map placed by ximap, away from the canvas's edges (canvas texels), as the addon does
 PLACE = ['x=400', 'y=150', 'size=107', 'pad=8', 'forcemap']
 LABEL = 'label=Firesday_12:34_(K-7),2'

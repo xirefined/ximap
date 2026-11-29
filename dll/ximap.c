@@ -22,7 +22,7 @@
  * Uninstall puts it back only while the slot still points here; otherwise this stays in that chain as a hop: its
  * function's first bytes become a jump straight to the next (no work of ours a call). A hop of ours that is on top
  * again (what was over it gone) is taken out whenever we install or uninstall, and a newly loaded copy asks the older
- * copies still loaded to take theirs out the same way (mmn_unwind), so reloads do not pile up in the draw path.
+ * copies still loaded to take theirs out the same way (xm_unwind), so reloads do not pile up in the draw path.
  * Under hooks that speak our addons' shared protocol (hdui 0.12.8+, xiperf, and ours: xi_chain_next, xi_chain_relink)
  * we leave the chain altogether: the hook that calls ours is told to call what ours calls. Only where the walk down
  * the chain meets a hook without it does ours stay, as a hop. Our own draws go through the device's vtable (the top of the chain) like any other call, and pass our
@@ -74,7 +74,7 @@ static LONGLONG pf_now(void) { LARGE_INTEGER t; QueryPerformanceCounter(&t); ret
 #define PF_OUT do { if (--g_pf_depth == 0 && pf0_) g_pf_total += pf_now() - pf0_; } while (0)
 #define NEXT(T, h, ...) ({ LONGLONG pn_ = (g_pf_depth == 1 && g_prof) ? pf_now() : 0; HRESULT nr_ = ((T)g_stack[h][inst])(__VA_ARGS__); \
                            if (pn_) { g_pf_next += pf_now() - pn_; } nr_; })
-/* (the addon's heartbeat: it calls mmn_alive each frame. An addon stopped without its unload (Ashita drops one on a Lua
+/* (the addon's heartbeat: it calls xm_alive each frame. An addon stopped without its unload (Ashita drops one on a Lua
  * error, its unload not run) left its DLL active, drawing its window with its last settings and hiding the game's
  * compass for good. Unheard for ORPHAN frames, the hooks pass straight through, as uninstalled, till it is heard again;
  * never before it is first heard (the replay tool and the tests call no heartbeat)) */
@@ -92,7 +92,7 @@ static float g_pad = 8, g_alpha = 1;         /* pad: canvas texels between the m
 enum { PAD_L, PAD_T, PAD_R, PAD_B, PAD_U };
 static float g_pads[5] = { -1, -1, -1, -1, -1 };
 static float pad_of(int i) { return g_pads[i] >= 0 ? g_pads[i] : g_pad; }
-EXPORT void mmn_pads(float l, float t, float r, float b, float under) { g_pads[0] = l; g_pads[1] = t; g_pads[2] = r; g_pads[3] = b; g_pads[4] = under; }
+EXPORT void xm_pads(float l, float t, float r, float b, float under) { g_pads[0] = l; g_pads[1] = t; g_pads[2] = r; g_pads[3] = b; g_pads[4] = under; }
 static char g_title[32] = "Map";
 static float g_win_k = 1;                    /* the window's own opacity (its background, frame and title), apart from the rest */
 /* the game's Window Effect, as it opens and closes its windows (measured from its draws): step n of 25, 60 a second.
@@ -130,7 +130,7 @@ static int g_cur;                            /* g_fr[g_cur] is being recorded; t
 static frame_t g_efr; static int g_empty; static float g_emp_dir[2] = { 0, -1 };
 /* ximap's own map drawn whatever the plugin draws (the plugin's held draws unused): the addon's map_source, 'game' */
 static int g_own;
-EXPORT void mmn_own(int on) { g_own = on; }
+EXPORT void xm_own(int on) { g_own = on; }
 /* the game's own map drawn in the empty map's place (gamemap.h): its picture, on, my place on it (0..1), a yalm in it */
 static IDirect3DTexture8 *g_gm_tex; static int g_gm_on; static float g_gm_uv[2], g_gm_k;
 /* the empty map's own opacity and my arrow's on it (the map and arrow opacity settings: the plugin applies them to its own) */
@@ -138,11 +138,11 @@ static float g_emp_alpha = 1, g_emp_arrow = 1;
 static void gm_release(void);
 /* the entities on it, as the addon finds them (the plugin draws none): each one's map point (u, v, as the empty map's
  * texture) and kind (0 monster, 1 NPC, 2 player, 3 trust); each of the first three kinds' colour's alpha (0: not
- * shown; the trusts': mmn_trusts) */
+ * shown; the trusts': xm_trusts) */
 #define EMP_DOTS 512
 #define EMP_DOT 2.1f                         /* (a dot's side, canvas texels: the plugin's, measured in a replay) */
 static float g_ed_uv[2 * EMP_DOTS], g_ed_a[3]; static unsigned char g_ed_kind[EMP_DOTS]; static int g_ed_n;
-EXPORT void mmn_empty_dots(int n, const float *uv, const int *kind, float am, float an, float ap) {
+EXPORT void xm_empty_dots(int n, const float *uv, const int *kind, float am, float an, float ap) {
     if (n < 0) n = 0;
     if (n > EMP_DOTS) n = EMP_DOTS;
     for (int i = 0; i < n; i++) { g_ed_uv[2 * i] = uv[2 * i]; g_ed_uv[2 * i + 1] = uv[2 * i + 1]; g_ed_kind[i] = (unsigned char)(kind[i] < 0 || kind[i] > 3 ? 1 : kind[i]); }
@@ -223,7 +223,7 @@ static void hd_stamp(ULONGLONG out[2]) {
     }
 }
 /* the pack's path (the addon tells it now and then: read again when it changed, or the file did) */
-EXPORT void mmn_hd_pack(const char *path) {
+EXPORT void xm_hd_pack(const char *path) {
     if (path && !strcmp(path, g_hdpack) && g_hd_read) {
         ULONGLONG now[2]; hd_stamp(now);
         if (now[0] == g_hd_stamp[0] && now[1] == g_hd_stamp[1]) return;
@@ -277,7 +277,7 @@ static IDirect3DBaseTexture8 *tex_hd(int ti) {
     return i >= 0 && i < DAT_SHEETS && g_hdt[i] ? (IDirect3DBaseTexture8 *)g_hdt[i] : g_t[ti];
 }
 /* (for the tests) how many of hdui's HD pictures were read: bits by sheet */
-EXPORT int mmn_hd_read(void) { int m = 0; for (int i = 0; i < DAT_SHEETS; i++) if (g_hdt[i]) m |= 1 << i; return m; }
+EXPORT int xm_hd_read(void) { int m = 0; for (int i = 0; i < DAT_SHEETS; i++) if (g_hdt[i]) m |= 1 << i; return m; }
 static int g_type;                           /* the window type drawn (0..7: types 1..8) */
 static int g_made;                           /* the textures are made (or were tried) */
 static uint32_t *g_bgpx[DAT_TYPES];          /* the eight backgrounds, decoded (A8R8G8B8) */
@@ -373,7 +373,7 @@ static void textures_make(void) {
     use_type(g_type);
 }
 /* the window type drawn (1..8), until the game draws a window of its own (the replay tool) */
-EXPORT void mmn_window_type(int type) { use_type(type - 1); }
+EXPORT void xm_window_type(int type) { use_type(type - 1); }
 
 /* --- the window type the game is set to: its windows' background, against the eight read from its files ----------
  * When the game draws in its interface with a 128x128 texture, that texture's pixels (whatever its format: the game
@@ -421,7 +421,7 @@ static int bg_type(const uint32_t *px) {
     return best;
 }
 static int g_find_type = 1;                  /* (off only in the replay tool, to draw a given type) */
-EXPORT void mmn_test_find_type(int on) { g_find_type = on; }
+EXPORT void xm_test_find_type(int on) { g_find_type = on; }
 /* the menu cursor's or the tracking arrow's sheet (0, 1), or -1: its colours' mean difference from the one read under
  * 6 (of 255) */
 static int anim_sheet(const uint32_t *px) {
@@ -922,7 +922,7 @@ static int g_orbs; static DWORD g_kind_rgb[4] = { 0, 0, 0, 0xb4f0f0 };  /* (and 
 #define NPARTY 17
 static int g_trust_on = 1, g_trust_n; static float g_trust_a = 1, g_trust_uv[2 * NPARTY];
 static maff_t g_tm; static int g_tm_ok;      /* (this draw's map: its map points to the plugin's screen) */
-EXPORT void mmn_trusts(int on, DWORD rgb, float alpha, int n, const float *uv) {
+EXPORT void xm_trusts(int on, DWORD rgb, float alpha, int n, const float *uv) {
     g_trust_on = on; g_kind_rgb[3] = rgb & 0xffffff; g_trust_a = alpha < 0 ? 0 : alpha > 1 ? 1 : alpha;
     g_trust_n = n < 0 ? 0 : n > NPARTY ? NPARTY : n;
     for (int i = 0; i < 2 * g_trust_n; i++) g_trust_uv[i] = uv[i];
@@ -944,7 +944,7 @@ static int trust_at(float x, float y, float w) {
  * units across (its 16-texel cell at 3/4), 66808080; the arrow 10 by 11 (its 20x23 cell at about half), 66803141, its
  * middle 10.5 units out along my facing) */
 static int g_game_arrow;
-EXPORT void mmn_player_arrow(int game) { g_game_arrow = game; }
+EXPORT void xm_player_arrow(int game) { g_game_arrow = game; }
 static void put_quad(IDirect3DBaseTexture8 *t, const float xy[4][2], float u0, float v0, float u1, float v1, DWORD c) {
     vtx_t q[4] = { { xy[0][0], xy[0][1], 0, 1, c, u0, v0 }, { xy[1][0], xy[1][1], 0, 1, c, u1, v0 },
                    { xy[2][0], xy[2][1], 0, 1, c, u0, v1 }, { xy[3][0], xy[3][1], 0, 1, c, u1, v1 } };
@@ -1197,9 +1197,9 @@ static void ox_states(IDirect3DBaseTexture8 *t) {
 }
 static float g_mk_psize;                     /* (the plugin's map's size, its pixels: as draw_ours finds it) */
 static int g_target_kind = -1, g_mk_mine = -1;   /* (the target's kind: 0..2, -1 none; the mark taken for mine, last frame) */
-EXPORT void mmn_target_kind(int k) { g_target_kind = k < 0 || k > 2 ? -1 : k; }
-EXPORT int mmn_marks_mine(void) { return g_mk_mine; }
-EXPORT void mmn_dot_kinds(int on, DWORD monsters, DWORD npcs, DWORD players) {
+EXPORT void xm_target_kind(int k) { g_target_kind = k < 0 || k > 2 ? -1 : k; }
+EXPORT int xm_marks_mine(void) { return g_mk_mine; }
+EXPORT void xm_dot_kinds(int on, DWORD monsters, DWORD npcs, DWORD players) {
     g_orbs = on; g_kind_rgb[0] = monsters & 0xffffff; g_kind_rgb[1] = npcs & 0xffffff; g_kind_rgb[2] = players & 0xffffff;
 }
 static int dot_kind(DWORD c) {                   /* (0..2, or -1: none near enough, drawn as the plugin's) */
@@ -1210,7 +1210,7 @@ static int dot_kind(DWORD c) {                   /* (0..2, or -1: none near enou
     }
     return best;
 }
-EXPORT void mmn_marks(float dot, float outline, float arrow) {
+EXPORT void xm_marks(float dot, float outline, float arrow) {
     g_dot_k = dot < 0.25f ? 0.25f : dot > 4 ? 4 : dot; g_arrow_k = arrow < 0.25f ? 0.25f : arrow > 4 ? 4 : arrow;
     g_dot_ol = outline < 0 ? 0 : outline > 6 ? 6 : outline;
 }
@@ -1512,7 +1512,7 @@ static void draw_track(const maff_t *m, const place_t *p, int when) {
  * sheet) turned to point down, as the game draws it over the target (measured from a capture: the cell at a canvas texel
  * a texel, untinted); on the map at half that, its tip on the target, as the tracking arrow */
 static struct { int on; float u, v, k; } g_tgt;
-EXPORT void mmn_target(int on, float u, float v, float size) {
+EXPORT void xm_target(int on, float u, float v, float size) {
     g_tgt.on = on; g_tgt.u = u; g_tgt.v = v; g_tgt.k = size < 0.25f ? 0.25f : size > 4 ? 4 : size;
 }
 static void draw_target(const maff_t *m, const place_t *p, int when) {
@@ -1528,7 +1528,7 @@ static void draw_target(const maff_t *m, const place_t *p, int when) {
 #define MAXPTS 64
 static struct { int n; float uv[MAXPTS][2]; int icon[MAXPTS]; } g_pts;
 static float g_pts_k = 1, g_pts_a = 1;
-EXPORT void mmn_points_alpha(float a) { g_pts_a = a < 0 ? 0 : a > 1 ? 1 : a; }
+EXPORT void xm_points_alpha(float a) { g_pts_a = a < 0 ? 0 : a > 1 ? 1 : a; }
 /* (a diagnosis) the last drawing of them: calls, drawn, past the crop, no icon; the first one's place (canvas texels),
  * the map's middle there, and the frame */
 static struct { int calls, drawn, crop, notex; float tx, ty, cx, cy; unsigned at; } g_ptsd;
@@ -1594,18 +1594,18 @@ static int under_point(float x, float y, const maff_t *m, const place_t *p) {
     }
     return 0;
 }
-EXPORT void mmn_points(int n, const float *uv, const int *icon, float k) {
+EXPORT void xm_points(int n, const float *uv, const int *icon, float k) {
     n = n < 0 ? 0 : n > MAXPTS ? MAXPTS : n;
     for (int i = 0; i < n; i++) { g_pts.uv[i][0] = uv[2 * i]; g_pts.uv[i][1] = uv[2 * i + 1]; g_pts.icon[i] = icon[i]; }
     g_pts.n = n; g_pts_k = k < 0.25f ? 0.25f : k > 4 ? 4 : k;
 }
 /* (a diagnosis) the points held, times 16, plus which of their four icons are loaded (bits 0..3) */
-EXPORT int mmn_points_state(void) {
+EXPORT int xm_points_state(void) {
     int b = 0;
     for (int i = 0; i < 4; i++) if (g_t[T_PHP + i]) b |= 1 << i;
     return g_pts.n * 16 + b;
 }
-EXPORT void mmn_points_debug(double *out) {
+EXPORT void xm_points_debug(double *out) {
     out[0] = g_ptsd.calls; out[1] = g_ptsd.drawn; out[2] = g_ptsd.crop; out[3] = g_ptsd.notex;
     out[4] = g_ptsd.tx; out[5] = g_ptsd.ty; out[6] = g_ptsd.cx; out[7] = g_ptsd.cy; out[8] = (double)(g_presents - g_ptsd.at);
     out[9] = g_pts.n ? g_pts.uv[0][0] : 0; out[10] = g_pts.n ? g_pts.uv[0][1] : 0;
@@ -1647,14 +1647,14 @@ static void draw_news(const maff_t *m, const place_t *p) {
 }
 /* the compass's letters on the map's edge (on: 0 none, 1 all four, 2 north only), their size and the tracking arrow's
  * (1: the compass's own) */
-EXPORT void mmn_compass(int on, float letters, float tracker) {
+EXPORT void xm_compass(int on, float letters, float tracker) {
     g_news_on = on; g_news_k = letters < 0.25f ? 0.25f : letters > 4 ? 4 : letters; g_track_k = tracker < 0.25f ? 0.25f : tracker > 4 ? 4 : tracker;
 }
 /* the target's map point (on: 1 shown, 0 none); colour: its tint (ARGB, 0x80 a channel's own under the game's x2) */
-EXPORT void mmn_track(int on, float u, float v, DWORD colour) { g_track.on = on; g_track.u = u; g_track.v = v; g_track.c = colour; }
+EXPORT void xm_track(int on, float u, float v, DWORD colour) { g_track.on = on; g_track.u = u; g_track.v = v; g_track.c = colour; }
 /* the map point under the player, as of the last frame: out[0] 1 when known, [1] u, [2] v, [3] the map texture (an
  * id: another map, another number); no more than n are written */
-EXPORT int mmn_map_point(double *out, int n) {
+EXPORT int xm_map_point(double *out, int n) {
     for (int i = 0; i < n && i < 4; i++) out[i] = g_mp[i];
     if (n > 0 && g_presents - g_mp_at > 2) out[0] = 0;  /* (the map not drawn lately: none) */
     return 4;
@@ -1670,14 +1670,14 @@ static struct { int on, after; const frame_t *f; const rec_t *mr; const uint8_t 
 /* the small map's zoom against the plugin's (the plugin's zoom over its own: below 1, it shows less than the plugin
  * draws): the plugin draws at the zoom that shows the most of the two maps, while the big one is open */
 static float g_kz = 1;
-EXPORT void mmn_view_zoom(float kz) { g_kz = kz > 0.01f ? kz : 1; }
+EXPORT void xm_view_zoom(float kz) { g_kz = kz > 0.01f ? kz : 1; }
 /* the zooms by what the plugin draws, not by what it was told: it takes a zoom a frame or more after the command, and
  * a ratio sent at once showed the small map at the wrong zoom meanwhile (a flicker as the big map opened). How much of
  * the map the plugin shows across its square (span, in map texture units) goes as 1 / its zoom: span * zoom is learned
  * while the plugin is at the zoom it was told, and each map's zoom is then that over its own zoom, against the span
  * drawn now. zs, zb: the small and big maps' zooms; zp: the plugin's, as told */
 static float g_zs, g_zb, g_zp, g_zC, g_zspan0, g_zlast; static int g_zpend; static void *g_ztex;
-EXPORT void mmn_zooms(float zs, float zb, float zp) { g_zs = zs; g_zb = zb; g_zp = zp; }
+EXPORT void xm_zooms(float zs, float zb, float zp) { g_zs = zs; g_zb = zb; g_zp = zp; }
 static void zoom_learn(float span, void *tex) {
     if (tex != g_ztex) { g_ztex = tex; g_zC = 0; g_zpend = 0; g_zlast = g_zp; }   /* (another map: learned again) */
     if (g_zp != g_zlast) { g_zpend = 1; g_zspan0 = span; g_zlast = g_zp; }
@@ -1685,26 +1685,26 @@ static void zoom_learn(float span, void *tex) {
     if (!g_zpend && g_zp > 0 && span > 0) g_zC = span * g_zp;
 }
 /* (its map's span at zoom 1, as learned: its texture's 0..1 across the map; 0 not yet) */
-EXPORT float mmn_zoom_c(void) { return g_zC; }
+EXPORT float xm_zoom_c(void) { return g_zC; }
 /* a map at zoom z: the plugin's pixels per its own, over psize / its size (the ratio as sent until learned) */
 static float zoom_k(float z, float span, float sent) { return g_zC > 0 && z > 0 && span > 0 ? (g_zC / z) / span : sent; }
 /* (for replay: a frame of the plugin drawing this span with these zooms told; the small and big maps' ratios) */
-EXPORT void mmn_test_zooms(float span, float zs, float zb, float zp, float *out) {
-    mmn_zooms(zs, zb, zp); zoom_learn(span, (void *)1);
+EXPORT void xm_test_zooms(float span, float zs, float zb, float zp, float *out) {
+    xm_zooms(zs, zb, zp); zoom_learn(span, (void *)1);
     out[0] = zoom_k(zs, span, zp / zs); out[1] = zoom_k(zb, span, zp / zb);
 }
 /* the big map (on): a square on the screen over everything, drawn after the game's interface, no window: its place
  * and size (canvas texels), its zoom against the plugin's, its opacity, its corners */
 static struct { int on, grid, turn, band_style, band_border; float vignette; float x, y, size, kz, alpha, radius, dot_k, dot_ol, arrow_k, pts_k; } g_big = { .dot_k = 1, .arrow_k = 1, .pts_k = 1 };
-EXPORT void mmn_big(int on, float x, float y, float size, float kz, float alpha, float radius) {
+EXPORT void xm_big(int on, float x, float y, float size, float kz, float alpha, float radius) {
     g_big.on = on; g_big.x = x; g_big.y = y; g_big.size = size; g_big.kz = kz > 0.01f ? kz : 1;
     g_big.alpha = alpha < 0 ? 0 : alpha > 1 ? 1 : alpha; g_big.radius = radius < 0 ? 0 : radius;
 }
 /* the big map's grid band round it (on) */
-EXPORT void mmn_big_grid(int on) { g_big.grid = on; }
+EXPORT void xm_big_grid(int on) { g_big.grid = on; }
 /* (a diagnosis: each frame's plugin map as read, and the big map as placed, written to a file for some frames) */
 static FILE *g_trace; static int g_trace_n;
-EXPORT int mmn_trace(const char *path, int frames) {
+EXPORT int xm_trace(const char *path, int frames) {
     if (g_trace) { fclose(g_trace); g_trace = NULL; }
     if (!path || frames <= 0) return 0;
     g_trace = fopen(path, "w"); g_trace_n = frames;
@@ -1719,21 +1719,21 @@ static void trace_line(const maff_t *m, const place_t *p, float psize, float spa
     if (--g_trace_n <= 0) { fclose(g_trace); g_trace = NULL; }
 }
 /* the big map turned with the camera (1), else north up */
-EXPORT void mmn_big_turn(int camera) { g_big.turn = camera; }
+EXPORT void xm_big_turn(int camera) { g_big.turn = camera; }
 /* the squares band's look (0 dark, 1 parchment), its border (on), the big map's vignette (0..1) */
-EXPORT void mmn_big_style(int band, int border, float vignette) {
+EXPORT void xm_big_style(int band, int border, float vignette) {
     g_big.band_style = band; g_big.band_border = border; g_big.vignette = vignette < 0 ? 0 : vignette > 1 ? 1 : vignette;
 }
 /* (for replay: the camera's facing, degrees from north, in place of the capture's) */
 static int g_cam_test_on; static float g_cam_test;
-EXPORT void mmn_test_camera(float deg) { g_cam_test_on = 1; g_cam_test = deg * 3.14159265f / 180; }
-/* the big map's dots' size, their outline, its arrow's size (as mmn_marks, for the small map) */
-EXPORT void mmn_big_marks(float dot, float outline, float arrow) {
+EXPORT void xm_test_camera(float deg) { g_cam_test_on = 1; g_cam_test = deg * 3.14159265f / 180; }
+/* the big map's dots' size, their outline, its arrow's size (as xm_marks, for the small map) */
+EXPORT void xm_big_marks(float dot, float outline, float arrow) {
     g_big.dot_k = dot < 0.25f ? 0.25f : dot > 4 ? 4 : dot; g_big.arrow_k = arrow < 0.25f ? 0.25f : arrow > 4 ? 4 : arrow;
     g_big.dot_ol = outline < 0 ? 0 : outline > 6 ? 6 : outline;
 }
-/* the big map's map points' icons' size (as mmn_points' k, for the small map) */
-EXPORT void mmn_big_points(float k) { g_big.pts_k = k < 0.25f ? 0.25f : k > 4 ? 4 : k; }
+/* the big map's map points' icons' size (as xm_points' k, for the small map) */
+EXPORT void xm_big_points(float k) { g_big.pts_k = k < 0.25f ? 0.25f : k > 4 ? 4 : k; }
 static void clear_alpha(const place_t *p, float d) {
     float o[NOUT][2];
     outline(p->cx, p->cy, p->hx, p->hy, p->rr, d, o);
@@ -1965,10 +1965,10 @@ static int g_lorb = -1;                      /* this frame's orb (its cell: row 
 /* the weather: its icon as the game draws it in its compass's run (0-7: fire, ice, wind, earth, thunder, water, light,
  * dark; -1 none), this frame's and the line's; shown left of the zone's name (g_wx_on) */
 static int g_wx_frame = -1, g_weather = -1, g_wx_on = 1;
-EXPORT void mmn_weather(int on) { g_wx_on = on; }
-EXPORT int mmn_weather_now(void) { return g_weather; }
+EXPORT void xm_weather(int on) { g_wx_on = on; }
+EXPORT int xm_weather_now(void) { return g_weather; }
 /* (zoning: the line last read is another zone's; forgotten, so the window shows no old place, time or weather) */
-EXPORT void mmn_label_forget(void);
+EXPORT void xm_label_forget(void);
 static char g_ltext[48]; static int g_ldays = -1;   /* last frame's line, and its orb */
 static char g_lread[48]; static DWORD g_lread_at;   /* the line as last read from the compass, and when */
 static int g_ltest;                          /* (the replay tool set the line) */
@@ -2005,7 +2005,7 @@ static int g_zoning; static DWORD g_zoning_at;
 /* (a diagnosis, armed by /xm zonetrace: from the next zoning for 40 seconds, each draw in the compass's area (and
  * the line's band) written down with what decided it; "skip" lines for those not drawn) */
 static FILE *g_zt; static DWORD g_zt_from; static int g_zt_n;
-EXPORT int mmn_zonetrace(const char *path, int now) {
+EXPORT int xm_zonetrace(const char *path, int now) {
     if (g_zt) { fclose(g_zt); g_zt = NULL; }
     g_zt = path ? fopen(path, "w") : NULL; g_zt_from = 0; g_zt_n = 0;
     if (g_zt) { fprintf(g_zt, "ms frame bb zoning dial run plugin replace stride texw texh kind x0 y0 x1 y1 (canvas units) cmp_cx cmp_cy\n"); fflush(g_zt); }
@@ -2020,7 +2020,7 @@ static int zt_on(void) {
 }
 /* 1: arriving, or (2) leaving, till the arrival: the compass is drawn for half a second more, and does not end it (it did: the line
  * then drawn without it showed on the black screen); 0: logged out */
-EXPORT void mmn_zoning(int on) { g_zoning = on; g_zoning_at = GetTickCount(); if (on && g_zt && !g_zt_from) g_zt_from = GetTickCount(); }
+EXPORT void xm_zoning(int on) { g_zoning = on; g_zoning_at = GetTickCount(); if (on && g_zt && !g_zt_from) g_zt_from = GetTickCount(); }
 static int g_cmp_last;                       /* the game drew its compass in the last frame */
 /* how much of the compass shows (0..1): the game animates it in and out, shrinking it or fading it; its dial's area
  * against its full area (the largest seen, or one it has kept for a couple of seconds: the interface's size may
@@ -2028,7 +2028,7 @@ static int g_cmp_last;                       /* the game drew its compass in the
 static float g_cmp_vis, g_cmp_full, g_cmp_prev; static int g_cmp_steady;
 static float g_wins[2][24][4]; static int g_nwins[2];   /* the game's windows (their backgrounds' boxes): this frame, last */
 static float g_cover[4];                     /* (a game's window stood in for, by the tests: canvas texels x0, y0, x1, y1) */
-EXPORT void mmn_test_cover(float x0, float y0, float x1, float y1) { g_cover[0] = x0; g_cover[1] = y0; g_cover[2] = x1; g_cover[3] = y1; }
+EXPORT void xm_test_cover(float x0, float y0, float x1, float y1) { g_cover[0] = x0; g_cover[1] = y0; g_cover[2] = x1; g_cover[3] = y1; }
 static float g_placed[4];                    /* where the map is (its left, top, width, height, canvas texels), for the addon */
 /* the game's own window's background (a 128x128 tiled 1:1 from its top left): its box, this frame */
 static void note_window(const vtx_t *q) {
@@ -2054,16 +2054,16 @@ static int compass_anchor(float *x0, float *y1) {
     return 1;
 }
 /* the game's compass replaced (on); snap: the window there at once (else as the compass animates, by the addon) */
-EXPORT void mmn_replace(int on, int snap) { g_replace = on; g_replace_snap = snap; }
+EXPORT void xm_replace(int on, int snap) { g_replace = on; g_replace_snap = snap; }
 /* (for the replay tool) the game's compass as if seen, its dial's middle at cx, cy */
-EXPORT void mmn_test_compass(float cx, float cy) { g_cmp_c[0] = cx; g_cmp_c[1] = cy; g_cmp_seen = GetTickCount() + 600000; }
+EXPORT void xm_test_compass(float cx, float cy) { g_cmp_c[0] = cx; g_cmp_c[1] = cy; g_cmp_seen = GetTickCount() + 600000; }
 /* (for replay) the dial's middle as last seen (canvas texels) */
-EXPORT void mmn_compass_at(float *out) { out[0] = g_cmp_c[0]; out[1] = g_cmp_c[1]; }
+EXPORT void xm_compass_at(float *out) { out[0] = g_cmp_c[0]; out[1] = g_cmp_c[1]; }
 /* how much the game's compass shows (0..1, last frame: 0 not drawn): the replacing window shows as much */
-EXPORT float mmn_compass_seen(void) { return (LONG)(GetTickCount() - g_cmp_seen) < 0 ? 1 : g_cmp_vis; }
+EXPORT float xm_compass_seen(void) { return (LONG)(GetTickCount() - g_cmp_seen) < 0 ? 1 : g_cmp_vis; }
 /* where the map is (its left, top and size, canvas texels): out[0..2]; no more than n are written */
 static float g_winrect[4];                   /* the window's last place (canvas texels: x0, y0, x1, y1) */
-EXPORT int mmn_placed(double *out, int n) { for (int i = 0; i < n && i < 4; i++) out[i] = g_placed[i]; return 4; }
+EXPORT int xm_placed(double *out, int n) { for (int i = 0; i < n && i < 4; i++) out[i] = g_placed[i]; return 4; }
 
 /* at the end of a frame: its line, in order */
 static void label_frame(void) {
@@ -2110,7 +2110,7 @@ static char g_name[64];                      /* the tracked target's name ('': n
 static char g_zname[64];                     /* the zone's name, above the map ('': not shown) */
 /* the moon's phase in the bottom row, after the time: shown, how full (0..100), waxing (1) or waning (0) */
 static int g_moon_on, g_moon_pct, g_moon_wax;
-EXPORT void mmn_moon(int on, int pct, int waxing) { g_moon_on = on; g_moon_pct = pct < 0 ? 0 : pct > 100 ? 100 : pct; g_moon_wax = waxing; }
+EXPORT void xm_moon(int on, int pct, int waxing) { g_moon_on = on; g_moon_pct = pct < 0 ? 0 : pct > 100 ? 100 : pct; g_moon_wax = waxing; }
 static void flat_states(void);
 /* a small moon (s across, its top left x, y): the dark disc, and the lit part as the phase has it, growing from the
  * right while waxing and going from the right while waning, its edge the terminator's ellipse */
@@ -2135,12 +2135,12 @@ static void draw_moon(float x, float y, float s, float pct, int wax) {
     }
     strip(v, 2 * N + 2);
 }
-EXPORT void mmn_zone_name(const char *s) { snprintf(g_zname, sizeof g_zname, "%s", s ? s : ""); }
-EXPORT void mmn_label_forget(void) { g_lread[0] = 0; g_ltext[0] = 0; g_ldays = -1; g_weather = -1; g_wx_frame = -1; }
+EXPORT void xm_zone_name(const char *s) { snprintf(g_zname, sizeof g_zname, "%s", s ? s : ""); }
+EXPORT void xm_label_forget(void) { g_lread[0] = 0; g_ltext[0] = 0; g_ldays = -1; g_weather = -1; g_wx_frame = -1; }
 static float g_zpad = -1;                    /* the room above the zone's name and below it (-1: the window's padding) */
-EXPORT void mmn_zone_pad(float p) { g_zpad = p; }
+EXPORT void xm_zone_pad(float p) { g_zpad = p; }
 static int g_zwrap;                          /* the zone's name wrapped (at its spaces, or after a dash) when too long */
-EXPORT void mmn_zone_wrap(int on) { g_zwrap = on; }
+EXPORT void xm_zone_wrap(int on) { g_zwrap = on; }
 static float text_width(const char *s, int n);
 /* s in lines no wider than w (texels at size k), broken at a space (dropped) or after a dash, three at most; a word
  * too long for a line, or what is left after the third, is that line's whole rest (cut with "..." when drawn).
@@ -2196,18 +2196,18 @@ static void draw_text(float x, float y, const char *s, float xmax, DWORD c, floa
     }
 }
 /* the game's line under its compass shown in the window too: on, bits: 1 its day and time, 2 its place */
-EXPORT void mmn_label(int on) { g_label_on = on; }
+EXPORT void xm_label(int on) { g_label_on = on; }
 /* the window's text (the line, the tracked name) at k times the size it takes from the window */
 static float g_text_k = 1;
-EXPORT void mmn_text_size(float k) { g_text_k = k < 0.4f ? 0.4f : k > 2 ? 2 : k; }
+EXPORT void xm_text_size(float k) { g_text_k = k < 0.4f ? 0.4f : k > 2 ? 2 : k; }
 /* the line read last frame (its text into out, n bytes at most), and its orb's cell (-1: none) */
-EXPORT int mmn_label_read(char *out, int n) { if (out && n > 0) snprintf(out, n, "%s", g_ltext); return g_ldays; }
+EXPORT int xm_label_read(char *out, int n) { if (out && n > 0) snprintf(out, n, "%s", g_ltext); return g_ldays; }
 /* (for the replay tool) a line as if read from the game's */
-EXPORT void mmn_test_label(const char *text, int orb) { snprintf(g_ltext, sizeof g_ltext, "%s", text ? text : ""); g_ldays = orb; g_ltest = 1; }
+EXPORT void xm_test_label(const char *text, int orb) { snprintf(g_ltext, sizeof g_ltext, "%s", text ? text : ""); g_ldays = orb; g_ltest = 1; }
 /* (for replay: the weather as if read) */
-EXPORT void mmn_test_weather(int w) { g_weather = w; g_ltest = 1; }
+EXPORT void xm_test_weather(int w) { g_weather = w; g_ltest = 1; }
 /* the tracked target's name ('' or NULL: none) */
-EXPORT void mmn_track_name(const char *name) { snprintf(g_name, sizeof g_name, "%s", name ? name : ""); }
+EXPORT void xm_track_name(const char *name) { snprintf(g_name, sizeof g_name, "%s", name ? name : ""); }
 
 #include "soundwatch.h"
 #include "gdiphook.h"
@@ -2229,10 +2229,10 @@ EXPORT void mmn_track_name(const char *name) { snprintf(g_name, sizeof g_name, "
 static IDirect3DTexture8 *g_gtex;            /* (the parchment cell: a square, its edge the grid's line; all its levels) */
 static float g_emp[4];                       /* my place (yalms: east, north), my facing (radians: 0 east, clockwise), turned with me */
 /* the empty map's own opacity (the map opacity setting: the plugin applies it to its own map, ximap to this one) */
-EXPORT void mmn_empty_alpha(float a, float arrow) { g_emp_alpha = a < 0 ? 0 : a > 1 ? 1 : a; g_emp_arrow = arrow < 0 ? 0 : arrow > 1 ? 1 : arrow; }
+EXPORT void xm_empty_alpha(float a, float arrow) { g_emp_alpha = a < 0 ? 0 : a > 1 ? 1 : a; g_emp_arrow = arrow < 0 ? 0 : arrow > 1 ? 1 : arrow; }
 /* on: the plugin draws no map; x, y: my place (yalms, x east, y north); heading: my facing (the game's: radians from
  * east, clockwise as seen from above); turn: the map turned with me (up my facing) */
-EXPORT void mmn_empty(int on, float x, float y, float heading, int turn) {
+EXPORT void xm_empty(int on, float x, float y, float heading, int turn) {
     g_empty = on; g_emp[0] = x; g_emp[1] = y; g_emp[2] = heading; g_emp[3] = (float)turn;
     g_emp_dir[0] = turn ? 0 : cosf(heading); g_emp_dir[1] = turn ? -1 : sinf(heading);
 }
@@ -2332,7 +2332,7 @@ static int g_hr_only;                        /* (draw_ours: the big map's data o
 /* logged out, or on the loading screen, as the addon finds at the start of a frame: nothing of ours in it, whatever the opacity
  * last set (found at its end only, one frame of the map showed on the game's lost connection window) */
 static int g_black;
-EXPORT void mmn_black(int on) { g_black = on; }
+EXPORT void xm_black(int on) { g_black = on; }
 static void draw_ours(void) { if (g_black) { g_btn_shown = 0; return; } LONGLONG t0 = g_prof ? pf_now() : 0; draw_ours_(); if (t0) g_pf_ours += pf_now() - t0; }
 static void draw_ours_(void) {
     const frame_t *f = &g_fr[g_cur ^ 1];
@@ -2944,9 +2944,9 @@ static void restack(void) {
             g_hop_due[h] = 1;                    /* (the one below is a hop now: made one after this call is out of it) */
         }
 }
-EXPORT int mmn_restacks(void) { return g_restacks; }
+EXPORT int xm_restacks(void) { return g_restacks; }
 /* (for replay: as if covered a while already, so the next frame's Present goes above) */
-EXPORT void mmn_test_restack(void) { g_cover_frames = 1000; }
+EXPORT void xm_test_restack(void) { g_cover_frames = 1000; }
 static HRESULT hk_Present_(int inst, IDirect3DDevice8 *self, const RECT *a, const RECT *b, HWND w, const RGNDATA *r) {
     PASS(Present_t, H_PRESENT, self, a, b, w, r);
     for (int h = 0; h < NH; h++) if (g_hop_due[h]) { g_hop_due[h] = 0; for (int n = g_top[h] - 2; n >= 0; n--) retire(h, n); }
@@ -2997,11 +2997,11 @@ static void put(int h, void *fn) {
 }
 /* asked by a newer copy (another ximap DLL loaded later): our hops out where they are on top; how many are left */
 /* (for tests) out[0]: our instances in the chains, out[1]: of them hops (jumps) */
-EXPORT void mmn_hops(int *out) {
+EXPORT void xm_hops(int *out) {
     out[0] = out[1] = 0;
     for (int h = 0; h < NH; h++) for (int n = 0; n < g_top[h]; n++) { out[0] += !g_out[h][n]; out[1] += g_hop[h][n]; }
 }
-EXPORT int mmn_unwind(void) { return g_vtbl && !g_active ? unwind() : 0; }
+EXPORT int xm_unwind(void) { return g_vtbl && !g_active ? unwind() : 0; }
 /* the other ximap DLLs still loaded (older versions, pinned; minimapnative-*.dll before the rename): each asked to
  * take its hops out */
 static void unwind_others(void) {
@@ -3014,17 +3014,18 @@ static void unwind_others(void) {
         char path[MAX_PATH]; if (!GetModuleFileNameA(mods[i], path, sizeof path)) continue;
         const char *b = strrchr(path, '\\'); b = b ? b + 1 : path;
         if (_strnicmp(b, "ximap", 5) && _strnicmp(b, "minimapnative", 13)) continue;   /* (its old name too) */
-        int (*uw)(void) = (void *)GetProcAddress(mods[i], "mmn_unwind");
+        int (*uw)(void) = (void *)GetProcAddress(mods[i], "xm_unwind");
+        if (!uw) uw = (void *)GetProcAddress(mods[i], "mmn_unwind");   /* (a copy from before 0.30.8, its exports' old prefix) */
         if (uw) uw();
     }
 }
-EXPORT int mmn_install(void *dev) {
+EXPORT int xm_install(void *dev) {
     if (!dev) return 1;
     if (g_active) return 0;
     /* stay loaded for the life of the game: when something hooks the device after us, uninstalling leaves our hooks in
      * its chain as pass-throughs, so this code must outlive the addon (unloaded, the next frame calls freed memory) */
     HMODULE self;
-    GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, (LPCSTR)mmn_install, &self);
+    GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, (LPCSTR)xm_install, &self);
     g_dev = dev; g_vtbl = *(void ***)dev;
     g_vi[H_RESET] = VSLOT(Reset); g_vi[H_PRESENT] = VSLOT(Present); g_vi[H_SETRT] = VSLOT(SetRenderTarget);
     g_vi[H_ENDSCENE] = VSLOT(EndScene); g_vi[H_DPUP] = VSLOT(DrawPrimitiveUP);
@@ -3044,7 +3045,7 @@ EXPORT int mmn_install(void *dev) {
     return 0;
 }
 /* 1: removed; 0: something hooked over us, so we stay in its chain passing through */
-EXPORT int mmn_uninstall(void) {
+EXPORT int xm_uninstall(void) {
     if (!g_active) return 1;
     sound_hook(0); sound_forget(); gdip_unhook();
     if (g_trace) { fclose(g_trace); g_trace = NULL; }   /* (the diagnoses' files, if one was still being written) */
@@ -3096,7 +3097,7 @@ static const uint8_t *game_find(const char *pat) {
 typedef void *(__fastcall *thiscall0_t)(void *self, void *edx);
 typedef void (__cdecl *mappos_t)(int map, int16_t *x, int16_t *y);
 static const uint8_t *g_mf_site; static int g_mf_looked;
-EXPORT int mmn_map_follow(uintptr_t obj, int want) {
+EXPORT int xm_map_follow(uintptr_t obj, int want) {
     if (!g_mf_looked) { g_mf_looked = 1; g_mf_site = game_find("B9 ?? ?? ?? ?? E8 ?? ?? ?? ?? 85 C0 66 C7 86 74 06 00 00 9F 00"); }
     const uint8_t *s = g_mf_site;
     if (!s || !obj || s[0x48] != 0xE8) return 0;
@@ -3116,7 +3117,7 @@ EXPORT int mmn_map_follow(uintptr_t obj, int want) {
     return 1;
 }
 /* N, as last read: 0 with the game's option off */
-EXPORT int mmn_effect_length(void) { return g_eff_N; }
+EXPORT int xm_effect_length(void) { return g_eff_N; }
 /* hdui's state read (g_hs_ok: a whole, current copy in g_hsc); the block opened when hdui has made it */
 static void hdui_state(void) {
     static DWORD tried;
@@ -3179,7 +3180,7 @@ static void effect_source(void) {
  * outside the game's code, [5] hdui's shared state: -1 none, 0 not live, 1 live, 2 live and driving the Window
  * Effect (what is used then), [6] steps a second (timed), [7] the game's length as read (-1: not found), [8] hdui's
  * as it shares it, [9] hdui's frame count (moves while it is live) */
-EXPORT int mmn_effect_info(double *out, int n) {
+EXPORT int xm_effect_info(double *out, int n) {
     double o[10] = { g_eff_N, g_eff_timed, g_eff_np != NULL, g_eff_site != NULL, 0,
                      !g_hs_ok ? -1 : !g_hsc.live ? 0 : g_hsc.wfx_hdui ? 2 : 1, g_eff_rate, g_eff_game_n,
                      g_hs_ok ? g_hsc.wfx_n : -1, g_hs_ok ? g_hsc.frame : -1 };
@@ -3193,28 +3194,28 @@ EXPORT int mmn_effect_info(double *out, int n) {
     return 10;
 }
 /* hdui's version, from its shared state ('' when there is none) */
-EXPORT int mmn_hdui_version(char *out, int n) {
+EXPORT int xm_hdui_version(char *out, int n) {
     if (!out || n <= 0) return 0;
     out[0] = 0;
     if (g_hs_ok) snprintf(out, n, "%.*s", (int)sizeof g_hsc.version, g_hsc.version);
     return (int)strlen(out);
 }
-EXPORT void mmn_effect(int on, int want) {
+EXPORT void xm_effect(int on, int want) {
     if (!on) g_eff_n = 25; else if (!g_eff_on) g_eff_n = want ? 25 : 0;   /* (switched on: where it is, not animated) */
     g_eff_on = on;
     if (!g_replace || !want) g_eff_want = want;   /* (replacing the compass: wanted as the compass shows, decided by it) */
 }
 /* the window opened again from nothing (the Window Effect on: its opening played; a new place or size, the big map) */
-EXPORT void mmn_effect_restart(void) { if (g_eff_on) g_eff_n = 0; }
+EXPORT void xm_effect_restart(void) { if (g_eff_on) g_eff_n = 0; }
 /* how far open (0..25): while closing and above 0 the map must still be drawn by the plugin (it places the window) */
-EXPORT float mmn_effect_step(void) { return g_eff_n; }
+EXPORT float xm_effect_step(void) { return g_eff_n; }
 /* (for replay: a step held still) */
-EXPORT void mmn_test_effect(float n) { g_eff_n = n; g_eff_frozen = 1; }
+EXPORT void xm_test_effect(float n) { g_eff_n = n; g_eff_frozen = 1; }
 /* the profile: on (1) starts it afresh, off (0) stops it */
-EXPORT void mmn_prof(int on) { g_pf_total = g_pf_next = g_pf_ours = g_pf_mark = g_pf_max = g_pf_frames = g_pf_calls = 0; g_prof = on; }
+EXPORT void xm_prof(int on) { g_pf_total = g_pf_next = g_pf_ours = g_pf_mark = g_pf_max = g_pf_frames = g_pf_calls = 0; g_prof = on; }
 /* [0] frames, [1] our time a frame (microseconds, average), [2] the worst frame's, [3] drawing the window and map a
  * frame (of [1]), [4] calls through our hooks a frame */
-EXPORT int mmn_prof_read(double *out, int n) {
+EXPORT int xm_prof_read(double *out, int n) {
     LARGE_INTEGER f; QueryPerformanceFrequency(&f);
     double us = 1e6 / (double)f.QuadPart, fr = g_pf_frames > 0 ? (double)g_pf_frames : 1;
     double o[5] = { (double)g_pf_frames, (g_pf_total - g_pf_next) * us / fr, g_pf_max * us, g_pf_ours * us / fr, g_pf_calls / fr };
@@ -3222,24 +3223,24 @@ EXPORT int mmn_prof_read(double *out, int n) {
     return 5;
 }
 /* the window's own opacity (0..1: its background, frame and title; 0 none), apart from the map, buttons and text */
-EXPORT void mmn_window_alpha(float a) { g_win_k = a < 0 ? 0 : a > 1 ? 1 : a; }
+EXPORT void xm_window_alpha(float a) { g_win_k = a < 0 ? 0 : a > 1 ? 1 : a; }
 /* on: hold the plugin's draws and draw them (and the window) in the canvas; pad in canvas texels; alpha 0..1 (the
  * window's fade); title in the game's title letters ("" for none) */
-EXPORT void mmn_config(int on, float pad, float alpha, const char *title) {
+EXPORT void xm_config(int on, float pad, float alpha, const char *title) {
     g_on = on; g_pad = pad < 0 ? 0 : pad; g_alpha = alpha < 0 ? 0 : alpha > 1 ? 1 : alpha;
     snprintf(g_title, sizeof g_title, "%s", title ? title : "");
 }
 /* where the map goes, in canvas texels (the game's interface units): its left, top and size (size 0: where and as
  * large as the plugin draws it) */
-EXPORT void mmn_layout(float x, float y, float size) { g_lx = x; g_ly = y; g_lsize = size; }
+EXPORT void xm_layout(float x, float y, float size) { g_lx = x; g_ly = y; g_lsize = size; }
 /* the map's height, apart from its width (size) (0: square) */
-EXPORT void mmn_layout_height(float h) { g_lheight = h < 0 ? 0 : h; }
+EXPORT void xm_layout_height(float h) { g_lheight = h < 0 ? 0 : h; }
 /* turn: 0 as the plugin draws it (north up, or the plugin's own turn with the character), 1 to the camera's facing;
  * flip: the other way round */
-EXPORT void mmn_turn(int turn) { g_turn = turn; }
+EXPORT void xm_turn(int turn) { g_turn = turn; }
 /* the map's look: corner radius (square; texels), a border (ARGB, alpha 0 for none; width in texels), and the
  * vignette's strength (0..1) */
-EXPORT void mmn_style(float radius, DWORD border, float border_w, float vignette) {
+EXPORT void xm_style(float radius, DWORD border, float border_w, float vignette) {
     g_radius = radius; g_border = border; g_border_w = border_w; g_vignette = vignette < 0 ? 0 : vignette > 1 ? 1 : vignette;
 }
 /* [0] the textures drawn with (bits: background, line, corner, side, title letters, round buttons, menu font, menu
@@ -3251,8 +3252,8 @@ EXPORT void mmn_style(float radius, DWORD border, float border_w, float vignette
 /* out: n doubles, the caller's room (no more than n are written, whatever is added here); returns how many there are */
 #define NSTATUS 20
 /* the addon's heartbeat, each frame (see ORPHAN) */
-EXPORT void mmn_alive(void) { g_alive_at = g_presents; g_alive_seen = 1; }
-EXPORT int mmn_status(double *out, int n) {
+EXPORT void xm_alive(void) { g_alive_at = g_presents; g_alive_seen = 1; }
+EXPORT int xm_status(double *out, int n) {
     double o[NSTATUS];
     int bits = 0;
     for (int i = 0; i < NT; i++) if (g_t[i]) bits |= 1 << i;

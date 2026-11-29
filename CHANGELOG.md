@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.30.8 (2026-11-29)
+
+- The old command names (from before ximap was renamed) are gone: `/xm` and `/ximap` only.
+- Its modules, exports and settings' ids are named `xm_` (they kept the old name's prefix). An update leaves the old `mmn_*.lua` files unused in the addon's folder: they can be deleted.
+
 ## 0.30.7 (2026-11-29)
 
 - Without xihdui, the map's border is as thick on every side: the right and bottom were thicker (the sharp map on the screen was not moved where the game's copy of its interface puts it, half a texel right and down).

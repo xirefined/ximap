@@ -62,8 +62,6 @@ cycle, and Start opens the big map.
 | `/xm set map_source game`, `plugin` | ximap's own map (the default), or, on Ashita, the Minimap plugin's while it is loaded |
 | `/xm help` | The commands, in short |
 
-`/mmn` and `/minimapnative` work too.
-
 ## Every setting by name
 
 Every setting has a name, nested ones joined by dots (`opacity.map`, `show_when.moving`, `dots.monsters.color`):

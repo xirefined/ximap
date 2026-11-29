@@ -6,18 +6,18 @@
 * 0x0F6), a zone change, or no word of it for 3 seconds.
 *
 * Where it is on the map: the Minimap plugin keeps the player at its map's middle, and the DLL knows the map point
-* there (mmn_map_point). As the player moves, that point against the player's position (X east, Y north, the ground)
+* there (xm_map_point). As the player moves, that point against the player's position (X east, Y north, the ground)
 * gives the map's scale and place: u = a * x + b, v = c * y + d (the map is north up, the same scale both ways, its
 * signs as they come), fitted to the points seen, kept for the zone; another zone or map (keyed by both: a new zone's
 * map can come in the old one's texture, reused) or points that no longer fit start it again.
 *
-* Shared by both loaders (plain Lua 5.1): the game through mmn_game, its memory through mmn_mem (the DLL), packets
-* through mmn_bytes.
+* Shared by both loaders (plain Lua 5.1): the game through xm_game, its memory through xm_mem (the DLL), packets
+* through xm_bytes.
 --]]
 
-local mem = require 'mmn_mem';
-local game = require 'mmn_game';
-local bytes = require 'mmn_bytes';
+local mem = require 'xm_mem';
+local game = require 'xm_game';
+local bytes = require 'xm_bytes';
 
 local track = { index = nil, x = nil, y = nil, heard = 0, names = {} };   -- names: from the Wide Scan list, by index
 
@@ -146,7 +146,7 @@ function track.map_follow(lib, zone, menu, was)
         follow.ok = w:match('cnqframe') == nil and w:match('region') == nil;
     end
     if (not follow.ok or follow.zone ~= zone or follow.map ~= map) then return; end
-    lib.mmn_map_follow(obj, map);
+    lib.xm_map_follow(obj, map);
 end
 track._follow = follow   -- (for the test)
 track.unload = function () end
@@ -201,9 +201,9 @@ function track.points_dump(lib, path, zone)
     w('zone %s  fit %s  player map (dll) %s', tostring(zone), tostring(fit.a ~= nil), tostring(mp ~= nil and mp[0] ~= 0 and mp[3] or nil));
     local x, y = player(); w('player %s %s', tostring(x), tostring(y));
     w('global %s  labels %s', mp_pts.g and ('%08X'):format(mp_pts.g) or 'NOT FOUND', mp_pts.labels and ('%08X'):format(mp_pts.labels) or 'NOT FOUND');
-    if (lib ~= nil) then local st = lib.mmn_points_state(); w('dll: %d points, icons loaded %X', math.floor(st / 16), st % 16); end
-    if (lib ~= nil and lib.mmn_points_debug ~= nil) then
-        local d = mem.buf('d', 12); lib.mmn_points_debug(d);
+    if (lib ~= nil) then local st = lib.xm_points_state(); w('dll: %d points, icons loaded %X', math.floor(st / 16), st % 16); end
+    if (lib ~= nil and lib.xm_points_debug ~= nil) then
+        local d = mem.buf('d', 12); lib.xm_points_debug(d);
         w('dll drawing: %d calls (last %d frames ago), last drew %d, past the crop %d, no icon %d; first at %.1f %.1f (map middle %.1f %.1f), its map point %.4f %.4f',
             d[0], d[8], d[1], d[2], d[3], d[4], d[5], d[6], d[7], d[9], d[10]);
     end
@@ -253,7 +253,7 @@ end
 -- once a frame: the fit fed and checked; s: settings (the fits kept per zone), zone
 function track.update(lib, s, zone)
     if (mp == nil) then mp = mem.buf('d', 4); pts_uv, pts_icon = mem.buf('f', 128), mem.buf('i', 64); end
-    lib.mmn_map_point(mp, 4);
+    lib.xm_map_point(mp, 4);
     if (mp[0] == 0) then return; end
     local x, y = player();
     if (x == nil) then return; end
@@ -289,9 +289,9 @@ function track.update(lib, s, zone)
     if (ti ~= nil and ti ~= game.me()) then gx, gy = game.pos(ti); end
     local marked = gx ~= nil and (gx ~= 0 or gy ~= 0);
     if (marked) then
-        lib.mmn_target(1, fit.a * gx + fit.b, fit.c * gy + fit.d, s.target_size or 1);
+        lib.xm_target(1, fit.a * gx + fit.b, fit.c * gy + fit.d, s.target_size or 1);
     else
-        lib.mmn_target(0, 0, 0, 1);
+        lib.xm_target(0, 0, 0, 1);
     end
     -- the tracked target's map point to the DLL; none while it is the target too (its cursor marks it, not both
     -- arrows over each other)
@@ -300,9 +300,9 @@ function track.update(lib, s, zone)
         local tx, ty = track.x, track.y;
         local ex, ey = game.pos(track.index);
         if (ex ~= nil and game.drawn(track.index) and (ex ~= 0 or ey ~= 0)) then tx, ty = ex, ey; end   -- (near: live)
-        lib.mmn_track(1, fit.a * tx + fit.b, fit.c * ty + fit.d, s.track_color or 0xc02080f0);
+        lib.xm_track(1, fit.a * tx + fit.b, fit.c * ty + fit.d, s.track_color or 0xc02080f0);
     else
-        lib.mmn_track(0, 0, 0, 0);
+        lib.xm_track(0, 0, 0, 0);
     end
     -- the game's map points, placed as the target is; none in the Mog House (its zone is the town's, and so were the points:
     -- the town's home points and guides, scattered over the empty map where the compass has only the Moogle)
@@ -312,8 +312,8 @@ function track.update(lib, s, zone)
         local p = list[i];
         pts_uv[2 * i - 2], pts_uv[2 * i - 1], pts_icon[i - 1] = fit.a * p[1] + fit.b, fit.c * p[2] + fit.d, p[3];
     end
-    lib.mmn_points(n, pts_uv, pts_icon, s.points_size or 1);
-    lib.mmn_points_alpha(s.points_opacity or 1);
+    lib.xm_points(n, pts_uv, pts_icon, s.points_size or 1);
+    lib.xm_points_alpha(s.points_opacity or 1);
     local nm = track.index ~= nil and track.name(track.index) or '';
     -- (its distance, ximap's own: from where the game draws it while it is near (live), else from where its track says
     -- it is (the game's track packets, about every 0.4 s); the same on both loaders)
@@ -333,7 +333,7 @@ function track.update(lib, s, zone)
         end
     end
     if (nm ~= '' and d ~= '' and s.track_distance ~= false) then nm = nm .. '  ' .. d; end
-    lib.mmn_track_name(nm);
+    lib.xm_track_name(nm);
 end
 
 -- the zone's entities' names by index, from the game's files (its npc list), read once a zone, when first needed

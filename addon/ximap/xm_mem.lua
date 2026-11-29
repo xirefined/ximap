@@ -1,5 +1,5 @@
 --[[
-* ximap - the game's memory, read through the DLL (mmn_mem_find, mmn_mem_read: dll/memread.h), the same on Ashita and
+* ximap - the game's memory, read through the DLL (xm_mem_find, xm_mem_read: dll/memread.h), the same on Ashita and
 * Windower (whose addons cannot read the game's memory). Plain Lua 5.1: no bit library, no ffi.
 *   mem.init(lib, buf)   the DLL, and the loader's buffer maker (buf(kind, n), indexed from 0)
 *   mem.find(pat, off)   the address of pat in FFXiMain.dll, plus off; 0 none (pat as Ashita's: hex, ?? any)
@@ -19,10 +19,10 @@ function mem.buf(kind, n) return mk(kind, n); end
 function mem.ready() return lib ~= nil; end
 function mem.find(pat, off)
     if (lib == nil) then return 0; end
-    return lib.mmn_mem_find(pat, off or 0);
+    return lib.xm_mem_find(pat, off or 0);
 end
 function mem.u32(a)
-    if (lib == nil or a == nil or a == 0 or lib.mmn_mem_read(a, w, 4) == 0) then return 0; end
+    if (lib == nil or a == nil or a == 0 or lib.xm_mem_read(a, w, 4) == 0) then return 0; end
     return w[0];
 end
 function mem.i32(a)
@@ -30,16 +30,16 @@ function mem.i32(a)
     return v >= 2147483648 and v - 4294967296 or v;
 end
 function mem.u16(a)
-    if (lib == nil or a == nil or a == 0 or lib.mmn_mem_read(a, c, 2) == 0) then return 0; end
+    if (lib == nil or a == nil or a == 0 or lib.xm_mem_read(a, c, 2) == 0) then return 0; end
     return c[0] % 256 + (c[1] % 256) * 256;      -- (char: signed on Ashita's ffi; x86: the low byte first)
 end
 function mem.u8(a)
-    if (lib == nil or a == nil or a == 0 or lib.mmn_mem_read(a, c, 1) == 0) then return 0; end
+    if (lib == nil or a == nil or a == 0 or lib.xm_mem_read(a, c, 1) == 0) then return 0; end
     return c[0] % 256;
 end
 function mem.str(a, n)
     n = math.min(n or 16, 256);
-    if (lib == nil or a == nil or a == 0 or lib.mmn_mem_read(a, c, n) == 0) then return ''; end
+    if (lib == nil or a == nil or a == 0 or lib.xm_mem_read(a, c, n) == 0) then return ''; end
     local t = {};
     for i = 0, n - 1 do
         local b = c[i] % 256;                    -- (char: signed on Ashita's ffi)
@@ -52,7 +52,7 @@ function mem.words(a, n, into, at)
     if (lib == nil or a == nil or a == 0) then return 0; end
     for o = 0, n - 1, 256 do                     -- (256 at a time: the buffer)
         local k = math.min(256, n - o);
-        if (lib.mmn_mem_read(a + o * 4, w, k * 4) == 0) then return 0; end
+        if (lib.xm_mem_read(a + o * 4, w, k * 4) == 0) then return 0; end
         for i = 0, k - 1 do into[at + o + i] = w[i]; end
     end
     return 1;

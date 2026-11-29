@@ -1,15 +1,15 @@
 --[[
-* ximap - Windower 4's side of what the shared code asks (mmn_game, mmn_mem, the DLL), and the loader's pieces for
-* mmn_app.lua (host.make). Windower's Lua is plain Lua 5.1 with no ffi: the DLL is its Lua module (ximap-<version>-
-* windower.dll, dll/windower/lua_module.c), every export bound from its declaration (mmn_cdef.lua). Windower has no
+* ximap - Windower 4's side of what the shared code asks (xm_game, xm_mem, the DLL), and the loader's pieces for
+* xm_app.lua (host.make). Windower's Lua is plain Lua 5.1 with no ffi: the DLL is its Lua module (ximap-<version>-
+* windower.dll, dll/windower/lua_module.c), every export bound from its declaration (xm_cdef.lua). Windower has no
 * Minimap plugin, no settings window (imgui) and no update check here: the stand-ins below say so; every setting is a
 * command (//xm), kept in data\<character>.lua.
 --]]
 
 local bit = require 'bit';
-local game = require 'mmn_game';
-local mem = require 'mmn_mem';
-local cdef = require 'mmn_cdef';
+local game = require 'xm_game';
+local mem = require 'xm_mem';
+local cdef = require 'xm_cdef';
 
 local host = {};
 local N = nil;                                   -- (the DLL's module: bind, buf, str, device)
@@ -102,7 +102,7 @@ local function merge(into, defaults)              -- (what the file has kept; th
     return into;
 end
 
--- what mmn_app.lua asks of the loader (see mmn_host_ashita.lua's host.make for Ashita's)
+-- what xm_app.lua asks of the loader (see xm_host_ashita.lua's host.make for Ashita's)
 function host.make(addon)
     local dir = windower.addon_path:gsub('[\\/]$', '');
     local H = { version = addon.version, cmd = '//xm', dir = dir, config_dir = dir .. '\\data', buf = host.buf, str = host.str };

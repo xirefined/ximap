@@ -36,38 +36,37 @@
 *   /xm shiftdrag on | off    Shift + drag moves the map, the settings window closed
 *   /xm perf                  ximap's time a frame, measured for ten seconds
 *   /xm on | off              ximap on or off (off: no map; with the plugin, it draws its map itself again)
-*   (/mmn and /minimapnative, its old names, still work)
 *
-* Files: ximap-<version>.dll, mmn_*.lua. The window's pieces are read from the game's own files (its ROM
+* Files: ximap-<version>.dll, xm_*.lua. The window's pieces are read from the game's own files (its ROM
 * folder, read-only) each time it loads; nothing is copied or written beside them.
 --]]
 
 addon.name      = 'ximap';
 addon.author    = 'petreman';
-addon.version     = '0.30.7';
+addon.version     = '0.30.8';
 addon.desc      = 'A minimap of the game\'s own maps, drawn as part of its interface in a window of its own kind.';
 addon.link      = 'https://github.com/petreman/ximap';
 
 require 'common';
 local ffi      = require 'ffi';
-local cdef     = require 'mmn_cdef';
-local host     = require 'mmn_host_ashita';        -- (Ashita's answers to the shared code: mmn_game, mmn_mem, the loader's pieces)
-local app      = require 'mmn_app';                -- (the shared logic: both loaders)
+local cdef     = require 'xm_cdef';
+local host     = require 'xm_host_ashita';        -- (Ashita's answers to the shared code: xm_game, xm_mem, the loader's pieces)
+local app      = require 'xm_app';                -- (the shared logic: both loaders)
 
-ffi.cdef(cdef.text);                              -- (the DLL's exports: mmn_cdef.lua, shared with Windower's build)
+ffi.cdef(cdef.text);                              -- (the DLL's exports: xm_cdef.lua, shared with Windower's build)
 
 -- Ashita's events, to the shared logic
 app.init(host.make(addon));
-ashita.events.register('load', 'mmn_load', function () app.load(); end);
-ashita.events.register('unload', 'mmn_unload', function () app.unload(); end);
-ashita.events.register('packet_in', 'mmn_packet_in', function (e) app.packet_in(e); end);
-ashita.events.register('packet_out', 'mmn_packet_out', function (e) app.packet_out(e); end);
-ashita.events.register('d3d_beginscene', 'mmn_beginscene', function () app.beginscene(); end);
-ashita.events.register('d3d_present', 'mmn_present', function () app.present(); end);
-ashita.events.register('xinput_button', 'mmn_pad', function (e) app.pad(e); end);
-ashita.events.register('key', 'mmn_key', function (e) app.key(e); end);
-ashita.events.register('mouse', 'mmn_mouse', function (e) app.mouse(e); end);
-ashita.events.register('command', 'mmn_command', function (e)
+ashita.events.register('load', 'xm_load', function () app.load(); end);
+ashita.events.register('unload', 'xm_unload', function () app.unload(); end);
+ashita.events.register('packet_in', 'xm_packet_in', function (e) app.packet_in(e); end);
+ashita.events.register('packet_out', 'xm_packet_out', function (e) app.packet_out(e); end);
+ashita.events.register('d3d_beginscene', 'xm_beginscene', function () app.beginscene(); end);
+ashita.events.register('d3d_present', 'xm_present', function () app.present(); end);
+ashita.events.register('xinput_button', 'xm_pad', function (e) app.pad(e); end);
+ashita.events.register('key', 'xm_key', function (e) app.key(e); end);
+ashita.events.register('mouse', 'xm_mouse', function (e) app.mouse(e); end);
+ashita.events.register('command', 'xm_command', function (e)
     local c = { args = e.command:args(), blocked = false };
     app.command(c);
     if (c.blocked) then e.blocked = true; end

@@ -14,8 +14,8 @@ int main(int argc, char **argv) {
     if (argc < 3) { printf("test_dat.exe <ximap.dll> <game folder>\n"); return 2; }
     HMODULE m = LoadLibraryA(argv[1]);
     if (!m) { printf("no %s\n", argv[1]); return 2; }
-    unsigned (*load)(const char *, int *) = (void *)GetProcAddress(m, "mmn_dat_load");
-    uint64_t (*hash)(int, int) = (void *)GetProcAddress(m, "mmn_dat_hash");
+    unsigned (*load)(const char *, int *) = (void *)GetProcAddress(m, "xm_dat_load");
+    uint64_t (*hash)(int, int) = (void *)GetProcAddress(m, "xm_dat_hash");
     if (!load || !hash) { printf("the DLL has no DAT reader\n"); return 2; }
     int sheets = 0, fails = 0;
     unsigned mask = load(argv[2], &sheets);

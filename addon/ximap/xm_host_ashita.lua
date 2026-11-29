@@ -1,14 +1,14 @@
 --[[
-* ximap - Ashita's side of what the shared code asks (mmn_game, mmn_mem, the DLL's buffers), and the pieces only Ashita
+* ximap - Ashita's side of what the shared code asks (xm_game, xm_mem, the DLL's buffers), and the pieces only Ashita
 * has: the Minimap plugin's opacities. host.start(lib) once the DLL is loaded.
 --]]
 
 local ffi = require 'ffi';
 local struct = require 'struct';
-local game = require 'mmn_game';
-local mem = require 'mmn_mem';
-local control = require 'mmn_control';
-local track = require 'mmn_track';
+local game = require 'xm_game';
+local mem = require 'xm_mem';
+local control = require 'xm_control';
+local track = require 'xm_track';
 
 local host = {};
 
@@ -87,7 +87,7 @@ end
 
 function host.start(lib) mem.init(lib, host.buf); end
 
--- --- what the shared core (mmn_app.lua) asks of Ashita: host.make(addon) gives it all, as app.init takes it
+-- --- what the shared core (xm_app.lua) asks of Ashita: host.make(addon) gives it all, as app.init takes it
 local chat = require 'chat';
 local settings = require 'settings';
 local function install() return AshitaCore:GetInstallPath():gsub('[\\/]$', ''); end
@@ -109,8 +109,8 @@ local has_keys = pcall(function () return ffi.C.GetKeyState; end);
 function host.make(addon, cdef_text)
     local H = { version = addon.version, cmd = '/xm', dir = addon.path:gsub('[\\/]$', ''),
                 config_dir = install() .. '\\config\\addons\\ximap', buf = host.buf, str = host.str, start = host.start };
-    H.plugin = require 'mmn_plugin';
-    H.ui = require 'mmn_ui';
+    H.plugin = require 'xm_plugin';
+    H.ui = require 'xm_ui';
     H.update = require 'xiupdate';               -- (the suite's: a newer release on GitHub told in the chat, once)
     H.report = require 'xireport';               -- (the suite's /xm report: what an issue needs, on the clipboard)
     function H.say(m) print(chat.header(addon.name):append(chat.message(m))); end
@@ -118,7 +118,7 @@ function host.make(addon, cdef_text)
     function H.save() settings.save(); end
     function H.settings_load(defaults)
         local s = settings.load(deep_T(defaults));
-        settings.register('settings', 'mmn_settings_update', function (n) if (H.on_settings) then H.on_settings(n); end end);
+        settings.register('settings', 'xm_settings_update', function (n) if (H.on_settings) then H.on_settings(n); end end);
         return s;
     end
     function H.command(c) AshitaCore:GetChatManager():QueueCommand(1, c); end
@@ -157,7 +157,7 @@ function host.make(addon, cdef_text)
     function H.overlays()
         local f = io.open(install() .. '\\config\\pivot\\pivot.ini', 'r');
         local text = f and f:read('*a'); if (f) then f:close(); end
-        return require('mmn_gamemap').pivot_overlays(text, install() .. '\\polplugins\\DATs');
+        return require('xm_gamemap').pivot_overlays(text, install() .. '\\polplugins\\DATs');
     end
     function H.minimapcontrol(name, id) return ('%s\\config\\addons\\minimapcontrol\\%s_%d\\settings.lua'):fmt(install(), tostring(name), id); end
     function H.minimapcontrol_loaded()

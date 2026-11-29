@@ -80,79 +80,79 @@ local ffi = require('ffi')
 local real_load = ffi.load
 local cfg = {}
 ffi.load = function () return {
-    mmn_install = function () return 0 end, mmn_uninstall = function () return 1 end,
-    mmn_config = function (on, pad, alpha, title) cfg = { on = on, pad = pad, alpha = alpha, title = ffi.string(title) } end,
-    mmn_dat_load = function (dir, sh) sh[0] = 0xfff; return 0xffffffff end,
-    mmn_player_arrow = function (g) parrow_sent = g end,
-    mmn_weather = function (on) weather_sent = on end, mmn_weather_now = function () return -1 end,
-    mmn_label_forget = function () label_forgets = (label_forgets or 0) + 1 end,
-    mmn_zoning = function (on) zoning_sent = on end,
-    mmn_black = function (on) black_sent = on end,
-    mmn_trace = function (p, n) return 1 end,
-    mmn_zonetrace = function (p, n) return 1 end,
-    mmn_gdip_stats = function (o) o[0] = 1; o[1] = 100; o[2] = 0 end,
-    mmn_hd_pack = function (p) hdpack_sent = p end, mmn_hd_read = function () return 0 end,
-    mmn_dot_kinds = function (on, m, n, p) kinds_sent = { on, m, n, p } end,
-    mmn_compass = function (on, l, t) cfg.compass = { on, l, t } end,
-    mmn_label = function (on) cfg.label = on end,
-    mmn_window_alpha = function (a) cfg.walpha = a end,
-    mmn_text_size = function (k) cfg.textk = k end,
-    mmn_sound_last = function (o, n) return 7 end,
-    mmn_restacks = function () return 1 end,
-    mmn_zone_name = function (z) zone_sent = ffi.string(z) end,
-    mmn_zone_pad = function (p) cfg.zpad = p end,
-    mmn_zone_wrap = function (on) cfg.zwrap = on end,
-    mmn_marks = function (d, o, a) cfg.marks = { d, o, a } end,
-    mmn_effect_restart = function () effect_restarts = (effect_restarts or 0) + 1 end,
-    mmn_moon = function (on, p, w) cfg.moon = { on, p, w } end,
-    mmn_view_zoom = function (k) kz_sent = k end,
-    mmn_zooms = function (zs, zb, zp) zooms_sent = { zs, zb, zp } end,
-    mmn_big_grid = function (on) grid_sent = on end,
-    mmn_big_turn = function (c) bigturn_sent = c end,
-    mmn_big_style = function (b, o, v) bigstyle_sent = { b, o, v } end,
-    mmn_big_marks = function (d, o, a) bigmarks_sent = { d, o, a } end,
-    mmn_big_points = function (k) bigpoints_sent = k end,
-    mmn_big = function (on, x, y, sz, kz, a, r) big_sent = { on, x, y, sz, kz, a } end,
-    mmn_prof = function (on) prof_on = on end,
-    mmn_effect_length = function () return 25 end,
-    mmn_effect_info = function (o, n) o[0] = 50; o[1] = 1; o[2] = 1; o[3] = 1; o[4] = 1; if n > 5 then o[5] = 2; o[6] = 240; o[7] = 50; o[8] = 50; o[9] = 1234 end return 10 end,
-    mmn_hdui_version = function (o, n) ffi.copy(o, '0.12.3'); return 6 end,
-    mmn_prof_read = function (o, n) o[0] = 600; o[1] = 800; o[2] = 1500; o[3] = 300; o[4] = 2700; return 5 end,
-    mmn_effect = function (on, want) effect_sent = { on, want } end,
-    mmn_effect_step = function () return effect_step end,
-    mmn_replace = function (on, snap) cfg.replace = on; cfg.snap = snap end,
-    mmn_compass_seen = function () return compass_seen or 1 end,
-    mmn_placed = function (o, n) o[0] = 15; o[1] = 300; o[2] = 107; if n > 3 then o[3] = 107 end return 4 end,
-    mmn_layout_height = function (h) cfg.lheight = h end,
-    mmn_pads = function (l, t, r, b, u) cfg.pads = { l, t, r, b, u } end,
-    mmn_track_name = function (n) cfg.name = ffi.string(n) end,
-    mmn_button_cursor = function (w) cfg.cursor = w end,
-    mmn_map_point = function (o, n)              -- (a stand-in map: u = 0.5 + x / 1000, v = 0.5 - y / 1000)
+    xm_install = function () return 0 end, xm_uninstall = function () return 1 end,
+    xm_config = function (on, pad, alpha, title) cfg = { on = on, pad = pad, alpha = alpha, title = ffi.string(title) } end,
+    xm_dat_load = function (dir, sh) sh[0] = 0xfff; return 0xffffffff end,
+    xm_player_arrow = function (g) parrow_sent = g end,
+    xm_weather = function (on) weather_sent = on end, xm_weather_now = function () return -1 end,
+    xm_label_forget = function () label_forgets = (label_forgets or 0) + 1 end,
+    xm_zoning = function (on) zoning_sent = on end,
+    xm_black = function (on) black_sent = on end,
+    xm_trace = function (p, n) return 1 end,
+    xm_zonetrace = function (p, n) return 1 end,
+    xm_gdip_stats = function (o) o[0] = 1; o[1] = 100; o[2] = 0 end,
+    xm_hd_pack = function (p) hdpack_sent = p end, xm_hd_read = function () return 0 end,
+    xm_dot_kinds = function (on, m, n, p) kinds_sent = { on, m, n, p } end,
+    xm_compass = function (on, l, t) cfg.compass = { on, l, t } end,
+    xm_label = function (on) cfg.label = on end,
+    xm_window_alpha = function (a) cfg.walpha = a end,
+    xm_text_size = function (k) cfg.textk = k end,
+    xm_sound_last = function (o, n) return 7 end,
+    xm_restacks = function () return 1 end,
+    xm_zone_name = function (z) zone_sent = ffi.string(z) end,
+    xm_zone_pad = function (p) cfg.zpad = p end,
+    xm_zone_wrap = function (on) cfg.zwrap = on end,
+    xm_marks = function (d, o, a) cfg.marks = { d, o, a } end,
+    xm_effect_restart = function () effect_restarts = (effect_restarts or 0) + 1 end,
+    xm_moon = function (on, p, w) cfg.moon = { on, p, w } end,
+    xm_view_zoom = function (k) kz_sent = k end,
+    xm_zooms = function (zs, zb, zp) zooms_sent = { zs, zb, zp } end,
+    xm_big_grid = function (on) grid_sent = on end,
+    xm_big_turn = function (c) bigturn_sent = c end,
+    xm_big_style = function (b, o, v) bigstyle_sent = { b, o, v } end,
+    xm_big_marks = function (d, o, a) bigmarks_sent = { d, o, a } end,
+    xm_big_points = function (k) bigpoints_sent = k end,
+    xm_big = function (on, x, y, sz, kz, a, r) big_sent = { on, x, y, sz, kz, a } end,
+    xm_prof = function (on) prof_on = on end,
+    xm_effect_length = function () return 25 end,
+    xm_effect_info = function (o, n) o[0] = 50; o[1] = 1; o[2] = 1; o[3] = 1; o[4] = 1; if n > 5 then o[5] = 2; o[6] = 240; o[7] = 50; o[8] = 50; o[9] = 1234 end return 10 end,
+    xm_hdui_version = function (o, n) ffi.copy(o, '0.12.3'); return 6 end,
+    xm_prof_read = function (o, n) o[0] = 600; o[1] = 800; o[2] = 1500; o[3] = 300; o[4] = 2700; return 5 end,
+    xm_effect = function (on, want) effect_sent = { on, want } end,
+    xm_effect_step = function () return effect_step end,
+    xm_replace = function (on, snap) cfg.replace = on; cfg.snap = snap end,
+    xm_compass_seen = function () return compass_seen or 1 end,
+    xm_placed = function (o, n) o[0] = 15; o[1] = 300; o[2] = 107; if n > 3 then o[3] = 107 end return 4 end,
+    xm_layout_height = function (h) cfg.lheight = h end,
+    xm_pads = function (l, t, r, b, u) cfg.pads = { l, t, r, b, u } end,
+    xm_track_name = function (n) cfg.name = ffi.string(n) end,
+    xm_button_cursor = function (w) cfg.cursor = w end,
+    xm_map_point = function (o, n)              -- (a stand-in map: u = 0.5 + x / 1000, v = 0.5 - y / 1000)
         local v = { [0] = 1, 0.5 + player_x / 1000, 0.5 - player_y / 1000, 7 }
         for i = 0, math.min(n, 4) - 1 do o[i] = v[i] end
         return 4
     end,
-    mmn_track = function (on, u, v, c) cfg.track = { on, u, v } end,
-    mmn_target = function (on, u, v, k) cfg.target = { on, u, v, k } end,
-    mmn_empty = function (on, x, y, h, turn) empty_sent = { on, x, y, h, turn } end,
-    mmn_gm_player = function (o, n)
+    xm_track = function (on, u, v, c) cfg.track = { on, u, v } end,
+    xm_target = function (on, u, v, k) cfg.target = { on, u, v, k } end,
+    xm_empty = function (on, x, y, h, turn) empty_sent = { on, x, y, h, turn } end,
+    xm_gm_player = function (o, n)
         if not gm_test then o[0] = 0; return 0 end
         local v = { [0] = 1, 5, 0, 249, 50, 100, -200, 5313, 0x181, 0, 0, player_x, player_y }
         for i = 0, n - 1 do o[i] = v[i] or 0 end
         return 1
     end,
-    mmn_gm_load = function (ffxi, fid) gm_loads = gm_loads + 1; return fid == 5313 and 1 or 0 end,
-    mmn_gm = function (on, u, v, k) gm_sent = { on, u, v, k } end,
-    mmn_zoom_c = function () return 0.25 end,
-    mmn_empty_alpha = function (a, arrow) empty_alpha = a; empty_arrow = arrow end,
-    mmn_gm_overlays = function (l) overlays_sent = l end,
-    mmn_game_config = function () return -1 end,
-    mmn_alive = function () alive_n = (alive_n or 0) + 1 end,
-    mmn_click_save = function (p) return 0 end,
-    mmn_own = function (on) own_sent = on end,  -- (the game's options: not read here, its Window Effect taken as on)
+    xm_gm_load = function (ffxi, fid) gm_loads = gm_loads + 1; return fid == 5313 and 1 or 0 end,
+    xm_gm = function (on, u, v, k) gm_sent = { on, u, v, k } end,
+    xm_zoom_c = function () return 0.25 end,
+    xm_empty_alpha = function (a, arrow) empty_alpha = a; empty_arrow = arrow end,
+    xm_gm_overlays = function (l) overlays_sent = l end,
+    xm_game_config = function () return -1 end,
+    xm_alive = function () alive_n = (alive_n or 0) + 1 end,
+    xm_click_save = function (p) return 0 end,
+    xm_own = function (on) own_sent = on end,  -- (the game's options: not read here, its Window Effect taken as on)
     -- (the game's memory through the DLL, here on the tests' stand-in for it, ashita.memory: a word at each address)
-    mmn_mem_find = function (pat, off) return ashita.memory.find('FFXiMain.dll', 0, pat, off, 0) end,
-    mmn_mem_read = function (a, buf, n)
+    xm_mem_find = function (pat, off) return ashita.memory.find('FFXiMain.dll', 0, pat, off, 0) end,
+    xm_mem_read = function (a, buf, n)
         local b = require('ffi').cast('uint8_t*', buf)
         for j = 0, math.ceil(n / 4) - 1 do
             local v = ashita.memory.read_uint32(a + 4 * j) or 0
@@ -161,30 +161,30 @@ ffi.load = function () return {
         end
         return 1
     end,
-    mmn_empty_dots = function (n, uv, kind, am, an, ap)
+    xm_empty_dots = function (n, uv, kind, am, an, ap)
         edots_sent = { n, n > 0 and uv[0] or nil, n > 0 and kind[0] or nil, kinds = {}, party = {} }
         for i = 0, n - 1 do edots_sent.kinds[kind[i]] = uv[2 * i]; if kind[i] == 3 then edots_sent.party[uv[2 * i]] = true end end
     end,
-    mmn_trusts = function (on, rgb, a, n, uv) trusts_sent = { on, rgb, a, n, n > 0 and uv[0] or nil } end,
-    mmn_points = function (n, uv, icon, k) cfg.points = n end,
-    mmn_points_state = function () return 0 end,
-    mmn_points_alpha = function (a) cfg.points_alpha = a end,
-    mmn_target_kind = function (k) cfg.target_kind = k end, mmn_marks_mine = function () return -1 end,
-    mmn_points_debug = function (d) end,
-    mmn_map_follow = function (o) cfg.follow = o; return 1 end,
-    mmn_buttons = function (on, hover, press) cfg.buttons = { on, hover, press } end,
-    mmn_button_rects = function (o, n)              -- (minus at 100..115, plus at 120..135, y 200..215)
+    xm_trusts = function (on, rgb, a, n, uv) trusts_sent = { on, rgb, a, n, n > 0 and uv[0] or nil } end,
+    xm_points = function (n, uv, icon, k) cfg.points = n end,
+    xm_points_state = function () return 0 end,
+    xm_points_alpha = function (a) cfg.points_alpha = a end,
+    xm_target_kind = function (k) cfg.target_kind = k end, xm_marks_mine = function () return -1 end,
+    xm_points_debug = function (d) end,
+    xm_map_follow = function (o) cfg.follow = o; return 1 end,
+    xm_buttons = function (on, hover, press) cfg.buttons = { on, hover, press } end,
+    xm_button_rects = function (o, n)              -- (minus at 100..115, plus at 120..135, y 200..215)
         local v = { [0] = 100, 200, 115, 215, 120, 200, 135, 215, 1 }
         for i = 0, math.min(n, 9) - 1 do o[i] = v[i] end
         return 9
     end,
-    mmn_make_wav = function () return 0 end,
-    mmn_sound_volume = function (set) return -900 end,
-    mmn_play_sound = function (p, g, click) played = { ffi.string(p), click } return 0 end,
-    mmn_turn = function (turn) cfg.turn = turn end,
-    mmn_layout = function (x, y, size) cfg.layout = { x, y, size } end,
-    mmn_style = function (r, b, bw, v) cfg.style = { r, b, bw, v } end,
-    mmn_status = function (o, n)                 -- (as the DLL: 16 values, never more than the room given)
+    xm_make_wav = function () return 0 end,
+    xm_sound_volume = function (set) return -900 end,
+    xm_play_sound = function (p, g, click) played = { ffi.string(p), click } return 0 end,
+    xm_turn = function (turn) cfg.turn = turn end,
+    xm_layout = function (x, y, size) cfg.layout = { x, y, size } end,
+    xm_style = function (r, b, bw, v) cfg.style = { r, b, bw, v } end,
+    xm_status = function (o, n)                 -- (as the DLL: 16 values, never more than the room given)
         status_room = n
         local v = { [0] = 0xfff, 3394, 988, map_drawn == false and 0 or 3754, 1348, 1010, 568, 0, 0, 0, 0, 3840, 2160, 1, 0xffffffff, 255 }
         for i = 0, math.min(n, 16) - 1 do o[i] = v[i] end
@@ -248,11 +248,6 @@ for _, c in ipairs(commands) do if c == '/minimap rotatemap 0' then rot0 = true 
 check('camera turn: the DLL turns it, the plugin keeps north up', cfg.turn == 1 and rot0)
 events.command({ command = '/xm turn me', blocked = false }); events.d3d_present()
 check('turn with me: the plugin turns it', cfg.turn == 0 and commands[#commands] == '/minimap rotatemap 1')
-do   -- (its old names still answer, with a note)
-    local all = ''; local rp = print; print = function (m) all = all .. tostring(m) .. '\n' end
-    local e = { command = '/mmn status', blocked = false }; events.command(e); print = rp
-    check('/mmn (its old name): still answers, with a note', e.blocked and all:find('old name', 1, true) ~= nil)
-end
 events.command({ command = '/xm status', blocked = false })
 events.packet_in({ id = 0x00B }); local leaving = zoning_sent; events.packet_in({ id = 0x00A, data = zonein(249) })
 check("zoning out: the old line forgotten, the DLL told (the game's line kept hidden till the compass is back)", label_forgets == 1 and leaving == 2 and zoning_sent == 1)
@@ -273,11 +268,11 @@ check('... by the plugin\'s wheel step (0.1: the zone\'s 2.00, from minimapcontr
 local away = { message = 0x201, x = 500, y = 500, blocked = false }; events.mouse(away)
 check('a click elsewhere is the game\'s', away.blocked == false)
 do                                               -- Shift + drag on the map, the settings window closed
-    local ui = package.loaded['mmn_ui']; local was = ui.open[1]; ui.open[1] = false
+    local ui = package.loaded['xm_ui']; local was = ui.open[1]; ui.open[1] = false
     events.command({ command = '/xm', blocked = false }); ui.open[1] = false
     local plain = { message = 0x201, x = 260, y = 1344, blocked = false }; events.mouse(plain); events.mouse({ message = 0x202, x = 260, y = 1344, blocked = false })
     check('a press on the map, Shift up or the option off: the game\'s', plain.blocked == false)
-    package.loaded["mmn_control"].shift_stand_in = true
+    package.loaded["xm_control"].shift_stand_in = true
     local off = { message = 0x201, x = 260, y = 1344, blocked = false }; events.mouse(off)
     check('Shift down, the option off: the game\'s', off.blocked == false)
     events.mouse({ message = 0x202, x = 260, y = 1344, blocked = false })
@@ -289,7 +284,7 @@ do                                               -- Shift + drag on the map, the
     events.d3d_present()
     check('Shift + drag: the map\'s, the game sees none of it', down.blocked and mv.blocked and up.blocked)
     check('... moved by the drag (38 px: 10 units)', cfg.layout and cfg.layout[1] == before[1] + 10 and cfg.layout[2] == before[2] + 10)
-    package.loaded["mmn_control"].shift_stand_in = false; ui.open[1] = was
+    package.loaded["xm_control"].shift_stand_in = false; ui.open[1] = was
 end
 -- the mouse wheel over the map (placed at 15, 300, 107 canvas texels: on screen 57..464, 1140..1547)
 do
@@ -309,7 +304,7 @@ end
 -- the controller: the zoom buttons a stop in the game's own Y cycle (the game's focus stood in for)
 events.mouse({ message = 0x200, x = 500, y = 500, blocked = false })           -- (the mouse off the buttons)
 local focus = 'logwindo'
-package.loaded['mmn_control'].menu_name = function () return focus end
+package.loaded['xm_control'].menu_name = function () return focus end
 events.d3d_present()
 local function pad(b, st) local e = { button = b, state = st, blocked = false }; events.xinput_button(e); return e end
 local y = pad(15, 1); pad(15, 0)
@@ -391,7 +386,7 @@ check('no sound when the game\'s sound is off', played == nil)
 game_sound_on = 1
 -- the rules: the open menu decides by its own (the main menu, "Commands", by "With the main menu open" alone)
 do
-    local ctl = package.loaded['mmn_control']
+    local ctl = package.loaded['xm_control']
     local rules = { show_when = { moving = true, during_events = false, in_combat = true, any_menu_open = false, window_open = false,
         command_menu_open = false, main_menu_open = true, map_open = false, auction_open = false, chat_expanded = true } }
     ctl.menu_stand_in = 'menuwind'
@@ -406,7 +401,7 @@ do
 end
 -- the settings window open: the map shown whatever the rules (it shows what is being set); closed, the rules again
 do
-    local ctl, ui = package.loaded['mmn_control'], package.loaded['mmn_ui']
+    local ctl, ui = package.loaded['xm_control'], package.loaded['xm_ui']
     local function settle() for _ = 1, 8 do local t = os.clock(); while os.clock() - t < 0.06 do end; events.d3d_present() end end
     ctl.menu_stand_in = 'inventor'                -- (a window whose rule, by default, hides the map)
     ui.open[1] = false; settle()
@@ -458,7 +453,7 @@ do                                               -- the big map: /xm big, open a
     local su = pad(4, 0)
     check('Start (the default): the big map opens, the game sees neither press nor release (no log-out window)', sd.blocked and su.blocked and big_sent[1] == 1)
     do                                           -- the game's map screen open: the big map hidden, back when it closes
-        local ctl = package.loaded['mmn_control']
+        local ctl = package.loaded['xm_control']
         ctl.menu_stand_in = 'map'; ctl.visible(settings_obj); events.d3d_present()
         local hidden = big_sent[1] == 0
         ctl.menu_stand_in = ''; ctl.visible(settings_obj); events.d3d_present()
@@ -469,14 +464,14 @@ do                                               -- the big map: /xm big, open a
     check("my arrow the plugin's by default", parrow_sent == 0)
     pad(4, 1); pad(4, 0); events.d3d_present()
     check('... Start again: closed', big_sent[1] == 0)
-    events.command({ command = '/xm', blocked = false }); package.loaded['mmn_ui'].capture = true
+    events.command({ command = '/xm', blocked = false }); package.loaded['xm_ui'].capture = true
     pad(14, 1); pad(14, 0)
-    check('the button set by pressing it (X): X now, the key none', settings_obj.big_pad == 14 and settings_obj.big_key == 0 and not package.loaded['mmn_ui'].capture)
+    check('the button set by pressing it (X): X now, the key none', settings_obj.big_pad == 14 and settings_obj.big_key == 0 and not package.loaded['xm_ui'].capture)
     local st = pad(4, 1); pad(4, 0)
     check('... Start the game\'s again', not st.blocked)
     settings_obj.big_bind = false; local x = pad(14, 1); pad(14, 0)
     check('the toggle off: X the game\'s', not x.blocked)
-    settings_obj.big_bind = true; settings_obj.big_pad = 4; package.loaded['mmn_ui'].open[1] = false
+    settings_obj.big_bind = true; settings_obj.big_pad = 4; package.loaded['xm_ui'].open[1] = false
 end
 do                                               -- a rectangle: the height apart, the plugin told the larger side
     events.command({ command = '/xm size 100', blocked = false }); events.command({ command = '/xm height 160', blocked = false }); events.d3d_present()
@@ -499,7 +494,7 @@ events.command({ command = '/xm zone off', blocked = false }); events.d3d_presen
 check('/xm zone off: none', zone_sent == '')
 -- the game's Window Effect on (its config unread here: on): the window opens and closes as the game's do, in the DLL
 do
-    local ctl, ui = package.loaded['mmn_control'], package.loaded['mmn_ui']
+    local ctl, ui = package.loaded['xm_control'], package.loaded['xm_ui']
     events.command({ command = '/xm frame 1', blocked = false })   -- (left at 0 above: no window, no effect)
     ui.open[1] = false; effect_step = 25; events.d3d_present()
     check('Window Effect: shown, the DLL told to open it', effect_sent and effect_sent[1] == 1 and effect_sent[2] == 1 and cfg.alpha == 1)
@@ -540,7 +535,7 @@ check('... out of battle: shown with the compass again', cfg.alpha == 1)
 events.command({ command = '/xm compass keep', blocked = false }); events.d3d_present()
 check('/xm compass keep', cfg.replace == 0)
 do   -- the game's map points, read from its memory (here a stand-in: its global, map object, records and labels)
-    local tr, mem = package.loaded['mmn_track'], ashita.memory
+    local tr, mem = package.loaded['xm_track'], ashita.memory
     local m = {}
     local function u32(v) return v < 0 and v + 4294967296 or v end
     local function rec(at, t, z, map, x, y) m[at] = t * 65536; m[at + 4] = z + map * 65536; m[at + 8] = u32(x); m[at + 12] = u32(y) end
@@ -587,12 +582,12 @@ do   -- the game's map points, read from its memory (here a stand-in: its global
     tr._mp_pts.g = nil
 end
 do   -- a name from the game's lists, spaced as it shows it
-    local sp = package.loaded['mmn_track']._spaced
+    local sp = package.loaded['xm_track']._spaced
     check("names from the game's lists spaced: HugeHornet, Goblin_Smithy", sp('HugeHornet') == 'Huge Hornet' and sp('Goblin_Smithy') == 'Goblin Smithy' and sp('Leech') == 'Leech')
 end
 local function tick() local t = os.clock(); while os.clock() - t < 0.06 do end; events.d3d_present() end   -- (the rules: twenty times a second)
 do   -- the game's map screen: its marker kept live only on the player's own map (a stand-in map object, its map at +0xFC)
-    local tr, ctl, mem = package.loaded['mmn_track'], package.loaded['mmn_control'], ashita.memory
+    local tr, ctl, mem = package.loaded['xm_track'], package.loaded['xm_control'], ashita.memory
     local saved = { find = mem.find, read_uint32 = mem.read_uint32, read_int32 = mem.read_int32 }
     local shown = 3
     mem.find = function () return 0x1000 end
@@ -648,26 +643,26 @@ do   -- no map from the plugin (a zone whose map you have not found): the empty 
     check('... turned with me if the map is', empty_sent[5] == 1)
     -- (the game's own map here, and its key item: drawn in the grid's place, fitted as the game fits it)
     gm_test = true; tick()
-    check('the game has a map here but you lack its key item: still the grid', gm_sent[1] == 0 and package.loaded['mmn_track'].exact.a == 1 / 20)
+    check('the game has a map here but you lack its key item: still the grid', gm_sent[1] == 0 and package.loaded['xm_track'].exact.a == 1 / 20)
     keys_held[0x181] = true; tick()
     local k = 0.2 * 50 / 512
-    local ex = package.loaded['mmn_track'].exact
+    local ex = package.loaded['xm_track'].exact
     check("... holding it: the game's map, me where the game puts me (u = (10 x + 0.5 - 100) / 512)", gm_sent[1] == 1
           and math.abs(gm_sent[2] - (k * player_x + (0.5 - 100) / 512)) < 1e-6 and math.abs(gm_sent[3] - (-k * player_y + (-0.5 + 200) / 512)) < 1e-6
           and math.abs(gm_sent[4] - k) < 1e-9 and math.abs(ex.a - k) < 1e-9 and math.abs(ex.c + k) < 1e-9)
     check('... its picture asked for each frame but loaded by the DLL once (it keeps it)', gm_loads >= 1)
     events.command({ command = '/xm turn north', blocked = false }); tick()
     gm_test = false; keys_held = {}; tick()
-    check("... no map of the game's here: the grid again", gm_sent[1] == 0 and package.loaded['mmn_track'].exact.a == 1 / 20)
+    check("... no map of the game's here: the grid again", gm_sent[1] == 0 and package.loaded['xm_track'].exact.a == 1 / 20)
     events.command({ command = '/xm turn north', blocked = false })
-    events.packet_in({ id = package.loaded['mmn_control'].ZONE_IN, data = zonein(249) }); tick()
+    events.packet_in({ id = package.loaded['xm_control'].ZONE_IN, data = zonein(249) }); tick()
     check('... just after zoning: not (no map while the zone loads)', empty_sent[1] == 0)
     map_drawn = nil; tick()
     check('the plugin drawing again: no empty map', empty_sent[1] == 0)
-    check('... and the tracking back on the mapping learned on the plugin\'s map', package.loaded['mmn_track'].exact == nil)
+    check('... and the tracking back on the mapping learned on the plugin\'s map', package.loaded['xm_track'].exact == nil)
 end
 do   -- arriving in a zone: neither map till the game's compass is there (0.27.8: up to two seconds too early, and empty)
-    local ctl, was = package.loaded['mmn_control'], compass_seen
+    local ctl, was = package.loaded['xm_control'], compass_seen
     events.command({ command = '/xm compass keep', blocked = false }); compass_seen = 1; map_drawn = nil
     events.command({ command = '/xm big', blocked = false }); for _ = 1, 30 do tick() end
     check('in a zone: the map and the big map there', cfg.alpha > 0.5 and big_sent[1] == 1)
@@ -733,7 +728,7 @@ do   -- the suite's bug report (xireport.lua): written beside the addon with xim
           and text:find('setting size = ', 1, true) ~= nil and text:find('Tester', 1, true) == nil)
 end
 do   -- replacing the compass: the menus still followed (the big map hides on the game's map screen)
-    local ctl = package.loaded['mmn_control']
+    local ctl = package.loaded['xm_control']
     compass_seen = 1.0
     events.command({ command = '/xm compass replace', blocked = false }); events.command({ command = '/xm big', blocked = false }); tick()
     local open = big_sent[1] == 1
@@ -760,7 +755,7 @@ do   -- logged out (the title screen, the creator): nothing drawn, the big map c
     events.command({ command = '/xm big', blocked = false }); tick()
 end
 do   -- the Mog House: its zone-in packet's byte 0x80 is 1 (the town's zone kept), so the town's map points are not sent
-    local tr, ctl = package.loaded['mmn_track'], package.loaded['mmn_control']
+    local tr, ctl = package.loaded['xm_track'], package.loaded['xm_control']
     events.packet_in({ id = ctl.ZONE_IN, data = zonein(249, true) })
     check('zone-in: the Mog House flag read', tr.mog == true)
     events.packet_in({ id = ctl.ZONE_IN, data = zonein(249) })
@@ -804,7 +799,7 @@ do   -- the settings that were the plugin's, ximap's own now (no plugin needed):
     check('/xm set size 5000: refused (out of its range)', cmd('/xm set size 5000'):find('from 40 to 260', 1, true) ~= nil and settings_obj.size ~= 5000)
     check('/xm set size 95.5: refused (a whole number)', cmd('/xm set size 95.5'):find('whole', 1, true) ~= nil)
     do   -- every number setting has a range, its default in it
-        local app = package.loaded['mmn_app']
+        local app = package.loaded['xm_app']
         local missing, outside = {}, {}
         for _, name in ipairs(app._names()) do
             local d = app._defaults
@@ -831,7 +826,7 @@ do   -- the settings that were the plugin's, ximap's own now (no plugin needed):
     check('/xm reset all: every setting its default (show_when.moving on again, big_band parchment)', settings_obj.show_when.moving == true and settings_obj.big_band == 'parchment')
 end
 do   -- Pivot's overlays, for the game's map's pictures: in its order, under its root (or Ashita's DATs folder)
-    local gm = require('mmn_gamemap')
+    local gm = require('xm_gamemap')
     check("Pivot's overlays: first first, under its root_path",
           gm.pivot_overlays('[settings]\nroot_path=D:\\dats\n[overlays]\n1=b\n0=remapster\n', 'X') == 'D:\\dats\\remapster|D:\\dats\\b')
     check("... no root_path: Ashita's polplugins\\DATs; no file: none",

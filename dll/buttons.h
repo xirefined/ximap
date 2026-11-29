@@ -60,12 +60,12 @@ static void draw_btn_cursor(void) {
     }
 }
 /* which button the game's menu cursor is drawn at (the controller's: 0 minus, 1 plus, -1 none) */
-EXPORT void mmn_button_cursor(int which) { g_btn_cursor = which; }
+EXPORT void xm_button_cursor(int which) { g_btn_cursor = which; }
 /* on: the buttons drawn; hover, press: which (0 minus, 1 plus, -1 none) */
-EXPORT void mmn_buttons(int on, int hover, int press) { g_btn_on = on; g_btn_hover = hover; g_btn_press = press; }
+EXPORT void xm_buttons(int on, int hover, int press) { g_btn_on = on; g_btn_hover = hover; g_btn_press = press; }
 /* where they are on screen, for the mouse: out[0..7] minus then plus (x0, y0, x1, y1, pixels), out[8] shown
  * (1, or 0: not drawn, the window hidden or the game's sheets not seen yet); no more than n are written */
-EXPORT int mmn_button_rects(double *out, int n) {
+EXPORT int xm_button_rects(double *out, int n) {
     double o[9];
     for (int i = 0; i < 2; i++) {
         o[4 * i] = (g_btn[i].x - 2) * g_btn_k[0]; o[4 * i + 1] = (g_btn[i].y - 2) * g_btn_k[1];
@@ -80,7 +80,7 @@ EXPORT int mmn_button_rects(double *out, int n) {
  * from the game's own sound). SeWave: a 0x30-byte header (format at 0x0C: 0 ADPCM, 1 16-bit PCM; channels at 0x2A),
  * then the sound; ADPCM: 9-byte blocks of 16 samples (a header byte: filter high, shift low; 4-bit samples, low
  * nibble first), predicted from the two before, blocks alternating by channel. Returns 0, or why not. */
-EXPORT int mmn_make_wav(const char *spw, const char *wav, int rate) {
+EXPORT int xm_make_wav(const char *spw, const char *wav, int rate) {
     FILE *f = fopen(spw, "rb");
     if (!f) return 1;
     fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);

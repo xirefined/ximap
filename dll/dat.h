@@ -85,7 +85,7 @@ static void textures_release(void);
 /* the game's folder (where ROM is): reads every piece; a mask of what was found (bits 0-31: type t's piece i at
  * t * 4 + i), and the sheets in *sheets (bits 0-11) */
 static char g_dat_from[MAX_PATH];             /* (the folder they were read from) */
-EXPORT unsigned mmn_dat_load(const char *ffxi, int *sheets) {
+EXPORT unsigned xm_dat_load(const char *ffxi, int *sheets) {
     /* (the same folder again, the addon reloaded: what was read, and the textures made from it, kept: the DLL stays
      * loaded, and a texture made again is a new one to hdui, which knows its textures by where they are) */
     if (g_dat_read && ffxi && !strcmp(ffxi, g_dat_from)) { if (sheets) *sheets = g_dat_sheets; return g_dat_mask; }
@@ -123,7 +123,7 @@ EXPORT unsigned mmn_dat_load(const char *ffxi, int *sheets) {
     return mask;
 }
 /* (for the tests) a piece's hash: type 0-7 and piece 0-3, or type -1 and sheet 0-7; 0 when not read */
-EXPORT uint64_t mmn_dat_hash(int type, int piece) {
+EXPORT uint64_t xm_dat_hash(int type, int piece) {
     const datpiece_t *p = type < 0 ? (piece >= 0 && piece < DAT_SHEETS ? &g_sheet_dat[piece] : NULL)
                                    : (type < DAT_TYPES && piece >= 0 && piece < 4 ? &g_win_dat[type][piece] : NULL);
     return p && p->blocks ? p->hash : 0;

@@ -1,8 +1,8 @@
 --[[
 * ximap for Windower 4 - the game's own map (the one its map screen shows, for the maps you hold) drawn in a window
 * of the game's own kind, in the game's interface; the compass's line, the dots, the tracked target and the game's map
-* points on it; a big map. The same logic as Ashita's ximap (mmn_app.lua), Windower's events and API to it
-* (mmn_host_windower.lua). Every setting is a command:
+* points on it; a big map. The same logic as Ashita's ximap (xm_app.lua), Windower's events and API to it
+* (xm_host_windower.lua). Every setting is a command:
 *   //xm status | report | on | off            what it is doing; what an issue needs (report.txt)
 *   //xm size <n> | height <n> | square | pad <n> | radius <n> | title <word>   the window
 *   //xm zoom <n> | in | out | zoomstep <n>    the zoom in this zone, and its step
@@ -15,11 +15,11 @@
 
 _addon.name     = 'ximap';
 _addon.author   = 'petreman';
-_addon.version  = '0.30.7';
+_addon.version  = '0.30.8';
 _addon.commands = { 'ximap', 'xm' };
 
-local host = require 'mmn_host_windower';
-local app  = require 'mmn_app';
+local host = require 'xm_host_windower';
+local app  = require 'xm_app';
 
 local H = host.make({ version = _addon.version });
 app.init(H);

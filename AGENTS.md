@@ -9,8 +9,8 @@ An addon for [Ashita v4](https://www.ashitaxi.com/) and Windower 4: a minimap fo
 
 | Folder | Contents |
 |---|---|
-| `addon/ximap/` | Lua: `mmn_app.lua` the logic both loaders share (plain Lua 5.1), `ximap.lua` Ashita's entry, `mmn_host_ashita.lua` Ashita's side; settings, window, buttons, tracking; `mmn_plugin.lua` talks to the Minimap plugin (optional) |
-| `windower/` | Windower's entry (`windower/ximap/ximap.lua`, `mmn_host_windower.lua`) and `MANIFEST`, the files its build gets |
+| `addon/ximap/` | Lua: `xm_app.lua` the logic both loaders share (plain Lua 5.1), `ximap.lua` Ashita's entry, `xm_host_ashita.lua` Ashita's side; settings, window, buttons, tracking; `xm_plugin.lua` talks to the Minimap plugin (optional) |
+| `windower/` | Windower's entry (`windower/ximap/ximap.lua`, `xm_host_windower.lua`) and `MANIFEST`, the files its build gets |
 | `dll/` | C: `ximap.c` draws and hooks; `dat.h` reads pieces from the game's files; `replay.c` plays a recorded frame offline; `buttons.h`, `font0.h`, `letters.h` and `typecol.h` are measurements (numbers only) |
 | `tests/`, `tools/` | tests, installing, the release zip, the Direct3D 8 wrappers check |
 | `xireport.lua`, `xiupdate.lua`, `tests/test_xireport.lua` | shared by the six, the same file in each: change them in xihdui, then run `python tools/suite.py sync` there |
@@ -38,7 +38,7 @@ GitHub runs the checks marked anyone, and refuses game files and built files. In
 - It draws in the game's interface layer, so game windows cover it. Loading before or after xihdui must both work: hooks are kept in
   order by asking to be first (`xi_chain_first`), not by going back above others.
 - Saved window places, the UI scale and every window type (1 to 8) have to work; the replay tool takes `type=`, `x=`, `y=`.
-- Exports and settings keep the prefix `mmn_` (and the command `/mmn`), from the former name minimapnative.
+- Exports, modules and settings' ids use the prefix `xm_`.
 - **No AI-generated or AI-upscaled art, and no pictures of its own:** it draws the game's pieces, read on the player's PC. A
   change there is recorded in [ASSETS.md](ASSETS.md).
 - `addon/ximap/LICENSE-minimapcontrol.txt` covers code that came from minimapcontrol: keep it, and say where code came from.

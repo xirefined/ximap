@@ -8,8 +8,8 @@
  *    py = -round(0.2 scale y + 0.5) - offy, x east and y north in yalms; a 512-pixel picture, its grid 32 pixels);
  *  - the picture: a file of the game's (FTABLE and VTABLE: file 5312, 53295 or 54295 plus the record's word, by its
  *    set), a 512 by 512 texture "menumap m_<zone>_<map>", DXT3 or 8-bit with a palette.
- * The addon asks (mmn_gm_player) each frame, loads the picture when it changes (mmn_gm_load), and the empty map's frame
- * (empty_frame) draws it in place of its grid (mmn_gm): everything else on it is as on the plugin's map.
+ * The addon asks (xm_gm_player) each frame, loads the picture when it changes (xm_gm_load), and the empty map's frame
+ * (empty_frame) draws it in place of its grid (xm_gm): everything else on it is as on the plugin's map.
  * Found 2026-11-28 (TECHNICAL.md, "The game's own map"). */
 
 static const uint8_t *g_gm_table;            /* the records (NULL: not found) */
@@ -30,7 +30,7 @@ static void gm_find(void) {
     const uint8_t *t = game_find("8b 44 24 04 8d 0c c5 00 00 00 00 2b c8 0f be 04 4d ?? ?? ?? ?? 85 c0");
     /* (the compass line's code: which map the player is on, then where on it, then the grid square) */
     const uint8_t *c = game_find("8b 0d ?? ?? ?? ?? 56 50 57 e8 ?? ?? ?? ?? 56 8d 4c 24 0c 57 8d 54 24 12 51 52 50 a1 ?? ?? ?? ?? 8b 88 ?? ?? ?? ?? 51 e8");
-    /* (the player's actor: as the map screen's follow code gets it, see mmn_map_follow) */
+    /* (the player's actor: as the map screen's follow code gets it, see xm_map_follow) */
     const uint8_t *a = game_find("B9 ?? ?? ?? ?? E8 ?? ?? ?? ?? 85 C0 66 C7 86 74 06 00 00 9F 00");
     if (!t || !c || !a) return;
     uint32_t tv; memcpy(&tv, t + 17, 4); g_gm_table = (const uint8_t *)(uintptr_t)(tv - 5);
@@ -75,7 +75,7 @@ static int gm_key(const uint8_t *e) {
 /* The player's map, as the game's compass has it: out[0] 1 found (0: not, or not in a zone with maps), [1] the record,
  * [2] the map's number, [3] the zone, [4] the scale, [5], [6] the offsets, [7] the picture's file, [8] the key item
  * (0 none), [9], [10] the player's map pixel, [11], [12] the player's place (yalms: x east, y north). n: out's size. */
-EXPORT int mmn_gm_player(double *out, int n) {
+EXPORT int xm_gm_player(double *out, int n) {
     for (int i = 0; i < n; i++) out[i] = 0;
     gm_find();
     if (!g_gm_found || n < 13) return 0;
@@ -102,7 +102,7 @@ static int g_gm_tex_file;                    /* (g_gm_tex, g_gm_on, g_gm_uv, g_g
 static char g_dat_from[MAX_PATH];            /* the game's folder (FINAL FANTASY XI) */
 static char g_gm_over[4096];                 /* folders laid over it, as ROM...: each ends in a 0, the list in another */
 /* the folders laid over the game's (Pivot's overlays: their ROM folders as the game's), first first; separated by '|' */
-EXPORT void mmn_gm_overlays(const char *list) {
+EXPORT void xm_gm_overlays(const char *list) {
     memset(g_gm_over, 0, sizeof g_gm_over);
     snprintf(g_gm_over, sizeof g_gm_over - 1, "%s", list ? list : "");
     for (char *c = g_gm_over; *c; c++) if (*c == '|') *c = 0;
@@ -188,7 +188,7 @@ static uint32_t *gm_decode(const uint8_t *d, size_t len, int *w, int *h) {
 }
 /* --- the picture made ready off the game's thread: a Remapster map is 2048 by 2048, its read, decode and levels about
  * 20 ms, which on the game's thread was a hitch at each zone-in and each change of floor. A thread of ours reads it
- * and makes every level in the texture's own format; the game's thread then only copies them in (mmn_gm_load).
+ * and makes every level in the texture's own format; the game's thread then only copies them in (xm_gm_load).
  * A DXT picture stays DXT (a quarter of the memory of 32-bit: 5.6 MB for 2048 with its levels): its own blocks for the
  * top level, made opaque (DXT3's alpha is the game's half, 0x80 its full), the levels below averaged and encoded
  * again (simply: each block's colours between its darkest and brightest, enough for a map seen smaller). An 8-bit one
@@ -293,7 +293,7 @@ static void gm_job_wait(void) {               /* (our thread done with, its leve
 }
 /* the picture of file fid (ffxi: the game's folder) as the texture drawn, kept until another's asked: 1 ready, 0 being
  * made (ask again next frame), -1 none (no such file, or not a picture read here) */
-EXPORT int mmn_gm_load(const char *ffxi, int fid) {
+EXPORT int xm_gm_load(const char *ffxi, int fid) {
     if (ffxi) snprintf(g_dat_from, sizeof g_dat_from, "%s", ffxi);
     if (fid == g_gm_tex_file && g_gm_tex) return 1;
     if (!g_dev) return 0;
@@ -327,7 +327,7 @@ EXPORT int mmn_gm_load(const char *ffxi, int fid) {
 }
 /* drawn in place of the empty map's grid: on, the player's place on it (u, v: 0..1 of the picture), its texels a yalm
  * over the picture's width (k = 0.2 scale / 512) */
-EXPORT void mmn_gm(int on, float u, float v, float k) {
+EXPORT void xm_gm(int on, float u, float v, float k) {
     if ((on && g_gm_tex) != g_gm_on && g_efr.n) { states_release(&g_efr.r[0].st); g_efr.n = 0; }
     g_gm_on = on && g_gm_tex; g_gm_uv[0] = u; g_gm_uv[1] = v; g_gm_k = k;
 }

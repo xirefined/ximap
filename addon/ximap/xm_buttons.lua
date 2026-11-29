@@ -4,7 +4,7 @@
 * is pressed.
 --]]
 
-local mem = require 'mmn_mem';
+local mem = require 'xm_mem';
 
 local buttons = { hover = -1, press = -1 };
 
@@ -27,15 +27,15 @@ buttons.pad = -1;
 -- cursor
 function buttons.update(lib, s, visible, focus)
     if (rects == nil) then rects = mem.buf('d', 9); end
-    lib.mmn_button_rects(rects, 9);                  -- (it writes no more than 9)
+    lib.xm_button_rects(rects, 9);                  -- (it writes no more than 9)
     if (not s.buttons) then buttons.hover, buttons.press = -1, -1; end
     -- (the cursor back to the game: the map hidden, or the game's cursor come back to the chat log or the buffs; not
     -- just still there: the game moves on from the buffs a moment after the Y that brought the cursor here)
     local back = focus ~= buttons.focus and (focus == 'logwindo' or focus == 'buff');
     buttons.focus = focus;
     if (buttons.pad >= 0 and (not s.buttons or not visible or back)) then buttons.pad = -1; end
-    lib.mmn_buttons(s.buttons and 1 or 0, buttons.pad >= 0 and buttons.pad or buttons.hover, buttons.press);
-    lib.mmn_button_cursor(buttons.pad);           -- (the game's menu cursor at the controller's button)
+    lib.xm_buttons(s.buttons and 1 or 0, buttons.pad >= 0 and buttons.pad or buttons.hover, buttons.press);
+    lib.xm_button_cursor(buttons.pad);           -- (the game's menu cursor at the controller's button)
 end
 
 -- the zoom one step out (0) or in (1), for this zone, by the zoom step (the buttons and the wheel alike);

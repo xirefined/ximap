@@ -15,11 +15,11 @@ local failed = {};                               -- (pictures that would not loa
 -- (one table, filled each frame: nothing made a frame for the collector)
 local c = { fit = {} };
 function gm.update(lib, out, ffxi, has_key)
-    if (lib.mmn_gm_player(out, N) == 0 or out[0] == 0) then gm.cur = nil; return nil; end
+    if (lib.xm_gm_player(out, N) == 0 or out[0] == 0) then gm.cur = nil; return nil; end
     c.map, c.zone, c.scale, c.offx, c.offy, c.file, c.key = out[2], out[3], out[4], out[5], out[6], out[7], out[8];
     c.px, c.py, c.x, c.y = out[9], out[10], out[11], out[12];
     if (c.key ~= 0 and not has_key(c.key)) then gm.cur = nil; return nil; end
-    local r = failed[c.file] and -1 or lib.mmn_gm_load(ffxi, c.file);
+    local r = failed[c.file] and -1 or lib.xm_gm_load(ffxi, c.file);
     if (r < 0) then failed[c.file] = true; end
     if (r ~= 1) then gm.cur = nil; return nil; end   -- (0: its picture being made, off the game's thread)
     -- (the game's: px = round(0.2 scale x + 0.5) - offx, py = -round(0.2 scale y + 0.5) - offy, in a 512-pixel picture)
@@ -32,7 +32,7 @@ function gm.update(lib, out, ffxi, has_key)
 end
 
 -- Pivot's overlays (its pivot.ini's text): their folders, the first the one Pivot tries first ([overlays] 0, 1, ...),
--- under its root_path; joined by '|' for the DLL (mmn_gm_overlays). nil text: none
+-- under its root_path; joined by '|' for the DLL (xm_gm_overlays). nil text: none
 function gm.pivot_overlays(text, default_root)
     if (text == nil) then return ''; end
     local root, sec, over = default_root, nil, {};

@@ -29,7 +29,7 @@ windower = {
     send_command = function (c) sent[#sent + 1] = c end,
     get_windower_settings = function () return { x_res = 2560, y_res = 1440, ui_x_res = 1280, ui_y_res = 720 } end,   -- (UI scale 2)
     create_dir = function (p) os.execute((sep == '\\' and 'mkdir "%s" 2>nul' or 'mkdir -p "%s"'):format(path(p))) end,
-    get_dir = function () return { 'ximap-0.0.1-windower.dll', 'ximap-0.30.7-windower.dll' } end,
+    get_dir = function () return { 'ximap-0.0.1-windower.dll', 'ximap-0.30.8-windower.dll' } end,
     ffxi = {
         get_player = function () return me end,
         get_mob_by_index = function (i) return mobs[i] end,
@@ -49,18 +49,18 @@ os.remove = (function (r) return function (p) return r(path(p)) end end)(os.remo
 -- --- the DLL's module, stood in: bind gives a function for any export (0 unless set below), buffers as tables from 0
 local calls, installed = {}, nil
 local answers = {
-    mmn_install = function (dev) installed = dev; return 0 end,
-    mmn_status = function (o) o[1], o[3], o[5], o[6], o[11], o[12] = 0, 0, 1010, 568, 2560, 1440; return 16 end,   -- (no plugin's map: 0)
-    mmn_gm_player = function (o) local v = { [0] = 1, 5, 0, 231, 4, -304, -304, 5477, 0x181, 408, 305, 10, 20 }; for i = 0, 12 do o[i] = v[i] end return 1 end,
-    mmn_gm_load = function () return 1 end,
-    mmn_compass_seen = function () return 1 end,
-    mmn_game_config = function () return 0 end,
-    mmn_effect_step = function () return 0 end,
-    mmn_sound_volume = function () return 1 end,
-    mmn_mem_find = function () return 0 end,
-    mmn_mem_read = function () return 0 end,
-    mmn_placed = function (o) o[0], o[1], o[2], o[3] = 10, 10, 95, 95; return 4 end,   -- (the map's place: canvas units)
-    mmn_map_point = function (o) o[0], o[1], o[2], o[3] = 1, 0.5, 0.5, 0; return 4 end,   -- (a map drawn: the tracking runs)
+    xm_install = function (dev) installed = dev; return 0 end,
+    xm_status = function (o) o[1], o[3], o[5], o[6], o[11], o[12] = 0, 0, 1010, 568, 2560, 1440; return 16 end,   -- (no plugin's map: 0)
+    xm_gm_player = function (o) local v = { [0] = 1, 5, 0, 231, 4, -304, -304, 5477, 0x181, 408, 305, 10, 20 }; for i = 0, 12 do o[i] = v[i] end return 1 end,
+    xm_gm_load = function () return 1 end,
+    xm_compass_seen = function () return 1 end,
+    xm_game_config = function () return 0 end,
+    xm_effect_step = function () return 0 end,
+    xm_sound_volume = function () return 1 end,
+    xm_mem_find = function () return 0 end,
+    xm_mem_read = function () return 0 end,
+    xm_placed = function (o) o[0], o[1], o[2], o[3] = 10, 10, 95, 95; return 4 end,   -- (the map's place: canvas units)
+    xm_map_point = function (o) o[0], o[1], o[2], o[3] = 1, 0.5, 0.5, 0; return 4 end,   -- (a map drawn: the tracking runs)
 }
 local module = {
     bind = function (name, sig)
@@ -89,13 +89,13 @@ end
 events.load()
 check('loaded: the DLL installed on the game\'s device (from the module)', installed == 'device')
 check('... and said so with Windower\'s command', (chat[#chat] or ''):find('//xm', 1, true) ~= nil, chat[#chat])
-local ov = calls.mmn_gm_overlays and calls.mmn_gm_overlays[1] or ''
+local ov = calls.xm_gm_overlays and calls.xm_gm_overlays[1] or ''
 check("XIPivot's overlays for the DLL: the character's own list (Remapster first, then XI-View), under its data\\DATs",
       ov:find('XIPivot\\data\\DATs\\remapster|', 1, true) ~= nil and ov:find('DATs\\XI-View', 1, true) ~= nil, ov)
 local t0 = os.clock(); while os.clock() - t0 < 0.8 do events.prerender() end   -- (the empty map: after half a second of no plugin's map)
-check('frames run: the game\'s own map drawn (no plugin), its picture asked for', calls.mmn_gm ~= nil and calls.mmn_gm[1] == 1 and calls.mmn_gm_load ~= nil)
-check("... the game's map's fit the empty map's (u = k x + b)", calls.mmn_gm and math.abs(calls.mmn_gm[4] - 0.2 * 4 / 512) < 1e-9)
-check('... the dots: the monster nearby, as a monster (kind 0)', calls.mmn_empty_dots ~= nil and calls.mmn_empty_dots[1] >= 0)
+check('frames run: the game\'s own map drawn (no plugin), its picture asked for', calls.xm_gm ~= nil and calls.xm_gm[1] == 1 and calls.xm_gm_load ~= nil)
+check("... the game's map's fit the empty map's (u = k x + b)", calls.xm_gm and math.abs(calls.xm_gm[4] - 0.2 * 4 / 512) < 1e-9)
+check('... the dots: the monster nearby, as a monster (kind 0)', calls.xm_empty_dots ~= nil and calls.xm_empty_dots[1] >= 0)
 
 -- commands, as Windower gives them (the words after //xm)
 local function cmd(...) chat = {}; events['addon command'](...); return chat[#chat] or '' end
@@ -133,9 +133,9 @@ sent = {}
 events['incoming chunk'](0x0F5, track_pkt(777))
 for _ = 1, 3 do events.prerender() end
 check("a target tracked: its distance beside its name, from where the game draws it (Tester at 10, 20; Leech at 40, 0)",
-      calls.mmn_track_name and calls.mmn_track_name[1] == 'Leech  36.06', calls.mmn_track_name and calls.mmn_track_name[1])
+      calls.xm_track_name and calls.xm_track_name[1] == 'Leech  36.06', calls.xm_track_name and calls.xm_track_name[1])
 mobs[777].x = 13; mobs[777].y = 24; events.prerender()
-check('... and as it moves (live): 5.00', calls.mmn_track_name and calls.mmn_track_name[1] == 'Leech  5.00', calls.mmn_track_name and calls.mmn_track_name[1])
+check('... and as it moves (live): 5.00', calls.xm_track_name and calls.xm_track_name[1] == 'Leech  5.00', calls.xm_track_name and calls.xm_track_name[1])
 check('... no other addon asked (nothing sent)', #sent == 0, table.concat(sent, '; '))
 -- another character: its own settings
 me.name = 'Other'; events.login()
@@ -144,7 +144,7 @@ local f2 = io.open(dir .. '\\data\\Other.lua', 'r'); local t2 = f2 and f2:read('
 check("logged in as another character: its own settings (data\\Other.lua)", t2:find('["231"] = 3', 1, true) ~= nil)
 
 events.unload()
-check('unloaded', calls.mmn_uninstall ~= nil)
+check('unloaded', calls.xm_uninstall ~= nil)
 local af = io.open('../addon/ximap/ximap.lua', 'r'); local at = af:read('*a'); af:close()
 check("Windower's entry the same version as Ashita's", at:match("addon%.version%s*=%s*'([^']+)'") == _addon.version, _addon.version)
 os.remove(dir .. '\\data\\Tester.lua'); os.remove(dir .. '\\data\\Other.lua'); os.remove(dir .. '\\report.txt')

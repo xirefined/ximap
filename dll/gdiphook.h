@@ -139,4 +139,4 @@ static void gdip_check(void) {
     gdip_hook();
 }
 /* (for /xm status and the tests) out[0]: patched, [1] pixels written here, [2] passed on */
-EXPORT void mmn_gdip_stats(double *out) { out[0] = g_gp_slot[0] != NULL; out[1] = (double)g_gp_fast; out[2] = (double)g_gp_slow; }
+EXPORT void xm_gdip_stats(double *out) { out[0] = g_gp_slot[0] != NULL; out[1] = (double)g_gp_fast; out[2] = (double)g_gp_slow; }

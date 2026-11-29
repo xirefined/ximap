@@ -1,6 +1,6 @@
 --[[
-* ximap - what the shared code asks of the game, answered by the loader (Ashita: mmn_host_ashita.lua; Windower:
-* windower/ximap/mmn_host_windower.lua), which fills in these functions at load. Until then each answers nothing (nil,
+* ximap - what the shared code asks of the game, answered by the loader (Ashita: xm_host_ashita.lua; Windower:
+* windower/ximap/xm_host_windower.lua), which fills in these functions at load. Until then each answers nothing (nil,
 * 0, false), as with no character logged in. Plain Lua 5.1.
 *   me()              the player's entity index (nil: none)
 *   target()          the current target's entity index (nil: none)

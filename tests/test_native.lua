@@ -1,9 +1,9 @@
--- The DLL's exports as the addon declares them (addon/ximap/mmn_cdef.lua) against the C itself (dll/*.c, dll/*.h):
+-- The DLL's exports as the addon declares them (addon/ximap/xm_cdef.lua) against the C itself (dll/*.c, dll/*.h):
 -- every declared export is in the C with the same result and arguments, and every one can be called by Windower's
 -- module (dll/windower/lua_module.c: its arguments four bytes each, its result an int, an unsigned, a float or none).
 --   luajit test_native.lua   (from tests/)
 package.path = '../addon/ximap/?.lua;' .. package.path
-local cdef = require('mmn_cdef')
+local cdef = require('xm_cdef')
 
 local fails = 0
 local function check(what, ok, extra)
@@ -20,7 +20,7 @@ for _, f in ipairs({ 'ximap.c', 'buttons.h', 'dat.h', 'gamemap.h', 'gdiphook.h',
     local h = io.open('../dll/' .. f, 'rb'); c_text[#c_text + 1] = h:read('*a'); h:close()
 end
 local decl = {}
-for ret, name, args in table.concat(c_text, '\n'):gmatch('EXPORT%s+([%w_]+)%s+%**%s*(mmn_[%w_]+)%s*%(([^)]*)%)') do
+for ret, name, args in table.concat(c_text, '\n'):gmatch('EXPORT%s+([%w_]+)%s+%**%s*(xm_[%w_]+)%s*%(([^)]*)%)') do
     args = args:gsub('%s*%*%s*', '* ')
     local parts = {}
     for a in (args .. ','):gmatch('([^,]+),') do parts[#parts + 1] = a end
@@ -38,25 +38,25 @@ end
 check('every declared export is in the C', #missing == 0, table.concat(missing, ', '))
 check('... with the same result and arguments', #differ == 0, table.concat(differ, '; '))
 -- (a few signatures as the module reads them)
-check('signatures: "int mmn_gm_load(const char*, int)" is isi; a buffer out is b; a pointer p; a float result f',
-      sigs.mmn_gm_load == 'isi' and sigs.mmn_hdui_version == 'ibi' and sigs.mmn_install == 'ip' and sigs.mmn_zoom_c == 'f'
-      and sigs.mmn_dat_load == 'usb' and sigs.mmn_uninstall == 'i')
+check('signatures: "int xm_gm_load(const char*, int)" is isi; a buffer out is b; a pointer p; a float result f',
+      sigs.xm_gm_load == 'isi' and sigs.xm_hdui_version == 'ibi' and sigs.xm_install == 'ip' and sigs.xm_zoom_c == 'f'
+      and sigs.xm_dat_load == 'usb' and sigs.xm_uninstall == 'i')
 check('a declaration the module cannot call is refused (a double argument)',
-      not pcall(cdef.signatures, '    void mmn_x(double d);'))
--- the packets' numbers, read from their bytes (mmn_bytes: Windower has no struct library)
-local bytes = require('mmn_bytes')
+      not pcall(cdef.signatures, '    void xm_x(double d);'))
+-- the packets' numbers, read from their bytes (xm_bytes: Windower has no struct library)
+local bytes = require('xm_bytes')
 local s = string.char(0, 0, 0x79, 0x43) .. string.char(0, 0, 0xC0, 0xBF) .. string.char(0x34, 0x12) .. 'Leech' .. string.char(0, 9)
 check('bytes: floats (249, -1.5), a word (0x1234), text to its 0', bytes.f32(s, 0) == 249 and bytes.f32(s, 4) == -1.5
       and bytes.u16(s, 8) == 0x1234 and bytes.str(s, 10, 7) == 'Leech' and bytes.u32(s, 0) == 0x43790000 and bytes.i8(s, 7) == -65)
--- the game's memory through the DLL (mmn_mem), on a stand-in DLL over a table of bytes
-local mem = require('mmn_mem')
+-- the game's memory through the DLL (xm_mem), on a stand-in DLL over a table of bytes
+local mem = require('xm_mem')
 local ram = { [0x100] = 0x78, [0x101] = 0x56, [0x102] = 0x34, [0x103] = 0x92, [0x200] = 65, [0x201] = 66, [0x202] = 0 }
 local function buf(kind, n)   -- (as the loaders' buffers: indexed from 0; bytes kept apart for the stand-in)
     return { kind = kind, n = n, b = {} }
 end
 local fake = {
-    mmn_mem_find = function (pat, off) return pat == 'A1??' and 0x100 + off or 0 end,
-    mmn_mem_read = function (a, b, n)
+    xm_mem_find = function (pat, off) return pat == 'A1??' and 0x100 + off or 0 end,
+    xm_mem_read = function (a, b, n)
         for k = 0, n - 1 do if ram[a + k] == nil and a + k < 0x100 then return 0 end end
         for k = 0, n - 1 do b.b[k] = ram[a + k] or 0 end
         return 1

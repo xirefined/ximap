@@ -5,8 +5,8 @@
 * entity list instead of from packets).
 --]]
 
-local mem = require 'mmn_mem';
-local game = require 'mmn_game';
+local mem = require 'xm_mem';
+local game = require 'xm_game';
 
 local control = {};
 -- the plugin's opacities (map, frame, arrow, monsters, npcs, players): Ashita's loader sends them to the Minimap plugin;
@@ -46,7 +46,7 @@ control.RULES = {
     { 'map_open', 'With the map open' }, { 'auction_open', 'At the auction house' }, { 'chat_expanded', 'With the chat log expanded' },
 };
 
--- the game's state (minimapcontrol's memory patterns), found once the DLL that reads memory is loaded (mmn_mem)
+-- the game's state (minimapcontrol's memory patterns), found once the DLL that reads memory is loaded (xm_mem)
 local pMenu, pEvent, pHidden, pChat = nil, 0, 0, 0;
 local function find_all()
     if (pMenu ~= nil or not mem.ready()) then return pMenu ~= nil; end

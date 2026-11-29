@@ -57,7 +57,7 @@ once a day); `/xm update off` turns the check off.
 
 The mouse wheel over the map zooms it. Every setting and command: [docs/commands.md](docs/commands.md).
 
-`/ximap` works as `/xm` too. `/mmn` and `/minimapnative`, ximap's old names (it was minimapnative), still work.
+`/ximap` works as `/xm` too.
 
 ## Troubleshooting
 

@@ -4,7 +4,7 @@
  * ximap-<version>-windower.dll (build.sh); the Ashita DLL has none of this.
  *
  * Rather than a hand-written binding for each of the seventy-odd exports, one caller for all: the addon declares the
- * exports once (addon/ximap/mmn_cdef.lua, the same text Ashita's ffi reads) and on Windower turns each declaration
+ * exports once (addon/ximap/xm_cdef.lua, the same text Ashita's ffi reads) and on Windower turns each declaration
  * into a signature, which bind() makes a Lua function of. Every argument the exports take is four bytes (an int, a
  * float or a pointer) and every result an int, an unsigned, a float or nothing, so one call through a pointer with
  * ten words covers them all (cdecl: the caller pops what it pushed; a function reads only the arguments it has).
