@@ -1,7 +1,9 @@
 # ximap: settings and commands
 
-`/xm` (or `/ximap`) opens the settings window. Hover over any setting to see what it does. Every setting is kept
-for each character, in `ashita\config\addons\ximap`.
+On Ashita, `/xm` (or `/ximap`) opens the settings window; hover over any setting to see what it does. On Windower,
+which has no settings window, type the same commands with `//xm`: every setting can be changed by command (see
+[Every setting by name](#every-setting-by-name)). Every setting is kept for each character, in
+`ashita\config\addons\ximap` (Ashita) or `Windower\addons\ximap\data` (Windower).
 
 ## The settings window
 
@@ -52,9 +54,26 @@ cycle, and Start opens the big map.
 | `/xm follow on`, `off` | Your marker kept moving on the game's map screen while it's open |
 | `/xm party on`, `off`, `<RRGGBB>` | Your party's and alliance's dots, players and trusts, in a colour of their own (pale blue, as their names), or hidden |
 | `/xm shiftdrag on`, `off` | Shift + drag moves the map with the settings closed |
-| `/xm update`, `on`, `off`, `now` | The check for a newer release (on GitHub, once a day, told in the chat): what it found, on, off, or check now |
+| `/xm update`, `on`, `off`, `now` | The check for a newer release (on GitHub, once a day, told in the chat): what it found, on, off, or check now (Ashita) |
+| `/xm zoom <0.1..6>`, `in`, `out` | The zoom in this zone (a step: `/xm zoomstep <n>`) |
+| `/xm dots monsters`, `npcs`, `players` `on`, `off`, `<RRGGBB> [opacity]` | Those dots shown or not, their colour and opacity |
+| `/xm gamemap on`, `off` | The game's own maps where the Minimap plugin draws none, and without it (off: a plain grid) |
+| `/xm help` | The commands, in short |
 
 `/mmn` and `/minimapnative` work too.
+
+## Every setting by name
+
+Every setting has a name, nested ones joined by dots (`opacity.map`, `show_when.moving`, `dots.monsters.color`):
+
+| Command | What it does |
+|---|---|
+| `/xm list [name]` | Every setting and its value, or those whose name starts so (`/xm list show_when`: when the map is shown) |
+| `/xm get <name>` | One setting's value |
+| `/xm set <name> <value>` | Sets it: `on` or `off`, a number, one of its words (as `/xm set turn me`), or text |
+| `/xm reset <name>`, `/xm reset all` | Back to its default; or every setting (the zones' zooms are kept) |
+
+On Windower the big map has no key of its own: bind one with Windower, as `//bind ^m xm big` (Ctrl+M).
 
 ## For bug reports
 

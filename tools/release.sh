@@ -1,5 +1,6 @@
 #!/bin/bash
-# Builds ximap (dll/build.sh) and packs build/release/ximap-<version>.zip for a GitHub release:
+# Builds ximap (dll/build.sh) and packs build/release/ximap-<version>.zip (Ashita) and ximap-<version>-windower.zip
+# (Windower 4: the files windower/MANIFEST lists, and the same documents) for a GitHub release. Ashita's:
 #   addons/ximap/*.lua, LICENSE-minimapcontrol.txt, ximap-<version>.dll, LICENSE, README.md, TECHNICAL.md,
 #   CHANGELOG.md, ASSETS.md, docs/*.md (every file README.md links: it refuses to pack if one is missing)
 # Extracted into an Ashita v4 folder, it lands in addons\ximap. Nothing of the game's is packed (the window's
@@ -27,5 +28,15 @@ if missing: sys.exit('README.md links what the zip would not hold: ' + ', '.join
 with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
     for src, name in files:
         z.write(src, f'addons/ximap/{name}')
+# Windower 4's: the files windower/MANIFEST lists (its entry, its host, the shared logic, its DLL), the same documents;
+# extracted into the Windower folder, it lands in addons\ximap
+docs = [(f, n) for f, n in files if n.endswith('.md') or n == 'LICENSE']
+wfiles = []
+for line in open(f'{root}/windower/MANIFEST', encoding='utf-8'):
+    p = line.strip().replace('{ver}', ver)
+    if p: wfiles.append((f'{root}/{p}', os.path.basename(p)))
+with zipfile.ZipFile(out.replace('.zip', '-windower.zip'), 'w', zipfile.ZIP_DEFLATED) as z:
+    for src, name in wfiles + docs:
+        z.write(src, f'addons/ximap/{name}')
 EOF
-echo "packed build/release/ximap-$ver.zip"
+echo "packed build/release/ximap-$ver.zip and ximap-$ver-windower.zip"

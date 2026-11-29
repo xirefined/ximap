@@ -193,6 +193,39 @@ ximap's, and each pixel is written straight into it (about 15 ms for a 2048x2048
 checks it pixel for pixel against GDI+'s own). `/xm status` says whether it is on. The plugin unloaded and loaded
 again (`/unload minimap`, `/load minimap`), it is patched again within a few seconds.
 
+### The game's own map
+
+Where the Minimap plugin draws no map (it is not loaded, as always on Windower; or it hides a map you have not
+found), ximap draws the game's own, as its map screen and compass line have it (`dll\gamemap.h`, all found in
+FFXiMain by pattern):
+
+- **The map table:** 14-byte records (+0 zone, +2 map number, +4 kind: low nibble the set of files its picture is in,
+  high the set of key items; +5 scale, +6 key item, +8 picture, +0x0A and +0x0C offsets in map pixels).
+- **Which map you are on:** the compass line's own call (the zone's map regions decide it, floor by floor), and
+  where on it: the game's map-pixel function, `px = round(0.2 scale x + 0.5) - offx`,
+  `py = -round(0.2 scale y + 0.5) - offy`, a 512-pixel picture with 32-pixel squares (A = 16..47).
+- **The picture:** file 5312, 53295 or 54295 plus the record's word, through `FTABLE.DAT`/`VTABLE.DAT`; DXT3 or
+  8-bit with a palette. Pivot's overlays are read first on Ashita (`pivot.ini`), so Remapster's 2048-pixel maps.
+  A thread of ours reads and decodes it and makes every level; DXT stays DXT, made opaque (its alpha is the game's
+  half). The key item it needs is checked as the game's map screen does.
+- **Its zoom:** 100 yalms across the map at zoom 1, as the plugin's (measured in zones of different scale).
+
+### The two loaders
+
+The logic is `addon\ximap\mmn_app.lua`, plain Lua 5.1 (Windower's): no ffi, struct or Ashita. Each loader gives it
+what only it can (`app.init(host)`): Ashita's `mmn_host_ashita.lua`, Windower's `windower\ximap\mmn_host_windower.lua`
+(events, settings, messages, paths, the DLL). The game is asked through `mmn_game.lua`, its memory read through the
+DLL (`mmn_mem_find`, `mmn_mem_read`; Windower's addons cannot read it), packets with `mmn_bytes.lua`.
+
+The DLL's exports are declared once, in `mmn_cdef.lua`: Ashita's ffi reads the text; on Windower the DLL is a Lua C
+module (`ximap-<version>-windower.dll`, `dll\windower\lua_module.c`, linked against Windower's `LuaCore.dll` through
+an import library made from `luacore.def` at build time) whose one caller calls any export from a short signature
+made from its declaration (every argument four bytes, every result an int, an unsigned, a float or none). Buffers
+are its own, indexed from 0 as ffi's arrays. `tests\test_native.lua` checks each declaration against the C.
+
+The addon calls `mmn_alive` each frame: a DLL unheard for 30 frames (its addon stopped without its unload, as
+Ashita does on a Lua error) passes everything through until it is heard again.
+
 ## Build, install and release from source
 
 ```bash
@@ -210,7 +243,11 @@ Settings for your machine go in `local.env` beside this README (not committed), 
 | `MMN_FFXI` | The game's folder (where `ROM` is), for the DAT test and the replay tool; else the `SquareEnix\FINAL FANTASY XI` beside Ashita's |
 | `MMN_CAPTURES` | The captures to replay, if not under `MMN_ASHITA` |
 
-`bash tools/release.sh` (in WSL) packs `build/release/ximap-<version>.zip` for a release.
+`powershell -File tools\install.ps1 -Windower <Windower folder>` installs Windower's build (the files
+`windower\MANIFEST` lists) in `Windower\addons\ximap`; add `-Ashita <folder>` for both. Then `//lua load ximap`.
+
+`bash tools/release.sh` (in WSL) packs `build/release/ximap-<version>.zip` (Ashita) and
+`ximap-<version>-windower.zip` for a release.
 
 ## Testing without the game
 
@@ -244,6 +281,10 @@ stand-in Ashita; `tests\test_dat.exe <dll> <the game's folder>` checks the piece
 `python tests\test_layout.py [dll] [capture.txt]` plays xihdui's in-game captures (the newest with the map and the
 compass in it) through `replay.exe` with different options and checks the window's layout and drawing: the padding,
 the rows, the text size, the zone's name, round corners, the window's opacity, docking in the compass's place.
+`tests\test_gamemap.exe <the game's folder>` reads and decodes the game's map pictures; `tests\test_native.lua`
+checks the exports' declarations against the C; `tests\test_wmodule.exe <Windower folder> <dll>` runs Windower's
+build in Windower's own Lua (its `LuaCore.dll`); `tests\test_windower.lua` runs Windower's entry on stand-ins for
+its API; `tests\lua51_check.lua` checks every file Windower gets is plain Lua 5.1 with nothing of Ashita's.
 `tools\install.ps1` runs all of them before it installs.
 
 ### Measuring a window type (how `typecol.h` was made)
@@ -271,11 +312,15 @@ DLL's). Rebuild, and replay the capture with `type=<type>` to compare with the g
 | `dll\typecol.h` | each window type's colours and blending (numbers, made by `tools\typecol.py`) |
 | `dll\font0.h`, `dll\letters.h` | where each menu-font glyph and title letter is on the game's sheets (numbers) |
 | `dll\replay.c`, `dll\build.sh` | the capture replay tool; the build |
-| `addon\ximap\` | the addon: `ximap.lua` (loading, commands, each frame), `mmn_ui.lua` (settings window), `mmn_control.lua` (when the map shows: minimapcontrol's rules), `mmn_buttons.lua` (the zoom buttons: mouse and controller), `mmn_track.lua` (the tracked target), `mmn_plugin.lua` (the plugin's settings and commands) |
+| `dll\gamemap.h`, `dll\memread.h`, `dll\gameconfig.h` | the game's own map; the game's memory and options read for the addon |
+| `dll\windower\` | Windower's build: the Lua module and its `LuaCore.dll` import list |
+| `addon\ximap\` | the addon: `ximap.lua` (Ashita's entry), `mmn_app.lua` (the shared logic: settings, each frame, commands), `mmn_host_ashita.lua` (Ashita's side), `mmn_game.lua`, `mmn_mem.lua`, `mmn_bytes.lua`, `mmn_cdef.lua` (the game, its memory, packets, the DLL's exports), `mmn_gamemap.lua` (the game's own map), `mmn_ui.lua` (settings window), `mmn_control.lua` (when the map shows: minimapcontrol's rules), `mmn_buttons.lua` (the zoom buttons: mouse and controller), `mmn_track.lua` (the tracked target), `mmn_plugin.lua` (the plugin's settings and commands), `mmn_xr.lua` (xirange's distance) |
+| `windower\` | Windower's entry and side (`ximap\ximap.lua`, `ximap\mmn_host_windower.lua`), and `MANIFEST` (its files) |
 | `tools\install.ps1` | build, run the tests, install |
 | `tools\typecol.py`, `tools\font0.py`, `tools\spw2wav.py` | made `typecol.h` and `font0.h`; a game sound to WAV |
 | `tests\test_addon.lua` | the addon under a stand-in Ashita |
 | `tests\test_dat.c` | the DAT reader against the game's files |
 | `tests\test_layout.py` | the window's layout and drawing on in-game captures |
+| `tests\test_gamemap.c`, `test_native.lua`, `test_wmodule.c`, `test_windower.lua`, `lua51_check.lua` | the game's map pictures; the exports' declarations; Windower's build in its Lua; its entry; plain Lua 5.1 |
 | `ASSETS.md` | where every picture and sound comes from |
 | `addon\ximap\LICENSE-minimapcontrol.txt` | minimapcontrol's licence (its rules and menu names are used) |
