@@ -46,9 +46,12 @@ LOCK = threading.Lock()
 SEQ = itertools.count()
 OUTPUT = threading.local()                     # (a group's lines, kept till its turn to be printed)
 
-def newest_dll():
-    def ver(p): return tuple(int(x) for x in re.search(r'(\d+)\.(\d+)\.(\d+)\.dll$', p).groups())
-    return max(glob.glob(os.path.join(DLLDIR, 'ximap-*.dll')), key=ver)
+def newest_dll():   # (Ashita's: ximap-<x.y.z>.dll; Windower's, -windower.dll, and any other name passed over)
+    def ver(p):
+        m = re.search(r'ximap-(\d+)\.(\d+)\.(\d+)\.dll$', p)
+        return m and tuple(int(x) for x in m.groups())
+    got = [p for p in glob.glob(os.path.join(DLLDIR, 'ximap-*.dll')) if ver(p)]
+    return max(got, key=ver) if got else None
 
 def say(line):
     lines = getattr(OUTPUT, 'lines', None)
@@ -124,6 +127,7 @@ def find_capture(dll):
 
 def main():
     dll = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else newest_dll()
+    if not dll: print('no DLL built (dll\\ximap-<version>.dll): build first'); return 1
     cap = sys.argv[2] if len(sys.argv) > 2 else find_capture(dll)
     if not cap: print('no capture with the map in it: skipped'); return 0
     print('dll', os.path.basename(dll), 'capture', cap)
