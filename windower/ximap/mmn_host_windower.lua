@@ -14,6 +14,24 @@ local cdef = require 'mmn_cdef';
 local host = {};
 local N = nil;                                   -- (the DLL's module: bind, buf, str, device)
 
+-- --- the tracked target's distance from xirange, when it is loaded (Ashita's shares a block; Windower's, Windower's
+-- command queue): asked with `xr track <index>` (0: none; again every second, so a xirange loaded later hears it),
+-- answered with `xm xrdist <index> [text]`; an answer kept two seconds, else ximap's own (from where its track says)
+local track = require 'mmn_track';
+local xr = { asked = nil, asked_at = -10, index = nil, text = '', at = -10 };
+track.xr_distance = function (index)
+    local i = index or 0;
+    if (i ~= xr.asked or (i ~= 0 and os.clock() - xr.asked_at > 1)) then
+        xr.asked, xr.asked_at = i, os.clock();
+        windower.send_command('xr track ' .. i);
+    end
+    if (index ~= nil and xr.index == index and os.clock() - xr.at < 2) then return xr.text; end
+    return '';
+end
+-- (xirange's answer, from the addon command: the index and the text, '' when it cannot measure)
+function host.xr_answer(index, text) xr.index, xr.text, xr.at = tonumber(index), text or '', os.clock(); end
+track.unload = function () if (xr.asked ~= nil and xr.asked ~= 0) then windower.send_command('xr track 0'); end xr.asked = nil; end
+
 -- --- the game, from Windower's API
 local function mob(i) return i and windower.ffxi.get_mob_by_index(i) or nil; end
 game.me = function () local p = windower.ffxi.get_player(); return p and p.index or nil; end
@@ -171,7 +189,26 @@ function host.make(addon)
     function H.start(lib) mem.init(lib, host.buf); end
     function H.game_dir() return (windower.ffxi_path:gsub('[\\/]$', '')); end
     function H.hd_packs() return {}; end        -- (xihdui is Ashita's)
-    function H.overlays() return ''; end        -- (no Pivot on Windower: the game's own files)
+    -- the folders laid over the game's files: XIPivot's overlays (Windower's Pivot: Remapster's maps, say), as its
+    -- settings have them, the character's own list over the global one, under its data\DATs; '|' between, for the DLL
+    function H.overlays()
+        local root = dir:gsub('[\\/]addons[\\/][^\\/]+$', '') .. '\\addons\\XIPivot\\data';
+        local f = io.open(root .. '\\settings.xml', 'r');
+        if (f == nil) then return ''; end
+        local x = f:read('*a'); f:close();
+        local function list_of(sec)
+            local body = x:match('<' .. sec .. '>(.-)</' .. sec .. '>');
+            return body and body:match('<overlays>(.-)</overlays>') or nil;
+        end
+        local p = windower.ffxi.get_player();
+        local list = (p and p.name and (list_of(p.name) or list_of(p.name:lower()))) or list_of('global') or '';
+        local out = {};
+        for name in list:gmatch('[^,]+') do
+            name = name:gsub('^%s+', ''):gsub('%s+$', '');
+            if (name ~= '') then out[#out + 1] = root .. '\\DATs\\' .. name; end
+        end
+        return table.concat(out, '|');
+    end
     function H.minimapcontrol() return nil; end
     function H.minimapcontrol_loaded() return false; end
     function H.game_sound() return true; end
