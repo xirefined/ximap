@@ -981,8 +981,8 @@ static void draw_player(float X, float Y, float dx, float dy, float a, float len
     IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
     IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
     /* (the arrow points down in its sheet: down is my facing. Its middle 10.5 out, as the map screen's (measured, 0.19.4):
-     * a small gap between the ball and its base, as the game's; 0.25.1 tucked it under the ball (9), and the user saw
-     * the gap gone) */
+     * a small gap between the ball and its base, as the game's; 0.25.1 tucked it under the ball (9), and the gap was
+     * gone) */
     float cx = X + dx * 10.5f * k, cy = Y + dy * 10.5f * k;
     float q[4][2] = { { cx - rx * w - dx * h, cy - ry * w - dy * h }, { cx + rx * w - dx * h, cy + ry * w - dy * h },
                       { cx - rx * w + dx * h, cy - ry * w + dy * h }, { cx + rx * w + dx * h, cy + ry * w + dy * h } };
