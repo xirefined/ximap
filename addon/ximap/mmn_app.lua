@@ -96,6 +96,42 @@ local defaults = {
     imported = false,                         -- minimapcontrol's settings read once
 };
 
+-- every setting by its name (nested ones dotted: opacity.map, show_when.moving, dots.monsters.color), from the defaults:
+-- what /xm set, get, list and reset take, the settings window or not (Windower has none). Not the ones kept for you
+-- (the zones' zooms and fits: /xm zoom; what was imported, the sounds' files, the volume seen)
+local KEEP = { zoom = true, big_zoom = true, track_fit = true, imported = true, dots_imported = true, click = true, hover = true, sound_vol = true };
+-- those that take one of a few words
+local CHOICES = { turn = { 'north', 'me', 'camera' }, show_motion = { 'game', 'fade', 'instant' }, player_arrow = { 'plugin', 'game' },
+                  big_turn = { 'north', 'camera' }, big_band = { 'parchment', 'dark' } };
+local function setting_names()
+    local out = {};
+    local function walk(t, pre)
+        for k, v in pairs(t) do
+            local name = pre .. k;
+            if (pre == '' and KEEP[k]) then
+            elseif (type(v) == 'table') then walk(v, name .. '.');
+            else out[#out + 1] = name; end
+        end
+    end
+    walk(defaults, '');
+    table.sort(out);
+    return out;
+end
+-- a setting's table and key by its name, and its default (nil: no such setting)
+local function setting_at(name, t, d)
+    local parts = {};
+    for p in name:gmatch('[^%.]+') do parts[#parts + 1] = p; end
+    if (#parts == 0 or KEEP[parts[1]]) then return nil; end
+    for i = 1, #parts - 1 do
+        d = type(d) == 'table' and d[parts[i]] or nil; t = type(t) == 'table' and t[parts[i]] or nil;
+        if (type(d) ~= 'table' or type(t) ~= 'table') then return nil; end
+    end
+    local k = parts[#parts];
+    if (type(d) ~= 'table' or d[k] == nil or type(d[k]) == 'table') then return nil; end
+    return t, k, d[k];
+end
+local function shown(v) if (type(v) == 'boolean') then return v and 'on' or 'off'; end return tostring(v); end
+
 local s = nil;
 local lib = nil;
 local H = nil;                                   -- (the loader: app.init)
@@ -404,6 +440,7 @@ local function status_lines()
         out[#out + 1] = ('Some of the game\'s window pieces could not be read from its files in %s\\ROM (window pieces %08x, sheets %x): the window is not drawn without them.'):format(st.ffxi or '?', st.dat or 0, st.sheets or 0);
     end
     out[#out + 1] = st.map and ('The map is in the game\'s interface (%dx%d interface units, %d x %d on screen).'):format(st.cw, st.ch, st.bw, st.bh)
+        or st.empty and not plugin.loaded() and "ximap's own map: the game's where you hold it, else a grid."
         or st.empty and 'No map from the plugin here (you have not found this zone\'s map, or it has none): an empty map in its place.'
         or 'No map drawn by the plugin yet (hidden, loading, or the plugin is off).';
     if (st.map) then out[#out + 1] = ('The plugin\'s map: %.4f of its picture across at zoom 1.'):format(lib.mmn_zoom_c()); end
@@ -975,6 +1012,51 @@ function app.command(e)
     elseif (c == 'trace' and lib ~= nil) then           -- (a diagnosis: 5 seconds of the plugin's map as read, the big map open)
         local path = dir .. '\\trace.txt';
         if (lib.mmn_trace(path, 600) ~= 0) then say('Tracing the big map for 600 frames (open it, and move) to ' .. path .. '.'); end
+    elseif (c == 'list') then                    -- (every setting, or those under a name: /xm list opacity)
+        local pre = v and v:lower() or nil;
+        local n = 0;
+        for _, name in ipairs(setting_names()) do
+            if (pre == nil or name:sub(1, #pre) == pre) then
+                local t, k = setting_at(name, s, defaults);
+                if (t ~= nil) then say(('%s = %s'):format(name, shown(t[k]))); n = n + 1; end
+            end
+        end
+        if (n == 0) then say(('No setting is called %s (%s list: all of them).'):format(tostring(v), H.cmd)); end
+    elseif (c == 'get') then
+        local t, k = setting_at(v or '', s, defaults);
+        if (t == nil) then say(('%s get takes a setting\'s name (%s list shows them).'):format(H.cmd, H.cmd));
+        else say(('%s = %s'):format(v, shown(t[k]))); end
+    elseif (c == 'set') then                     -- (/xm set <name> <value>: on or off, a number, a word or the rest as text)
+        local t, k, d = setting_at(v or '', s, defaults);
+        local w = table.concat(args, ' ', 4);
+        local ok, val = false, nil;
+        if (t == nil) then say(('%s set takes a setting\'s name, then its value (%s list shows them).'):format(H.cmd, H.cmd)); return; end
+        if (type(d) == 'boolean') then
+            local l = w:lower(); ok = l == 'on' or l == 'off' or l == 'true' or l == 'false'; val = l == 'on' or l == 'true';
+        elseif (type(d) == 'number') then val = tonumber(w); ok = val ~= nil and val == val and val > -1e9 and val < 1e9;
+        else
+            val = w; ok = w ~= '';
+            local ch = CHOICES[k];
+            if (ok and ch ~= nil) then ok = false; for _, x in ipairs(ch) do if (x == w:lower()) then ok = true; val = x; end end end
+        end
+        if (not ok) then
+            local what = type(d) == 'boolean' and 'on or off' or type(d) == 'number' and 'a number' or CHOICES[k] and table.concat(CHOICES[k], ', ') or 'some text';
+            say(('%s takes %s.'):format(v, what)); return;
+        end
+        t[k] = val; save(); sent = {}; control.resend();
+        say(('%s = %s'):format(v, shown(val)));
+    elseif (c == 'reset') then                   -- (/xm reset <name>: its default; /xm reset all: every one)
+        if (v == 'all') then
+            for _, name in ipairs(setting_names()) do local t, k, d = setting_at(name, s, defaults); if (t ~= nil) then t[k] = d; end end
+            save(); sent = {}; control.resend(); say('Every setting back to its default (the zones\' zooms kept).');
+        else
+            local t, k, d = setting_at(v or '', s, defaults);
+            if (t == nil) then say(('%s reset takes a setting\'s name, or all.'):format(H.cmd)); return; end
+            t[k] = d; save(); sent = {}; control.resend(); say(('%s = %s (its default)'):format(v, shown(d)));
+        end
+    elseif (c == 'help') then
+        say(('%s status | report | on | off | big | zoom <n> | in | out | dots <kind> on | off | <RRGGBB> [opacity] | turn north | me | camera | compass replace | keep | on | north | off'):format(H.cmd));
+        say(('Every setting: %s list [name], %s get <name>, %s set <name> <value>, %s reset <name> | all.'):format(H.cmd, H.cmd, H.cmd, H.cmd));
     else say('/xm, /xm status, /xm report, /xm on | off,/xm size <n>, /xm height <n> | square, /xm pad <n>, /xm title <word> | none, /xm radius <n>, /xm vignette <0..1>, /xm border <RRGGBB> | off, /xm turn north | me | camera, /xm buttons on | off, /xm compass on | north | off | replace | keep, /xm frame <0..1>, /xm text <0.4..2>, /xm effect game | fade | instant, /xm time on | off, /xm place on | off, /xm moon on | off, /xm zone on | off, /xm zonepad <n> | -1, /xm zonewrap on | off, /xm trackdist on | off, /xm points on | off | <0..1> | size <n> | bigsize <n>, /xm follow on | off, /xm party on | off | <RRGGBB>, /xm update on | off | now, /xm shiftdrag on | off, /xm perf, /xm big'); end
 end
 

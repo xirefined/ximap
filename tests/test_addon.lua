@@ -782,6 +782,26 @@ do   -- the settings that were the plugin's, ximap's own now (no plugin needed):
     check('/xm dots npcs off', settings_obj.dots.npcs.shown == false)
     check('/xm dots elves on: refused', cmd('/xm dots elves on'):find('takes', 1, true) ~= nil)
     cmd('/xm dots npcs on'); cmd('/xm dots monsters ff0000 1'); cmd('/xm zoomstep 0.1')
+    -- every setting by name: /xm set, get, list, reset (Windower has no settings window)
+    cmd('/xm set opacity.map 0.5')
+    check('/xm set opacity.map 0.5 (a nested number)', settings_obj.opacity.map == 0.5)
+    cmd('/xm set show_when.moving off')
+    check('/xm set show_when.moving off (a nested on/off)', settings_obj.show_when.moving == false)
+    cmd('/xm set big_band dark')
+    check('/xm set big_band dark (one of its words)', settings_obj.big_band == 'dark')
+    check('/xm set big_band blue: refused, its words said', cmd('/xm set big_band blue'):find('parchment, dark', 1, true) ~= nil and settings_obj.big_band == 'dark')
+    check('/xm set size big: refused (a number)', cmd('/xm set size big'):find('a number', 1, true) ~= nil)
+    check('/xm set zoom.249 3: not (the zones\' zooms are /xm zoom\'s)', cmd('/xm set zoom.249 3'):find('takes a setting', 1, true) ~= nil)
+    check('/xm get opacity.map', cmd('/xm get opacity.map') == 'opacity.map = 0.5')
+    local lines = 0
+    local real = print; print = function (m) lines = lines + 1; real(m) end
+    events.command({ command = '/xm list show_when', blocked = false })
+    print = real
+    check('/xm list show_when: its ten rules', lines == 10, lines)
+    cmd('/xm reset opacity.map')
+    check('/xm reset opacity.map: its default', settings_obj.opacity.map == 1)
+    cmd('/xm reset all')
+    check('/xm reset all: every setting its default (show_when.moving on again, big_band parchment)', settings_obj.show_when.moving == true and settings_obj.big_band == 'parchment')
 end
 do   -- Pivot's overlays, for the game's map's pictures: in its order, under its root (or Ashita's DATs folder)
     local gm = require('mmn_gamemap')
