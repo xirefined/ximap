@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.30.1 (2026-11-29)
+
+- The target's cursor and the Wide Scan arrow slide onto the map's edge as their target leaves the map: they jumped down by half their height there, and were cut off under the window's frame just before.
+
 ## 0.30.0 (2026-11-29)
 
 - Your current target is marked on the maps with the cursor the game shows over it in the field (its menu cursor, turned to point down, animated as the game's): its tip on the target, or on the map's edge toward it when it is further than the map shows. `/xm target on | off`, its size `/xm set target_size <0.5..3>`; with xihdui, its HD cursor.
