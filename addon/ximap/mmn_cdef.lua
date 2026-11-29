@@ -68,6 +68,7 @@ cdef.text = [[
     int mmn_placed(double* out, int n);
     void mmn_track_name(const char* name);
     void mmn_track(int on, float u, float v, uint32_t colour);
+    void mmn_target(int on, float u, float v, float size);
     void mmn_points(int n, const float* uv, const int* icon, float k);
     void mmn_big_points(float k);
     int mmn_points_state(void);

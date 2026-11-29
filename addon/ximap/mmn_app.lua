@@ -71,6 +71,8 @@ local defaults = {
     compass_size = 1,                         -- their size (1: the compass's own)
     track_size = 1,                           -- the tracked target's marker's size (1: the compass's own)
     track_distance = true,                    -- the distance to it beside its name (measured by xirange, when loaded)
+    target_mark = true,                       -- the current target marked on the maps with the game's field cursor
+    target_size = 1,                          -- ... its size (1: half the cursor the game shows over it)
     map_points = true,                        -- the game's map points (home points, survival guides, ...) on the maps
     points_opacity = 1,                       -- their icons' opacity (0..1)
     points_size = 1,                          -- their icons' size (1: a little smaller than the map screen's)
@@ -111,7 +113,7 @@ local RANGES = {
     size = { 40, 260, int = true }, height = { 40, 260, int = true }, pad = { 0, 40, int = true }, ['pads.*'] = { 0, 40, int = true },
     radius = { 0, 130, int = true }, border_width = { 0.25, 4 }, vignette = { 0, 1 }, window_opacity = { 0, 1 },
     dot_size = { 0.5, 3 }, dot_outline = { 0, 1 }, arrow_size = { 0.5, 3 }, text_size = { 0.4, 2 },
-    compass_size = { 0.5, 3 }, track_size = { 0.5, 3 }, points_opacity = { 0, 1 }, points_size = { 0.5, 3 },
+    compass_size = { 0.5, 3 }, track_size = { 0.5, 3 }, target_size = { 0.5, 3 }, points_opacity = { 0, 1 }, points_size = { 0.5, 3 },
     big_opacity = { 0.1, 1 }, big_vignette = { 0, 1 }, big_dot_size = { 0.25, 3 }, big_dot_outline = { 0, 1 },
     big_arrow_size = { 0.25, 3 }, big_points_size = { 0.5, 3 }, big_key = { 0, 255, int = true }, big_pad = { -1, 15, int = true },
     track_color = { 0, 4294967295, int = true }, zoom_step = { 0.01, 1 }, sound_gain = { 0, 1 }, default_zoom = { 0.1, 6 },
@@ -955,6 +957,7 @@ function app.command(e)
     end
     local ONOFF = { buttons = { 'buttons', 'The zoom buttons' }, zone = { 'zone_name', "The zone's name" }, shiftdrag = { 'shift_drag', 'Shift + drag' },
                     zonewrap = { 'zone_wrap', "A long zone name wrapped" }, trackdist = { 'track_distance', "The tracked target's distance" },
+                    target = { 'target_mark', "The current target's cursor on the maps" },
                     follow = { 'map_follow', "Your marker on the game's map screen" }, time = { 'label_time', 'The time' },
                     place = { 'label_place', 'The place' }, moon = { 'label_moon', "The moon's phase" } };
     if (c == '') then ui.open[1] = not ui.open[1];
@@ -1101,7 +1104,7 @@ function app.command(e)
     elseif (c == 'help') then
         say(('%s status | report | on | off | big | zoom <n> | in | out | dots <kind> on | off | <RRGGBB> [opacity] | turn north | me | camera | compass replace | keep | on | north | off'):format(H.cmd));
         say(('Every setting: %s list [name], %s get <name>, %s set <name> <value>, %s reset <name> | all.'):format(H.cmd, H.cmd, H.cmd, H.cmd));
-    else say('/xm, /xm status, /xm report, /xm on | off,/xm size <n>, /xm height <n> | square, /xm pad <n>, /xm title <word> | none, /xm radius <n>, /xm vignette <0..1>, /xm border <RRGGBB> | off, /xm turn north | me | camera, /xm buttons on | off, /xm compass on | north | off | replace | keep, /xm frame <0..1>, /xm text <0.4..2>, /xm effect game | fade | instant, /xm time on | off, /xm place on | off, /xm moon on | off, /xm zone on | off, /xm zonepad <n> | -1, /xm zonewrap on | off, /xm trackdist on | off, /xm points on | off | <0..1> | size <n> | bigsize <n>, /xm follow on | off, /xm party on | off | <RRGGBB>, /xm update on | off | now, /xm shiftdrag on | off, /xm perf, /xm big'); end
+    else say('/xm, /xm status, /xm report, /xm on | off,/xm size <n>, /xm height <n> | square, /xm pad <n>, /xm title <word> | none, /xm radius <n>, /xm vignette <0..1>, /xm border <RRGGBB> | off, /xm turn north | me | camera, /xm buttons on | off, /xm compass on | north | off | replace | keep, /xm frame <0..1>, /xm text <0.4..2>, /xm effect game | fade | instant, /xm time on | off, /xm place on | off, /xm moon on | off, /xm zone on | off, /xm zonepad <n> | -1, /xm zonewrap on | off, /xm trackdist on | off, /xm target on | off, /xm points on | off | <0..1> | size <n> | bigsize <n>, /xm follow on | off, /xm party on | off | <RRGGBB>, /xm update on | off | now, /xm shiftdrag on | off, /xm perf, /xm big'); end
 end
 
 -- (for the tests: every setting's name, its range, the defaults)

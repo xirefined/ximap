@@ -49,6 +49,7 @@ cycle, and Start opens the big map.
 | `/xm effect game`, `fade`, `instant` | How the window opens and closes (with the game's Window Effect on) |
 | `/xm big` | Open or close the big map |
 | `/xm trackdist on`, `off` | The distance to your Wide Scan target beside its name |
+| `/xm target on`, `off` | Your current target marked on the maps with the cursor the game shows over it (size: `/xm set target_size <0.5..3>`) |
 | `/xm points on`, `off`, `<0..1>` | The game's map points (home points, survival guides, zone changes), and their opacity |
 | `/xm points size <0.5..3>`, `bigsize <0.5..3>` | The map points' icons' size on the small map, and on the big map |
 | `/xm follow on`, `off` | Your marker kept moving on the game's map screen while it's open |

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.30.0 (2026-11-29)
+
+- Your current target is marked on the maps with the cursor the game shows over it in the field (its menu cursor, turned to point down, animated as the game's): its tip on the target, or on the map's edge toward it when it is further than the map shows. `/xm target on | off`, its size `/xm set target_size <0.5..3>`; with xihdui, its HD cursor.
+
 ## 0.29.6 (2026-11-29)
 
 - **Windower 4:** ximap runs on Windower too (`ximap-<version>-windower.zip`), the same map and window, every setting
