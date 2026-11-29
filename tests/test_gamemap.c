@@ -63,6 +63,17 @@ int main(int argc, char **argv) {
         if (!ok || worst >= 24) fails++;
         free(j.data);
     } else { printf("FAIL levels: not made\n"); fails++; }
+    /* (the heartbeat: unheard for ORPHAN frames, the hooks pass through; never before it is first heard) */
+    {
+        int before = ORPHANED();
+        g_presents = 1000; mmn_alive(); int heard = ORPHANED();
+        g_presents = 1000 + ORPHAN; int just = ORPHANED();
+        g_presents = 1000 + ORPHAN + 1; int gone = ORPHANED();
+        mmn_alive(); int back = ORPHANED();
+        int ok = !before && !heard && !just && gone && !back;
+        printf("%s heartbeat: passing through once its addon is unheard for %d frames, and back when heard\n", ok ? "ok  " : "FAIL", ORPHAN);
+        if (!ok) fails++;
+    }
     printf(fails ? "FAILED\n" : "all passed\n");
     return fails != 0;
 }

@@ -28,7 +28,7 @@ windower = {
     add_to_chat = function (_, m) chat[#chat + 1] = m end,
     send_command = function (c) sent[#sent + 1] = c end,
     create_dir = function (p) os.execute((sep == '\\' and 'mkdir "%s" 2>nul' or 'mkdir -p "%s"'):format(path(p))) end,
-    get_dir = function () return { 'ximap-0.0.1-windower.dll', 'ximap-0.29.0-windower.dll' } end,
+    get_dir = function () return { 'ximap-0.0.1-windower.dll', 'ximap-0.29.1-windower.dll' } end,
     ffxi = {
         get_player = function () return me end,
         get_mob_by_index = function (i) return mobs[i] end,
@@ -69,7 +69,7 @@ local module = {
     device = function () return 'device' end,
 }
 package.loadlib = function (p, f)
-    if p:match('ximap%-0%.29%.0%-windower%.dll$') and f == 'luaopen_ximap' then return function () return module end end
+    if p:match('ximap%-0%.29%.1%-windower%.dll$') and f == 'luaopen_ximap' then return function () return module end end
     return nil, 'not found'
 end
 

@@ -679,6 +679,7 @@ function app.present()
 end
 present = function ()
     if (lib == nil or s == nil) then return; end
+    lib.mmn_alive();                             -- (the DLL's heartbeat: stopped without its unload, it stops drawing)
     look_login();                                -- (and at the frame's start, above: before it is drawn)
     away = loading or arriving();
     if (big and logged_out()) then big = false; end   -- (the big map: not there when you log in again)

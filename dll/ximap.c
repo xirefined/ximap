@@ -74,7 +74,15 @@ static LONGLONG pf_now(void) { LARGE_INTEGER t; QueryPerformanceCounter(&t); ret
 #define PF_OUT do { if (--g_pf_depth == 0 && pf0_) g_pf_total += pf_now() - pf0_; } while (0)
 #define NEXT(T, h, ...) ({ LONGLONG pn_ = (g_pf_depth == 1 && g_prof) ? pf_now() : 0; HRESULT nr_ = ((T)g_stack[h][inst])(__VA_ARGS__); \
                            if (pn_) { g_pf_next += pf_now() - pn_; } nr_; })
-#define PASS(T, h, ...) do { if (!g_active || inst != g_top[h] - 1) return NEXT(T, h, __VA_ARGS__); } while (0)
+/* (the addon's heartbeat: it calls mmn_alive each frame. An addon stopped without its unload (Ashita drops one on a Lua
+ * error, its unload not run) left its DLL active, drawing its window with its last settings and hiding the game's
+ * compass for good. Unheard for ORPHAN frames, the hooks pass straight through, as uninstalled, till it is heard again;
+ * never before it is first heard (the replay tool and the tests call no heartbeat)) */
+#define ORPHAN 30
+static unsigned g_presents;                  /* frames shown */
+static unsigned g_alive_at; static int g_alive_seen;
+#define ORPHANED() (g_alive_seen && g_presents - g_alive_at > ORPHAN)
+#define PASS(T, h, ...) do { if (!g_active || inst != g_top[h] - 1 || ORPHANED()) return NEXT(T, h, __VA_ARGS__); } while (0)
 
 /* --- settings (from the addon) ---------------------------------------------------------------------------------- */
 static int g_on = 1;
@@ -482,7 +490,6 @@ static int tex_kind(IDirect3DBaseTexture8 *b) {
  * one ours shows; the frames' order and how long each is shown are learned from it, so ours go on the same way while
  * the game draws none (until then: the frame seen in a capture). */
 typedef struct { float r[6][4]; int n, cur; DWORD changed, seen; float dur; unsigned drawn, two; } anim_t;
-static unsigned g_presents;                  /* frames shown */
 static anim_t g_anim[2];
 static const float ANIM_FIRST[2][4] = { { 0, 22, 32, 42 }, { 22, 9, 42, 32 } };   /* (texels) */
 static void anim_note(int a, const vtx_t *q) {
@@ -3200,6 +3207,8 @@ EXPORT void mmn_style(float radius, DWORD border, float border_w, float vignette
  * (canvas texels: x0, y0, x1, y1) */
 /* out: n doubles, the caller's room (no more than n are written, whatever is added here); returns how many there are */
 #define NSTATUS 20
+/* the addon's heartbeat, each frame (see ORPHAN) */
+EXPORT void mmn_alive(void) { g_alive_at = g_presents; g_alive_seen = 1; }
 EXPORT int mmn_status(double *out, int n) {
     double o[NSTATUS];
     int bits = 0;
