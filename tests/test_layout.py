@@ -264,9 +264,9 @@ def main():
     # with xihdui installed, before ximap (as loaded in order) and after it (xihdui reloaded): its larger canvas
     # scales the game's draws before they reach ximap, and its text replaces the game's
     hd, H = [], ''
-    for d in CAPTURE_DIRS:   # (xihdui's DLL (xihdui-*.dll), else xihdui's older one; their .bin files keep xihdui's names)
+    for d in CAPTURE_DIRS:   # (xihdui's newest DLL beside its captures, and its .bin files)
         H = os.path.dirname(d)
-        hd = sorted(glob.glob(os.path.join(H, 'xihdui-*.dll')) + glob.glob(os.path.join(H, 'xihdui-*.dll')), key=lambda p: tuple(int(x) for x in re.findall(r'\d+', os.path.basename(p))))
+        hd = sorted(glob.glob(os.path.join(H, 'xihdui-*.dll')), key=lambda p: tuple(int(x) for x in re.findall(r'\d+', os.path.basename(p))))
         if hd: break
     HD = hd and 'xihdui=%s,%s,%s,%s' % (hd[-1], os.path.join(H, 'xh_sheet.bin'), os.path.join(H, 'xh_glyphs.bin'), os.path.join(H, 'xh_textures.bin'))
     def with_xihdui(opts, what):
