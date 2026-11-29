@@ -135,8 +135,20 @@ def main():
     if not base: return 1
     X0, Y0, X1, Y1 = base['win']; mx, my, ms = base['map']
     check('the map is where it was put', near(mx, 400, 1) and near(my, 150, 1) and near(ms, 107, 0.5), str(base['map']))
-    check('padding left, top, right: the window padding', near(mx - X0, 8, 1) and near(my - Y0, 8, 1) and near(X1 - (mx + ms), 8, 1), str(base['win']))
+    # (the top: room for the compass's N under the title (its letters 7 below the window's top, the N's upper half 8 and a
+    # texel above the map): 16, more than the padding)
+    check('padding left, top, right: the window padding (the top: room for the compass\'s N under the title)', near(mx - X0, 8, 1) and near(my - Y0, 16, 1) and near(X1 - (mx + ms), 8, 1), str(base['win']))
     check('the buttons below the map, at the right', base['btn'][1] > my + ms and near(X1 - base['btn'][2], 8, 1.5), str(base['btn']))
+
+    def title_room():
+        nl = run(dll, cap, PLACE + [LABEL, 'letters=0,1'])
+        check('no compass letters: the top the padding (8)', nl and near(nl['map'][1] - nl['win'][1], 8, 1), nl and str(nl['win']))
+        big = run(dll, cap, PLACE + [LABEL, 'letters=1,2'])
+        check('the letters twice the size: room for them (7 + 17)', big and near(big['map'][1] - big['win'][1], 24, 1), big and str(big['win']))
+        nt = run(dll, cap, PLACE + [LABEL, 'title=-'])
+        check('no title: the top the padding', nt and near(nt['map'][1] - nt['win'][1], 8, 1), nt and str(nt['win']))
+        nw = run(dll, cap, [o if not o.startswith('pad=') else 'pad=20' for o in PLACE] + [LABEL])
+        check('padding 20: enough room already, the top the padding', nw and near(nw['map'][1] - nw['win'][1], 20, 1), nw and str(nw['win']))
 
     def plain():
         plain = run(dll, cap, PLACE + ['nolabel'])
@@ -169,7 +181,7 @@ def main():
 
     def zone():
         z = run(dll, cap, PLACE + [LABEL, 'zone=Port_Bastok'])
-        check('the zone\'s name: a row above the map, the map and the bottom as they were', z and z['win'][1] < Y0 - 10 and z['map'] == base['map'] and z['win'][3] == Y1,
+        check('the zone\'s name: a row above the map, the map and the bottom as they were', z and z['win'][1] < my - 18 and z['map'] == base['map'] and z['win'][3] == Y1,
               z and str(z['win']))
         LONG = 'zone=Ru\'Lude_Gardens_of_the_Long_Name_Test'
         zc, zw = run(dll, cap, PLACE + ['label=12:34,2', LONG]), run(dll, cap, PLACE + ['label=12:34,2', LONG, 'zonewrap'])
@@ -196,7 +208,7 @@ def main():
         check('a rectangle: no map below its height', wide and pixel(wide, *below) != pixel(run(dll, cap, [o if not o.startswith('size=') else 'size=160' for o in PLACE], 'wsq'), *below))
 
     def side_pads():
-        pd = run(dll, cap, PLACE + ['nolabel', 'pads=2,4,20,12,0'])
+        pd = run(dll, cap, PLACE + ['nolabel', 'pads=2,4,20,12,0', 'letters=0,1'])   # (no letters: the top its own padding)
         check('each side\'s padding: left 2, top 4, right 20, under the map 0, below the buttons 12',
               pd and near(pd['map'][0] - pd['win'][0], 2, 1) and near(pd['map'][1] - pd['win'][1], 4, 1) and near(pd['win'][2] - (pd['map'][0] + pd['map'][2]), 20, 1)
               and near(pd['btn'][1] - (pd['map'][1] + pd['map'][2]), 0, 1) and near(pd['win'][3] - pd['btn'][3], 12, 1), pd and '%s %s' % (pd['win'], pd['btn']))
@@ -440,7 +452,7 @@ def main():
                   L['windows'] > 0 and near(L['win'][0], 15.5, 0.01), str(L['win']))
         return g
 
-    groups([plain, pads, nobuttons, noline, text, zone, zone_pads, rectangle, side_pads, corners, frame, window_effect,
+    groups([plain, title_room, pads, nobuttons, noline, text, zone, zone_pads, rectangle, side_pads, corners, frame, window_effect,
             effect_replace, hdui_state, replace]
            + ([with_hdui([HD], 'hdui loaded first'), with_hdui([HD, 'hduiafter'], 'hdui loaded after'),
                with_hdui([HD, 'hduiafter', 'restack'], 'hdui loaded after, ximap back above it'), hdui_line, hdui_first, empty_hdui, border_even] if hd else [])

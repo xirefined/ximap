@@ -108,11 +108,9 @@ the map is learned as you walk (the Minimap plugin keeps you at its middle; your
 the map's scale and place), and kept for each zone: in a zone not seen yet, walk a few yalms first.
 
 The distance to the tracked target, beside its name ("Distance to the tracked target" in `/xm`, Map, or
-`/xm trackdist on | off`; on by default): measured by the xirange addon, not by ximap. xirange keeps a
-shared block, `Local\xirange_<pid>` (its layout in xirange's own notes): each frame ximap writes the tracked
-entity's index to its `track_req` (0 when tracking nothing, and on unload), and shows xirange's `track_text` when
-xirange's answer is for that index, read under its seqlock, and its frame count moved in the last half second.
-Without xirange there is no distance.
+`/xm trackdist on | off`; on by default): ximap's own, the same on both loaders, needing no other addon. While the
+game draws the target (near enough), from where it draws it, each frame; otherwise from where its track packets
+(about every 0.4 s) say it is. The straight-line distance from you, height included, in yalms.
 
 The compass's directions: its own N, E, S and W (N in red) astride the map's edge, each where its direction is on
 the map, so they turn with it, or only N (`/xm compass on | north | off`, or in `/xm`), drawn with the game's
@@ -318,7 +316,7 @@ DLL's). Rebuild, and replay the capture with `type=<type>` to compare with the g
 | `dll\replay.c`, `dll\build.sh` | the capture replay tool; the build |
 | `dll\gamemap.h`, `dll\memread.h`, `dll\gameconfig.h` | the game's own map; the game's memory and options read for the addon |
 | `dll\windower\` | Windower's build: the Lua module and its `LuaCore.dll` import list |
-| `addon\ximap\` | the addon: `ximap.lua` (Ashita's entry), `mmn_app.lua` (the shared logic: settings, each frame, commands), `mmn_host_ashita.lua` (Ashita's side), `mmn_game.lua`, `mmn_mem.lua`, `mmn_bytes.lua`, `mmn_cdef.lua` (the game, its memory, packets, the DLL's exports), `mmn_gamemap.lua` (the game's own map), `mmn_ui.lua` (settings window), `mmn_control.lua` (when the map shows: minimapcontrol's rules), `mmn_buttons.lua` (the zoom buttons: mouse and controller), `mmn_track.lua` (the tracked target), `mmn_plugin.lua` (the plugin's settings and commands), `mmn_xr.lua` (xirange's distance) |
+| `addon\ximap\` | the addon: `ximap.lua` (Ashita's entry), `mmn_app.lua` (the shared logic: settings, each frame, commands), `mmn_host_ashita.lua` (Ashita's side), `mmn_game.lua`, `mmn_mem.lua`, `mmn_bytes.lua`, `mmn_cdef.lua` (the game, its memory, packets, the DLL's exports), `mmn_gamemap.lua` (the game's own map), `mmn_ui.lua` (settings window), `mmn_control.lua` (when the map shows: minimapcontrol's rules), `mmn_buttons.lua` (the zoom buttons: mouse and controller), `mmn_track.lua` (the tracked target), `mmn_plugin.lua` (the plugin's settings and commands) |
 | `windower\` | Windower's entry and side (`ximap\ximap.lua`, `ximap\mmn_host_windower.lua`), and `MANIFEST` (its files) |
 | `tools\install.ps1` | build, run the tests, install |
 | `tools\typecol.py`, `tools\font0.py`, `tools\spw2wav.py` | made `typecol.h` and `font0.h`; a game sound to WAV |

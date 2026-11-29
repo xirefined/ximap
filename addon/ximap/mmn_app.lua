@@ -70,7 +70,7 @@ local defaults = {
     compass_north = false,                    -- ... only its N
     compass_size = 1,                         -- their size (1: the compass's own)
     track_size = 1,                           -- the tracked target's marker's size (1: the compass's own)
-    track_distance = true,                    -- the distance to it beside its name (measured by xirange, when loaded)
+    track_distance = true,                    -- the distance to it beside its name (ximap's own: live while near, else its track's)
     target_mark = true,                       -- the current target marked on the maps with the game's field cursor
     target_size = 1,                          -- ... its size (1: half the cursor the game shows over it)
     map_points = true,                        -- the game's map points (home points, survival guides, ...) on the maps
@@ -157,6 +157,7 @@ local plugin, ui, update, report = nil, nil, nil, nil;   -- (its Minimap plugin,
 local dir = nil;                                 -- (the addon's folder)
 local zone = nil;
 local B = {};                                    -- (the DLL's buffers, made at load)
+local overlays_sent, overlays_at = nil, nil;     -- (the overlays the DLL was told, and when they were looked at)
 -- the Minimap plugin's map drawn: only when chosen (map_source plugin) and loaded; else ximap's own, the plugin unused
 local function use_plugin() return s ~= nil and s.map_source == 'plugin' and plugin ~= nil and plugin.loaded(); end
 -- the moon's phase from the time: how full (0..100) and waxing; Vana'diel time 25 times Earth's from 2002-01-01
@@ -665,7 +666,8 @@ function app.load()
     local sh = B.sheets;
     st.dat = lib.mmn_dat_load(st.ffxi, sh); st.sheets = sh[0];
     -- (the game's own map's pictures: the loader's overlays first (Ashita's Pivot: Remapster's), as the game reads them)
-    lib.mmn_gm_overlays(H.overlays());
+    overlays_sent = H.overlays(); overlays_at = os.clock();
+    lib.mmn_gm_overlays(overlays_sent);
     hd_pack();
     make_sounds();
     -- the game's sound-effect volume: read from its click as it plays it (and kept, for before it plays one)
@@ -678,7 +680,7 @@ function app.load()
 end
 
 function app.unload()
-    track.unload(); ui.flush();               -- (xirange told nothing is tracked; a setting being changed, saved)
+    track.unload(); ui.flush();               -- (a setting being changed, saved)
     if (lib == nil) then return; end
     if (lib.mmn_uninstall() == 0) then
         say('ximap is off. Another addon hooked the game\'s graphics after it, so a jump to the next hook stays in its place (no work of its own) until that addon is gone or ximap loads again.');
@@ -797,6 +799,13 @@ present = function ()
         points_told = true; say("The game's map points are kept: they show on the maps from now on.");
     end
     if (os.clock() - (hd_at or 0) > 5) then hd_pack(); end   -- (xihdui's pack: rebuilt, read again)
+    -- (the overlays over the game's files, looked at again every ten seconds: one added in game (Windower's XIPivot,
+    -- //pivot add) takes the next picture from it)
+    if (os.clock() - (overlays_at or 0) > 10) then
+        overlays_at = os.clock();
+        local o = H.overlays();
+        if (o ~= overlays_sent) then overlays_sent = o; lib.mmn_gm_overlays(o); end
+    end
     lib.mmn_compass(s.compass and (s.compass_north and 2 or 1) or 0, s.compass_size or 1, s.track_size or 1);
     lib.mmn_text_size(s.text_size or 1);
     local zn = s.zone_name and zone_text(zone) or '';
