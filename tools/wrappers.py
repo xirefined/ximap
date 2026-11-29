@@ -1,7 +1,7 @@
 """The layout test (tests\\test_layout.py: in-game captures replayed through a real Direct3D 8 device) on the Direct3D 8s
 players use, each in a folder of its own with a copy of replay.exe (a d3d8.dll beside the program wins the DLL search):
   native     Windows' own Direct3D 8
-  dxvk       DXVK's d3d8.dll and d3d9.dll (Direct3D 8 on Vulkan), from the game's folder (MMN_FFXI) if it has them
+  dxvk       DXVK's d3d8.dll and d3d9.dll (Direct3D 8 on Vulkan), from the game's folder (XM_FFXI) if it has them
   d3d8to9    crosire's d3d8to9 (Direct3D 8 on Windows' Direct3D 9)
   dgv-d3d11  dgVoodoo2's D3D8.dll, its output on Direct3D 11
   dgv-d3d12  dgVoodoo2's D3D8.dll, its output on Direct3D 12
@@ -18,7 +18,7 @@ p = os.path.join(ROOT, 'local.env')
 if os.path.exists(p):
     for line in open(p, encoding='utf-8'):
         k, _, v = line.strip().partition('=')
-        if k.startswith('MMN_') and v and not os.environ.get(k): os.environ[k] = v.strip()
+        if k.startswith('XM_') and v and not os.environ.get(k): os.environ[k] = v.strip()
 
 def newest_dll():
     def ver(q): return tuple(int(x) for x in re.search(r'(\d+)\.(\d+)\.(\d+)\.dll$', q).groups())
@@ -35,7 +35,7 @@ def conf(api):   # dgVoodoo.conf with its output API set, windowed, no watermark
 
 def main():
     dll = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else newest_dll()
-    game = os.environ.get('MMN_FFXI', '')
+    game = os.environ.get('XM_FFXI', '')
     setups = [('native', {})]
     if game and os.path.exists(os.path.join(game, 'd3d8.dll')) and os.path.exists(os.path.join(game, 'd3d9.dll')):
         setups.append(('dxvk', {'d3d8.dll': os.path.join(game, 'd3d8.dll'), 'd3d9.dll': os.path.join(game, 'd3d9.dll')}))
@@ -51,7 +51,7 @@ def main():
         if missing: print('%s: skipped (missing %s)' % (name, ', '.join(missing))); continue
         for dst, src in files.items(): shutil.copy(src, os.path.join(d, dst))
         shutil.copy(os.path.join(DLLDIR, 'replay.exe'), d)
-        env = dict(os.environ, MMN_REPLAY=os.path.join(d, 'replay.exe'))
+        env = dict(os.environ, XM_REPLAY=os.path.join(d, 'replay.exe'))
         r = subprocess.run([sys.executable, os.path.join(ROOT, 'tests', 'test_layout.py'), dll], capture_output=True, text=True, env=env, cwd=os.path.join(ROOT, 'tests'))
         open(os.path.join(d, 'test.log'), 'w', encoding='utf-8').write(r.stdout + r.stderr)
         which = re.search(r'(?m)^d3d8: .*$', r.stdout)   # (which Direct3D 8 it was: the first replay's own word)

@@ -2,7 +2,7 @@
  * (u0, v0, u1, v1: texels of the 256x256 sheet; drawn a unit a texel, or half that from the sheet's lower half,
  * its finer letters and digits), its advance (the next character starts that less a unit further on, as
  * measured from the game's own text), and where it is drawn from the pen (dx, dy: a letter kept cropped on the
- * sheet, as u, w and x, starts lower). Numbers only, from the game's font tables (tools/font0.py, from hdui's
+ * sheet, as u, w and x, starts lower). Numbers only, from the game's font tables (tools/font0.py, from xihdui's
  * fontdump). */
 static const struct { unsigned char u0, v0, u1, v1, adv; signed char dx, dy; } FONT0[95] = {
     {   0,   0,   4,   8,  4, 0, 0 },   /* ' ' */

@@ -149,9 +149,9 @@ function host.make(addon, cdef_text)
         end
         return install():gsub('[\\/][^\\/]+$', '') .. '\\SquareEnix\\FINAL FANTASY XI';
     end
-    function H.hd_packs()                        -- (xihdui's pack; hdui was its old name)
+    function H.hd_packs()                        -- (xihdui's pack; xihdui was its old name)
         local a = install() .. '\\addons\\';
-        return { a .. 'xihdui\\hdui_textures.bin', a .. 'hdui\\hdui_textures.bin' };
+        return { a .. 'xihdui\\xh_textures.bin' };
     end
     -- the folders laid over the game's files (Pivot's overlays: Remapster's maps), for the DLL ('|' between)
     function H.overlays()

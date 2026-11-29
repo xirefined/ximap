@@ -18,7 +18,6 @@ SRCALPHA, ONE, INVSRCALPHA, ADD, REVSUBTRACT = 5, 2, 6, 1, 3
 
 def read(path):
     b = open(path, 'rb').read(); o = 4
-    assert b[:4] == b'MMNR', path
     cols, dsts, bad = [], [], []
     for i in range(10):
         w, h, fmt, rb, rows = struct.unpack_from('<5I', b, o); o += 20

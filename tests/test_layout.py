@@ -1,11 +1,11 @@
-"""The DLL's window, laid out and drawn: in-game captures (hdui's /hdui capture, with the Minimap plugin's map in
+"""The DLL's window, laid out and drawn: in-game captures (xihdui's /xh capture, with the Minimap plugin's map in
 them) played through dll\\replay.exe with different options, and what it reports (the window's place, the map's,
 the buttons') and draws (pixels of the saved BMP) checked. Run: python tests\\test_layout.py [dll] [capture.txt]
-(defaults: the newest dll\\ximap-*.dll, and the newest capture in Ashita's hdui captures with the map).
-The captures' folder: MMN_CAPTURES, else MMN_ASHITA's addons\\xihdui\\captures and addons\\hdui\\captures (the environment, or local.env beside
+(defaults: the newest dll\\ximap-*.dll, and the newest capture in Ashita's xihdui captures with the map).
+The captures' folder: XM_CAPTURES, else XM_ASHITA's addons\\xihdui\\captures (the environment, or local.env beside
 README.md; not committed).
 The checks are in groups that need nothing of each other, run at once (their replays are processes of their own, each
-writing its own files), and printed in their order: the same replays and lines as one after another (MMN_JOBS: how
+writing its own files), and printed in their order: the same replays and lines as one after another (XM_JOBS: how
 many at once, 8 if not set; 1, one after another)."""
 import glob, itertools, os, re, shutil, struct, subprocess, sys, tempfile, threading
 from concurrent.futures import ThreadPoolExecutor
@@ -13,17 +13,17 @@ from concurrent.futures import ThreadPoolExecutor
 HERE = os.path.dirname(os.path.abspath(__file__))
 DLLDIR = os.path.join(os.path.dirname(HERE), 'dll')
 def local_env():
-    """local.env's MMN_ settings (KEY=value lines) into the environment, where it has none of its own"""
+    """local.env's XM_ settings (KEY=value lines) into the environment, where it has none of its own"""
     p = os.path.join(os.path.dirname(HERE), 'local.env')
     if os.path.exists(p):
         for line in open(p, encoding='utf-8'):
             k, _, v = line.strip().partition('=')
-            if k.startswith('MMN_') and v and not os.environ.get(k): os.environ[k] = v.strip()
+            if k.startswith('XM_') and v and not os.environ.get(k): os.environ[k] = v.strip()
 local_env()
-def capture_dirs():   # (xihdui's captures, and hdui's from before it was renamed: both, the newest first)
-    if os.environ.get('MMN_CAPTURES'): return [os.environ['MMN_CAPTURES']]
-    if not os.environ.get('MMN_ASHITA'): return []
-    return [d for d in (os.path.join(os.environ['MMN_ASHITA'], 'addons', n, 'captures') for n in ('xihdui', 'hdui')) if os.path.isdir(d)]
+def capture_dirs():   # (xihdui's captures, and xihdui's from before it was renamed: both, the newest first)
+    if os.environ.get('XM_CAPTURES'): return [os.environ['XM_CAPTURES']]
+    if not os.environ.get('XM_ASHITA'): return []
+    return [d for d in (os.path.join(os.environ['XM_ASHITA'], 'addons', n, 'captures') for n in ('xihdui',)) if os.path.isdir(d)]
 CAPTURE_DIRS = capture_dirs()
 def all_captures():   # (every capture, the newest first: their folders are named by date and time)
     caps = [c for d in CAPTURE_DIRS for c in glob.glob(os.path.join(d, '*', 'capture.txt'))]
@@ -33,15 +33,15 @@ def named_capture(name):   # (a capture named by its folder, in whichever folder
         c = os.path.join(d, name, 'capture.txt')
         if os.path.exists(c): return c
     return os.path.join(CAPTURE_DIRS[0] if CAPTURE_DIRS else '', name, 'capture.txt')
-# the replay tool: MMN_REPLAY (a copy beside another Direct3D 8, tools\wrappers.py), else dll\replay.exe
-REPLAY = os.environ.get('MMN_REPLAY') or os.path.join(DLLDIR, 'replay.exe')
+# the replay tool: XM_REPLAY (a copy beside another Direct3D 8, tools\wrappers.py), else dll\replay.exe
+REPLAY = os.environ.get('XM_REPLAY') or os.path.join(DLLDIR, 'replay.exe')
 OUT = tempfile.mkdtemp(prefix='xm_layout_')
 # the map placed by ximap, away from the canvas's edges (canvas texels), as the addon does
 PLACE = ['x=400', 'y=150', 'size=107', 'pad=8', 'forcemap']
 LABEL = 'label=Firesday_12:34_(K-7),2'
 fails = 0
 WHICH = None                                   # (the replays' d3d8.dll, said once)
-JOBS = max(1, int(os.environ.get('MMN_JOBS') or 8))
+JOBS = max(1, int(os.environ.get('XM_JOBS') or 8))
 LOCK = threading.Lock()
 SEQ = itertools.count()
 OUTPUT = threading.local()                     # (a group's lines, kept till its turn to be printed)
@@ -244,44 +244,44 @@ def main():
         rmid = r25 and (r25['map'][0] + r25['map'][2] / 2, r25['map'][1] + r25['map'][2] / 2)
         check('Window Effect replacing the compass: opening in its place, empty', r12 and r25 and r12['shown'] == 0 and r25['shown'] == 1 and pixel(r12, *rmid) != pixel(r25, *rmid))
 
-    def hdui_state():
-        # hdui's shared state (hdui 0.12.3): when live and timing the Window Effect, its length and pace are used
+    def xh_state():
+        # xihdui's shared state (xihdui 0.12.3): when live and timing the Window Effect, its length and pace are used
         def effect(opts):
-            m = re.search(r'EFFECT n (\S+) timed (\S+) hdui (\S+) rate (\S+)', replay([cap, dll] + opts))
+            m = re.search(r'EFFECT n (\S+) timed (\S+) xihdui (\S+) rate (\S+)', replay([cap, dll] + opts))
             return m and [float(x) for x in m.groups()]
-        e0, e50, e2 = effect([]), effect(['hduistate=50,4']), effect(['hduistate=50,2'])
-        check('hdui\'s shared state: none, the game\'s 25 steps a frame', e0 == [25, 0, -1, 240], str(e0))
-        check('hdui\'s shared state: live and timing, its length at 240 steps a second', e50 == [50, 1, 2, 240], str(e50))
-        check('hdui\'s shared state: its steps a tick followed', e2 and e2[3] == 120, str(e2))
-        eg = effect(['hduistate=50,0'])
-        check('hdui\'s shared state: live but not timing it, the game\'s pace (a step a frame) over its length', eg == [50, 0, 1, 240], str(eg))
+        e0, e50, e2 = effect([]), effect(['xihduistate=50,4']), effect(['xihduistate=50,2'])
+        check('xihdui\'s shared state: none, the game\'s 25 steps a frame', e0 == [25, 0, -1, 240], str(e0))
+        check('xihdui\'s shared state: live and timing, its length at 240 steps a second', e50 == [50, 1, 2, 240], str(e50))
+        check('xihdui\'s shared state: its steps a tick followed', e2 and e2[3] == 120, str(e2))
+        eg = effect(['xihduistate=50,0'])
+        check('xihdui\'s shared state: live but not timing it, the game\'s pace (a step a frame) over its length', eg == [50, 0, 1, 240], str(eg))
 
     def replace():
         rp = run(dll, cap, PLACE + [LABEL, 'replace', 'compass=1840,600'])
         check('replacing the compass: docked at the left margin (15.5)', rp and near(rp['win'][0], 15.5, 0.01), rp and str(rp['win']))
         check('replacing the compass: the same size as placed by hand', rp and near(rp['win'][2] - rp['win'][0], X1 - X0, 0.01) and near(rp['win'][3] - rp['win'][1], Y1 - Y0, 0.01))
 
-    # with hdui installed, before ximap (as loaded in order) and after it (hdui reloaded): its larger canvas
+    # with xihdui installed, before ximap (as loaded in order) and after it (xihdui reloaded): its larger canvas
     # scales the game's draws before they reach ximap, and its text replaces the game's
     hd, H = [], ''
-    for d in CAPTURE_DIRS:   # (xihdui's DLL (xihdui-*.dll), else hdui's older one; their .bin files keep hdui's names)
+    for d in CAPTURE_DIRS:   # (xihdui's DLL (xihdui-*.dll), else xihdui's older one; their .bin files keep xihdui's names)
         H = os.path.dirname(d)
-        hd = sorted(glob.glob(os.path.join(H, 'xihdui-*.dll')) + glob.glob(os.path.join(H, 'hdui-*.dll')), key=lambda p: tuple(int(x) for x in re.findall(r'\d+', os.path.basename(p))))
+        hd = sorted(glob.glob(os.path.join(H, 'xihdui-*.dll')) + glob.glob(os.path.join(H, 'xihdui-*.dll')), key=lambda p: tuple(int(x) for x in re.findall(r'\d+', os.path.basename(p))))
         if hd: break
-    HD = hd and 'hdui=%s,%s,%s,%s' % (hd[-1], os.path.join(H, 'hdui_sheet.bin'), os.path.join(H, 'hdui_glyphs.bin'), os.path.join(H, 'hdui_textures.bin'))
-    def with_hdui(opts, what):
+    HD = hd and 'xihdui=%s,%s,%s,%s' % (hd[-1], os.path.join(H, 'xh_sheet.bin'), os.path.join(H, 'xh_glyphs.bin'), os.path.join(H, 'xh_textures.bin'))
+    def with_xihdui(opts, what):
         def g():
             L = run(dll, cap, ['replace'] + opts)
-            check('replacing the compass, %s: docked where it is without hdui' % what, L and L['win'] == rp0['win'], L and str(L['win']) + ' ' + str(rp0['win']))
+            check('replacing the compass, %s: docked where it is without xihdui' % what, L and L['win'] == rp0['win'], L and str(L['win']) + ' ' + str(rp0['win']))
         return g
-    def hdui_first():
-        out = replay([cap, dll, 'replace', HD, 'hduiafter'], 180)
-        check('hdui (0.16.8 on) loaded after: under ximap at once, the line under the compass read', 'the line under the compass: ""' not in out)
+    def xh_first():
+        out = replay([cap, dll, 'replace', HD, 'xihduiafter'], 180)
+        check('xihdui (0.16.8 on) loaded after: under ximap at once, the line under the compass read', 'the line under the compass: ""' not in out)
     def border_even():
         # with xihdui the border is as thick on every side, at a scale that is not whole (0.27.7: the sharp map stood part
         # of a pixel left and up of the canvas: 3 solid pixels at the left and top, 5 at the right, 4 at the bottom)
         for o in (['x=40', 'y=60', 'size=150', 'bw=1'], ['x=37', 'y=71', 'size=137', 'bw=1'], ['x=44', 'y=63', 'size=101', 'bw=2'], ['x=41', 'y=63', 'size=125', 'bw=0.5']):
-            L = run(dll, cap, o + ['radius=2', 'border=ffff00ff', 'empty=10,30,-90', 'hduistate=50,4', HD], 'border')
+            L = run(dll, cap, o + ['radius=2', 'border=ffff00ff', 'empty=10,30,-90', 'xihduistate=50,4', HD], 'border')
             if not L: check('the border with xihdui, %s: drawn' % ' '.join(o), False); continue
             (X, Y, S), kx = L['map'], 1 / 32.0
             def thick(at):                       # (the border across one side: the magenta of what is there, a 32nd of a texel at a time)
@@ -290,9 +290,9 @@ def main():
             t = [thick(lambda d: (X + d, b)), thick(lambda d: (X + S + d, b)), thick(lambda d: (a, Y + d)), thick(lambda d: (a, Y + S + d))]
             check('the border with xihdui, %s: as thick left, right, top, bottom' % ' '.join(o), min(t) > 0.2 and max(t) - min(t) < 0.22, str(t))
 
-    def hdui_line():
-        out = replay([cap, dll, 'replace', HD, 'hduiafter', 'restack'], 180)
-        check('hdui loaded after, ximap back above it: the line under the compass read', 'the line under the compass: ""' not in out)
+    def xh_line():
+        out = replay([cap, dll, 'replace', HD, 'xihduiafter', 'restack'], 180)
+        check('xihdui loaded after, ximap back above it: the line under the compass read', 'the line under the compass: ""' not in out)
 
     def empty():
         # no map from the plugin (with its "hide unknown maps", a zone whose map you have not found): the window as it
@@ -350,7 +350,7 @@ def main():
               r12 and r25 and r12['shown'] == 0 and r25['shown'] == 1 and is_paper(pixel(r25, *rmid)) and not is_paper(pixel(r12, *rmid)),
               r12 and r25 and str((r12['shown'], r25['shown'], pixel(r12, *rmid), pixel(r25, *rmid))))
 
-    def empty_hdui():
+    def empty_xihdui():
         # the empty map with xihdui (its canvas 4 times the game's, its pixels not the screen's: where the edge and corner
         # bugs came from): placed as without it, the paper inside, and no dark line just inside its edge (the window's
         # background left over the sharp map); rounded corners too
@@ -453,9 +453,9 @@ def main():
         return g
 
     groups([plain, title_room, pads, nobuttons, noline, text, zone, zone_pads, rectangle, side_pads, corners, frame, window_effect,
-            effect_replace, hdui_state, replace]
-           + ([with_hdui([HD], 'hdui loaded first'), with_hdui([HD, 'hduiafter'], 'hdui loaded after'),
-               with_hdui([HD, 'hduiafter', 'restack'], 'hdui loaded after, ximap back above it'), hdui_line, hdui_first, empty_hdui, border_even] if hd else [])
+            effect_replace, xh_state, replace]
+           + ([with_xihdui([HD], 'xihdui loaded first'), with_xihdui([HD, 'xihduiafter'], 'xihdui loaded after'),
+               with_xihdui([HD, 'xihduiafter', 'restack'], 'xihdui loaded after, ximap back above it'), xh_line, xh_first, empty_xihdui, border_even] if hd else [])
            + [empty, empty_effect, empty_reload, onscreen, far_zoom, nobig, zoning, chat, zoomlag] + [churn(o, w) for o, w in (('churn=30', (6, 0)), ('churnstay=20', (26, 20)), ('churnproto=20', (6, 0)))]
            + ([each(d) for d in all_captures()[:30]] if len(sys.argv) <= 2 else []))
 

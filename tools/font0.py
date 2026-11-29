@@ -1,6 +1,6 @@
 """Writes dll/font0.h: the game's menu font (font 0, the one its interface text is in), each printable character's
 rectangle on the font sheet (texels of its 256x256 sheet) and its advance.
-Only numbers (no pictures), read from hdui's /hdui fontdump of the game's font tables (fontdump.txt).
+Only numbers (no pictures), read from xihdui's /xh fontdump of the game's font tables (fontdump.txt).
 usage: font0.py <fontdump.txt>"""
 import os, re, sys
 
@@ -26,7 +26,7 @@ def main():
              ' * (u0, v0, u1, v1: texels of the 256x256 sheet; drawn a unit a texel, or half that from the sheet\'s lower half,',
              ' * its finer letters and digits), its advance (the next character starts that less a unit further on, as',
              ' * measured from the game\'s own text), and where it is drawn from the pen (dx, dy: a letter kept cropped on the',
-             ' * sheet, as u, w and x, starts lower). Numbers only, from the game\'s font tables (tools/font0.py, from hdui\'s',
+             ' * sheet, as u, w and x, starts lower). Numbers only, from the game\'s font tables (tools/font0.py, from xihdui\'s',
              ' * fontdump). */',
              'static const struct { unsigned char u0, v0, u1, v1, adv; signed char dx, dy; } FONT0[95] = {']
     for c in range(0x20, 0x7f):

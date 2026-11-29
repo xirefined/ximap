@@ -50,7 +50,7 @@ cdef.text = [[
     void xm_prof(int on);
     int xm_effect_length(void);
     int xm_effect_info(double* out, int n);
-    int xm_hdui_version(char* out, int n);
+    int xm_xh_version(char* out, int n);
     int xm_prof_read(double* out, int n);
     void xm_effect(int on, int want);
     float xm_effect_step(void);

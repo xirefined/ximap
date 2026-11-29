@@ -182,7 +182,7 @@ draws them in HD); which dot is which is told by the colour the plugin gives eac
 or the game's map screen's ("My arrow" in `/xm`, Map): its red orb (`marker`) with the tracking arrow on its edge
 pointing as you face, on both maps. It is as long as the plugin's arrow, so "My arrow size" sizes it too. xihdui draws its HD art only in
 the game's interface canvas, and the maps are drawn on the screen: ximap reads xihdui's HD pictures of the orbs
-and markers from xihdui's own pack (`addons\xihdui\hdui_textures.bin`, or the older `addons\hdui`; by the same hash it keys them by) and draws
+and markers from xihdui's own pack (`addons\xihdui\xh_textures.bin`; by the same hash it keys them by) and draws
 those, when xihdui has them (read again when xihdui rebuilds its pack). The small map stays as it is. Its zoom is its own, kept for
 each zone (until set, half the small map's); the mouse wheel over it changes it. While it is open the plugin draws at the
 zoom of the two that shows more, and each map is cropped and scaled from that. Its key is not seen by the game, except
@@ -241,9 +241,9 @@ Settings for your machine go in `local.env` beside this README (not committed), 
 
 | Key | For |
 |---|---|
-| `MMN_ASHITA` | The Ashita folder (a Windows path): where `install.ps1` copies the addon, and whose `addons\xihdui\captures` (or the older `addons\hdui\captures`) the layout tests replay |
-| `MMN_FFXI` | The game's folder (where `ROM` is), for the DAT test and the replay tool; else the `SquareEnix\FINAL FANTASY XI` beside Ashita's |
-| `MMN_CAPTURES` | The captures to replay, if not under `MMN_ASHITA` |
+| `XM_ASHITA` | The Ashita folder (a Windows path): where `install.ps1` copies the addon, and whose `addons\xihdui\captures` the layout tests replay |
+| `XM_FFXI` | The game's folder (where `ROM` is), for the DAT test and the replay tool; else the `SquareEnix\FINAL FANTASY XI` beside Ashita's |
+| `XM_CAPTURES` | The captures to replay, if not under `XM_ASHITA` |
 
 `powershell -File tools\install.ps1 -Windower <Windower folder>` installs Windower's build (the files
 `windower\MANIFEST` lists) in `Windower\addons\ximap`; add `-Ashita <folder>` for both. Then `//lua load ximap`.
@@ -257,7 +257,7 @@ Settings for your machine go in `local.env` beside this README (not committed), 
 
 `python tools\wrappers.py [dll]` runs the whole layout test (below) once per Direct3D 8 that players use, each in
 `build\wrappers\<name>` with a copy of `replay.exe` (a `d3d8.dll` beside the program wins the DLL search): Windows'
-own; DXVK (its `d3d8.dll` and `d3d9.dll` from the game's folder, `MMN_FFXI`, if it has them); crosire's d3d8to9 (on
+own; DXVK (its `d3d8.dll` and `d3d9.dll` from the game's folder, `XM_FFXI`, if it has them); crosire's d3d8to9 (on
 Direct3D 9); dgVoodoo2 with its output on Direct3D 11 and on Direct3D 12. The wrappers are downloaded by hand into
 `build\wrappers\dl` (not committed): `d3d8to9.dll`, `dgv_D3D8.dll` (dgVoodoo2's `MS\x86\D3D8.dll`) and
 `dgVoodoo.conf` (set windowed, no watermark, its output API per run). A setup whose files are missing is skipped.
@@ -270,7 +270,7 @@ run shows it used the one it should; the test prints that line once. All five pa
 it as a BMP:
 
 ```bash
-dll\replay.exe <capture.txt> out.bmp dll\ximap-<version>.dll radius=47 forcemap hdui=<dll>,<sheet>,<glyphs>,<textures>
+dll\replay.exe <capture.txt> out.bmp dll\ximap-<version>.dll radius=47 forcemap xihdui=<dll>,<sheet>,<glyphs>,<textures>
 ```
 
 `forcemap` makes the plugin's draws opaque (captures are often taken with a menu open, when the map is faded out);

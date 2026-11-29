@@ -486,7 +486,7 @@ local function status_lines()
     local gp = B.gdip; lib.xm_gdip_stats(gp);
     out[#out + 1] = gp[0] ~= 0 and ('The Minimap plugin\'s map built faster (its pixels set directly): %d pixels so far, %d left to GDI+.'):format(gp[1], gp[2])
         or 'The Minimap plugin\'s map building is as the plugin does it (minimap.dll not loaded, or not as known).';
-    local hv = B.hdui; lib.xm_hdui_version(hv, 24);
+    local hv = B.xihdui; lib.xm_xh_version(hv, 24);
     out[#out + 1] = ei[5] == -1 and 'xihdui\'s shared state: none (xihdui not loaded).'
         or ('xihdui %s\'s shared state: %s.'):format(H.str(hv), ei[5] == 2 and ('live, timing the Window Effect (%d steps, %d a second): used') :format(ei[0], ei[6])
             or ei[5] == 1 and 'live, the Window Effect the game\'s' or 'not live (off or unloaded)');
@@ -527,7 +527,7 @@ end
 local hd_at = nil;
 local function hd_pack()
     hd_at = os.clock();
-    for _, p in ipairs(H.hd_packs()) do          -- (xihdui's pack where the loader keeps it; hdui was its old name)
+    for _, p in ipairs(H.hd_packs()) do          -- (xihdui's pack where the loader keeps it; xihdui was its old name)
         if (exists(p)) then lib.xm_hd_pack(p); return; end
     end
 end
@@ -658,7 +658,7 @@ function app.load()
     if (r ~= 0) then warn(('ximap could not start (error %d).'):format(r)); return; end
     lib = l;
     H.start(lib);                                -- (the game's memory read through it)
-    B = { status = H.buf('d', 16), placed = H.buf('d', 4), effect = H.buf('d', 10), gdip = H.buf('d', 3), hdui = H.buf('c', 24),
+    B = { status = H.buf('d', 16), placed = H.buf('d', 4), effect = H.buf('d', 10), gdip = H.buf('d', 3), xihdui = H.buf('c', 24),
           sound = H.buf('d', 7), gm = H.buf('d', 13), ed_uv = H.buf('f', 1024), ed_kind = H.buf('i', 512), trust_uv = H.buf('f', 34),
           prof = H.buf('d', 5), sheets = H.buf('i', 1) };
     -- the window's pieces, from the game's own files (read-only)

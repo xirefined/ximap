@@ -15,7 +15,7 @@
  *     letters.
  * The window's textures are read from the game's own files (dat.h) as the bytes the game uploads; the window type is
  * found by comparing the game's windows' background with the eight read. Anything else that changes the game's
- * textures or canvas (hdui) sees these draws as the game's own: hdui draws the window in HD, and the map at its
+ * textures or canvas (xihdui) sees these draws as the game's own: xihdui draws the window in HD, and the map at its
  * canvas' resolution.
  *
  * Chaining: each slot keeps the pointer that was in it (another hook, or d3d8's own) and calls it, once, at install.
@@ -23,11 +23,11 @@
  * function's first bytes become a jump straight to the next (no work of ours a call). A hop of ours that is on top
  * again (what was over it gone) is taken out whenever we install or uninstall, and a newly loaded copy asks the older
  * copies still loaded to take theirs out the same way (xm_unwind), so reloads do not pile up in the draw path.
- * Under hooks that speak our addons' shared protocol (hdui 0.12.8+, xiperf, and ours: xi_chain_next, xi_chain_relink)
+ * Under hooks that speak our addons' shared protocol (xihdui 0.12.8+, xiperf, and ours: xi_chain_next, xi_chain_relink)
  * we leave the chain altogether: the hook that calls ours is told to call what ours calls. Only where the walk down
  * the chain meets a hook without it does ours stay, as a hop. Our own draws go through the device's vtable (the top of the chain) like any other call, and pass our
  * hooks by g_self; what the game set is asked of the device the same way (game_rt, game_tex0). So whatever is hooked
- * above or below (hdui, in either order) sees the same, and the load order does not matter.
+ * above or below (xihdui, in either order) sees the same, and the load order does not matter.
  * The drawing's state lives on the game's render thread; the sound hooks run on the game's sound threads, and what they
  * share with the buttons' sounds is guarded (soundwatch.h). */
 #define COBJMACROS
@@ -100,13 +100,13 @@ static float g_win_k = 1;                    /* the window's own opacity (its ba
  * opacity (gone below 0); what is in it shows once it is open. Closing, the same backwards at half opacity, what is
  * in it gone at once. */
 static int g_eff_on, g_eff_want = 1, g_eff_frozen; static float g_eff_n = 25; static LONGLONG g_eff_t;
-/* (the game's own length of it, N steps: 25, or what hdui sets for its speed; 0 with the option off. With hdui's step
- * function in the game's place it runs at hdui's pace, 240 steps a second; else at the game's, 60 a second. Only read: the game's int and the call at the opening's site, found by the addon) */
+/* (the game's own length of it, N steps: 25, or what xihdui sets for its speed; 0 with the option off. With xihdui's step
+ * function in the game's place it runs at xihdui's pace, 240 steps a second; else at the game's, 60 a second. Only read: the game's int and the call at the opening's site, found by the addon) */
 static const volatile int *g_eff_np; static const uint8_t *g_eff_site; static int g_eff_N = 25, g_eff_timed;
 static float g_eff_rate = 240;               /* (steps a second, timed) */
-/* hdui's state, as hdui shares it ("Local\hdui_state_<pid>", read only; a seqlock: seq odd while it writes) */
-typedef struct { uint32_t abi, size, seq, live, frame; float winspeed; int32_t wfx_hdui, wfx_n, wfx_steps_per_tick; char version[16]; } hdui_state_t;
-static const volatile uint8_t *g_hs; static hdui_state_t g_hsc; static int g_hs_ok;   /* (the block; its last good copy; that copy is) */
+/* xihdui's state, as xihdui shares it ("Local\xh_state_<pid>", read only; a seqlock: seq odd while it writes) */
+typedef struct { uint32_t abi, size, seq, live, frame; float winspeed; int32_t wfx_xihdui, wfx_n, wfx_steps_per_tick; char version[16]; } xh_state_t;
+static const volatile uint8_t *g_hs; static xh_state_t g_hsc; static int g_hs_ok;   /* (the block; its last good copy; that copy is) */
 static void effect_source(void);
 
 /* --- the plugin's draws, held from one frame and drawn in the next frame's canvas ---------------------------------- */
@@ -198,19 +198,19 @@ static void read_bb(void) {
 /* --- the window's textures: made from the game's own DAT files (dat.h) --------------------------------------------
  * Each window type's background, line, corner and side, and the three sheets (title letters, round buttons, menu
  * font), made from the DAT's DXT blocks as they are: the same bytes the game uploads, so whatever knows the game's
- * textures by their bytes (hdui's HD pack) knows these too. Where the device cannot make a DXT texture (the replay
+ * textures by their bytes (xihdui's HD pack) knows these too. Where the device cannot make a DXT texture (the replay
  * tool under Windows' own d3d8 has no DXT3), the blocks are decoded to A8R8G8B8 instead. */
 #include "dat.h"
 enum { T_BG, T_LINE, T_CORNER, T_SIDE, T_TITLE, T_ROUND, T_FONT, T_CURSOR, T_ARROW, T_NEWS, T_DIAL, T_DAYS, T_MRED, T_MGREEN, T_MBLUE, T_MARKER, T_PHP, T_PSG, T_PAT, T_PSAND, NT };
 static IDirect3DBaseTexture8 *g_t[NT];       /* drawn with now: the window type's four, then the sheets (not held here) */
 static IDirect3DTexture8 *g_wt[DAT_TYPES][4], *g_st[DAT_SHEETS];   /* made from the DAT (ours) */
 static const int SH_DP[DAT_SHEETS] = { DP_TITLE, DP_ROUND, DP_FONT, DP_CURSOR, DP_ARROW, DP_NEWS, DP_DIAL, DP_DAYS, DP_MRED, DP_MGREEN, DP_MBLUE, DP_MARKER, DP_PHP, DP_PSG, DP_PAT, DP_PSAND };
-/* hdui's HD pictures of the sheets drawn on the screen, outside the game's canvas, where hdui does not swap them in
- * (it looks only at the canvas): read from its pack (hdui_textures.bin: 'HDR1' or 'HDR2', u32 count; each entry the
+/* xihdui's HD pictures of the sheets drawn on the screen, outside the game's canvas, where xihdui does not swap them in
+ * (it looks only at the canvas): read from its pack (xh_textures.bin: 'HDR1' or 'HDR2', u32 count; each entry the
  * game's texture's width, height, format and FNV-1a hash of its level 0 (the DAT's blocks: our datpiece hash), in
  * HDR2 a text set (int32, -1 none: not which copy it is), then the HD width, height, levels (0x100: one level of DXT5 blocks) and each level's BGRA
- * rows or blocks). The marker sheets, the orbs, the tracking arrow and the days' balls (hdui's "parts": the window's
- * bottom row is in the canvas, but hdui's own swap did not reach it); the same layout, larger */
+ * rows or blocks). The marker sheets, the orbs, the tracking arrow and the days' balls (xihdui's "parts": the window's
+ * bottom row is in the canvas, but xihdui's own swap did not reach it); the same layout, larger */
 static IDirect3DTexture8 *g_hdt[DAT_SHEETS];
 static IDirect3DTexture8 *g_elt[8];          /* the weather's icons (ours, from the DAT) */
 static char g_hdpack[MAX_PATH]; static int g_hd_read;
@@ -249,7 +249,7 @@ static void hd_load(void) {
         for (int l = 0; l < lv; l++) { uint32_t lw = b[0] >> l ? b[0] >> l : 1, lh = b[1] >> l ? b[1] >> l : 1; bytes += dxt ? (long)(lw / 4) * (lh / 4) * 16 : (long)lw * lh * 4; }
         int s = -1;
         (void)kind;                              /* (an entry's faded copy or extra comes after it, the same texture's: the
-                                                    first is the one, as hdui.c reads the pack; nothing in an entry says) */
+                                                    first is the one, as xihdui reads the pack; nothing in an entry says) */
         for (unsigned k = 0; k < sizeof WANT / sizeof *WANT; k++) {
             int i = WANT[k]; const datpiece_t *p = &g_sheet_dat[i];
             DWORD fmt = DP_SIZE[SH_DP[i]].dxt == 1 ? 0x31545844u : 0x33545844u;
@@ -271,12 +271,12 @@ static void hd_load(void) {
     }
     fclose(f);
 }
-/* a sheet's picture to draw on the screen: hdui's HD one if its pack has it, else ours (T_ index) */
+/* a sheet's picture to draw on the screen: xihdui's HD one if its pack has it, else ours (T_ index) */
 static IDirect3DBaseTexture8 *tex_hd(int ti) {
     int i = ti - T_TITLE;
     return i >= 0 && i < DAT_SHEETS && g_hdt[i] ? (IDirect3DBaseTexture8 *)g_hdt[i] : g_t[ti];
 }
-/* (for the tests) how many of hdui's HD pictures were read: bits by sheet */
+/* (for the tests) how many of xihdui's HD pictures were read: bits by sheet */
 EXPORT int xm_hd_read(void) { int m = 0; for (int i = 0; i < DAT_SHEETS; i++) if (g_hdt[i]) m |= 1 << i; return m; }
 static int g_type;                           /* the window type drawn (0..7: types 1..8) */
 static int g_made;                           /* the textures are made (or were tried) */
@@ -369,7 +369,7 @@ static void textures_make(void) {
         dxt_decode(g_sheet_dat[3 + a].blocks, 64, 64, 3, g_anpx[a]);
     if (g_sheet_dat[6].blocks && (g_dialpx = malloc(32 * 32 * 4)) != NULL) dxt_decode(g_sheet_dat[6].blocks, 32, 32, 3, g_dialpx);
     for (int i = 0; i < 8; i++) g_elt[i] = make_tex(&g_el_dat[i], DP_EL0 + i);
-    g_made = 1; g_hd_read = 0;   /* (hdui's HD pictures read again for the new ones) */
+    g_made = 1; g_hd_read = 0;   /* (xihdui's HD pictures read again for the new ones) */
     use_type(g_type);
 }
 /* the window type drawn (1..8), until the game draws a window of its own (the replay tool) */
@@ -377,7 +377,7 @@ EXPORT void xm_window_type(int type) { use_type(type - 1); }
 
 /* --- the window type the game is set to: its windows' background, against the eight read from its files ----------
  * When the game draws in its interface with a 128x128 texture, that texture's pixels (whatever its format: the game
- * keeps it as DXT1, 16-bit, or uncompressed after fastdxt) are compared with the eight types' backgrounds; one that
+ * keeps it as DXT1, 16-bit, or uncompressed after xiperf) are compared with the eight types' backgrounds; one that
  * matches is the type in use. Each texture is looked at once (the answers forgotten every 15000 looks, in case
  * the game reuses a texture's place for another), and only read, never kept. */
 static uint32_t px16(unsigned c, D3DFORMAT f) {
@@ -913,7 +913,7 @@ static void marks_flush(void) {
  * 0 none): the dot drawn larger in black first, its own shape, under all the dots */
 static float g_dot_k = 1, g_arrow_k = 1, g_dot_ol = 0;
 /* the dots as the game's map screen draws them (on): its orbs, red for monsters, green for NPCs, blue for players
- * (markred, markgree, markblue, from its files: hdui's HD ones where hdui is loaded). Which a dot is, by its colour:
+ * (markred, markgree, markblue, from its files: xihdui's HD ones where xihdui is loaded). Which a dot is, by its colour:
  * the plugin's colour for each (RGB) */
 static int g_orbs; static DWORD g_kind_rgb[4] = { 0, 0, 0, 0xb4f0f0 };  /* (and [3]: the trusts', ximap's own kind) */
 /* the party (its members and the alliance's, trusts and players; the plugin draws them as NPCs or players; called
@@ -954,7 +954,7 @@ static void put_quad(IDirect3DBaseTexture8 *t, const float xy[4][2], float u0, f
 static void ui_states(int add);
 static IDirect3DBaseTexture8 *ballx(void); static float ball_margin(void);   /* (my ball's own picture: below) */
 /* how far into a sheet's cell to sample (in texture units) so that its neighbours never show: half a texel of the mip
- * level the GPU reads it from. Drawn smaller than its texels (hdui's HD sheets are 8 times the game's, drawn a few
+ * level the GPU reads it from. Drawn smaller than its texels (xihdui's HD sheets are 8 times the game's, drawn a few
  * times smaller still), it reads a smaller level, where the next cell's edge is blurred in a few texels further, and
  * half a texel of the top level is not enough (it showed as a thin line beside the marker on the big map). cell: the
  * cell's width as a part of the sheet; px: drawn that many pixels wide */
@@ -1004,9 +1004,9 @@ static void draw_player(float X, float Y, float dx, float dy, float a, float len
     IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_ADDRESSV, D3DTADDRESS_WRAP);
 }
 /* --- the dots' pictures, made from the game's orbs ------------------------------------------------------------------
- * Each orb (hdui's HD one where hdui is loaded) put in the middle of a square with an empty margin an eighth of it all
+ * Each orb (xihdui's HD one where xihdui is loaded) put in the middle of a square with an empty margin an eighth of it all
  * round: drawn OX / OXI (4/3) times the dot's size so the orb itself is the dot's size. The square is as large as the
- * orb needs (32 texels for the game's 8, 128 for hdui's 64; 256 at most), with all its smaller levels, so an HD orb
+ * orb needs (32 texels for the game's 8, 128 for xihdui's 64; 256 at most), with all its smaller levels, so an HD orb
  * keeps its detail and a large one drawn small is smooth. The orb is made solid: its alpha against its most (the
  * game's orbs are partly see-through in their own pictures), so a dot at full opacity hides what is under it, and only
  * the opacity set (or the plugin's) makes it see-through; its edge stays smooth. With it, two more:
@@ -1086,7 +1086,7 @@ static IDirect3DTexture8 *ox_upload(const uint32_t *px, int s) {
 static void ox_release(int k) { for (int j = 0; j < 2; j++) if (g_ox[k][j]) { IDirect3DTexture8_Release(g_ox[k][j]); g_ox[k][j] = NULL; } g_ox_src[k] = NULL; }
 /* k's picture (ring 0) or its ring (1), made if need be; NULL: none (the orbs not read) */
 static IDirect3DBaseTexture8 *orbx(int k, int ring) {
-    /* (the grey one from an orb hdui has in HD, the blue one first: only its shading is kept; xihdui's pack has the
+    /* (the grey one from an orb xihdui has in HD, the blue one first: only its shading is kept; xihdui's pack has the
      * red and the green ones, not the blue (2026-10-30)) */
     int src_t = k < 3 ? T_MRED + k : T_MBLUE;
     if (k == 3) for (int t = T_MBLUE; t >= T_MRED; t--) if (tex_hd(t) && tex_hd(t) != g_t[t]) { src_t = t; break; }
@@ -1145,7 +1145,7 @@ static IDirect3DBaseTexture8 *orbx(int k, int ring) {
 /* my ball (the marker sheet's cell at 32,16, 16 texels of 64) in a picture of its own, with an empty margin an eighth
  * of it all round, as the dots' orbs (OX / OXI): the ball fills its cell to the edge, and drawn from the sheet, the
  * inset that kept the next cell out (cell_inset) cut its rim, flat at the sides (the game's ball worst: half a texel of
- * its 16). Its colours and alpha as the sheet's; made again when the sheet changes (hdui's HD one, or the game's) */
+ * its 16). Its colours and alpha as the sheet's; made again when the sheet changes (xihdui's HD one, or the game's) */
 static IDirect3DTexture8 *g_ball; static IDirect3DBaseTexture8 *g_ball_src;
 static float ball_margin(void) { return (float)OX / OXI; }   /* (the picture to the ball: its margin round it) */
 static void ball_release(void) { if (g_ball) { IDirect3DTexture8_Release(g_ball); g_ball = NULL; } g_ball_src = NULL; }
@@ -1498,7 +1498,7 @@ static void draw_pin(const maff_t *m, const place_t *p, int when, float u, float
     vtx_t q[4] = { { x0 * g_okx, y0 * g_oky, 0, 1, k, uv[0][0] / 64, uv[0][1] / 64 }, { (x0 + w) * g_okx, y0 * g_oky, 0, 1, k, uv[1][0] / 64, uv[1][1] / 64 },
                    { x0 * g_okx, (y0 + h) * g_oky, 0, 1, k, uv[2][0] / 64, uv[2][1] / 64 }, { (x0 + w) * g_okx, (y0 + h) * g_oky, 0, 1, k, uv[3][0] / 64, uv[3][1] / 64 } };
     ui_states(0);
-    IDirect3DDevice8_SetTexture(g_dev, 0, tex_hd(ti));   /* (hdui's HD copy, if its pack has one: hdui swaps nothing on the screen) */
+    IDirect3DDevice8_SetTexture(g_dev, 0, tex_hd(ti));   /* (xihdui's HD copy, if its pack has one: xihdui swaps nothing on the screen) */
     IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
     strip(q, 4);
 }
@@ -1552,7 +1552,7 @@ static void draw_points(const maff_t *m, const place_t *p) {
         if (crop_dist(tx, ty, p->cx, p->cy, p->hx, p->hy, p->rr) > 0) { g_ptsd.crop++; continue; }
         g_ptsd.drawn++;
         /* (the game's icons hold their alpha as it does, 8 of 15 for solid, doubled as drawn: solid at 0xff here (at
-         * 0x80, the first version's, they were half see-through); hdui's HD copies keep the game's alpha too) */
+         * 0x80, the first version's, they were half see-through); xihdui's HD copies keep the game's alpha too) */
         DWORD cc = col((DWORD)(g_pts_a * 255 + 0.5f) << 24 | 0x808080u);
         /* (the home point's crystal leans 45 degrees in its picture, top to the right: turned upright, a little smaller
          * so that its length is the icon's size) */
@@ -1613,7 +1613,7 @@ EXPORT void xm_points_debug(double *out) {
 /* The compass's letters (its news sheet: N E / W S, 16x16 cells, drawn 16x16; N red c0804141, the others c0616161,
  * as the game draws them, measured from a capture), each astride the map's edge in its direction: north is where the
  * map's texture goes up (v less), east where it goes right, so they turn with the map. Drawn in the canvas over the
- * window's frame, as the game draws its compass: at the interface's resolution (HD with hdui, which replaces the
+ * window's frame, as the game draws its compass: at the interface's resolution (HD with xihdui, which replaces the
  * game's menu art in the canvas only), and under any game window drawn over them. */
 static void draw_news(const maff_t *m, const place_t *p) {
     if (!g_news_on || !g_t[T_NEWS]) return;
@@ -2171,7 +2171,7 @@ static float text_width(const char *s, int n) {
  * interface text (c0808080: white under its x2) */
 static void draw_text(float x, float y, const char *s, float xmax, DWORD c, float k) {
     if (!g_t[T_FONT]) return;
-    /* (as see-through as nothing: not drawn at all; hdui, which draws the text again in its own font, showed it at
+    /* (as see-through as nothing: not drawn at all; xihdui, which draws the text again in its own font, showed it at
      * full while the rest of the window was faded out, as a zone loads and the plugin's map is not yet drawn) */
     if ((c >> 24) * g_alpha < 1) return;
     char cut[96];
@@ -2191,7 +2191,7 @@ static void draw_text(float x, float y, const char *s, float xmax, DWORD c, floa
         float w = (float)((g->u1 - g->u0) / fine) * k, h = (float)((g->v1 - g->v0) / fine) * k;
         if (x + w > xmax + 0.5f) break;
         float gx = x + g->dx * k, gy = y + g->dy * k;
-        quad(gx, gy, gx + w, gy + h, g->u0 / 256.0f, g->v0 / 256.0f, g->u1 / 256.0f, g->v1 / 256.0f, c, c, c, c);   /* (spaces too, as the game draws them: what reads its text, hdui, keeps the words) */
+        quad(gx, gy, gx + w, gy + h, g->u0 / 256.0f, g->v0 / 256.0f, g->u1 / 256.0f, g->v1 / 256.0f, c, c, c, c);   /* (spaces too, as the game draws them: what reads its text, xihdui, keeps the words) */
         x += (g->adv - 1) * k;
     }
 }
@@ -2401,7 +2401,7 @@ static void draw_ours_(void) {
         float needp = lplace[0] ? text_width(lplace, 99) : 0;
         float need = needa + (needa > 0 && lplace[0] ? 6 : 0) + needp;
         if (need * tl > lx1 - lx0) {
-            /* (a little smaller to keep it on one row: nine tenths of tk; a font a few texels wider (hdui's) should not
+            /* (a little smaller to keep it on one row: nine tenths of tk; a font a few texels wider (xihdui's) should not
              * move the place to a row of its own and the window with it) */
             if (beside && need * tk * 0.9f <= lx1 - lx0) tl = (lx1 - lx0) / need;
             else if (beside && needa > 0 && lplace[0] && needa * tk * 0.75f <= lx1 - lx0) {
@@ -2532,10 +2532,10 @@ static void draw_ours_(void) {
         float lx = lx0, ly = floorf(lown ? Y1 - namerow - bm - 11 * tl : rowb - BTN / 2.0f - 5.5f * tl) + 0.5f;
         if (lorb >= 0 && g_t[T_DAYS]) {
             float u = (lorb % 4) * 16 / 64.0f, v = (lorb / 4) * 16 / 64.0f, e = 1 / 64.0f;
-            ui_states(0); IDirect3DDevice8_SetTexture(g_dev, 0, tex_hd(T_DAYS));   /* (hdui's HD balls, if its pack has them) */
+            ui_states(0); IDirect3DDevice8_SetTexture(g_dev, 0, tex_hd(T_DAYS));   /* (xihdui's HD balls, if its pack has them) */
             IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
-            /* (hdui draws the time in its own font, its digits reaching 0.4 lower than the game's: the ball as much lower,
-             * centred on them; measured, hdui 0.12.27) */
+            /* (xihdui draws the time in its own font, its digits reaching 0.4 lower than the game's: the ball as much lower,
+             * centred on them; measured, xihdui 0.12.27) */
             float bo = g_hs_ok && g_hsc.live ? 0.4f * tl : 0;
             quad(lx, ly + tl + bo, lx + 10 * tl, ly + 11 * tl + bo, u, v + e, u + 14 * e, v + 15 * e, 0x61808080, 0x61808080, 0x61808080, 0x61808080);
             lx += 12 * tl;
@@ -2573,7 +2573,7 @@ static void draw_ours_(void) {
 
 /* --- hooks ------------------------------------------------------------------------------------------------------ */
 /* What the game has set, asked through the device's vtable (the top of the chain), not taken from the call that reached
- * us: a hook above ours (hdui) may have changed that call (its larger canvas, an HD texture), and answers Get* calls
+ * us: a hook above ours (xihdui) may have changed that call (its larger canvas, an HD texture), and answers Get* calls
  * with what the game set. So ximap sees the same above or below it. */
 static IDirect3DBaseTexture8 *game_tex0(IDirect3DDevice8 *d) {
     IDirect3DBaseTexture8 *t = NULL;
@@ -2646,7 +2646,7 @@ static HRESULT hk_DrawPrimitiveUP_(int inst, IDirect3DDevice8 *self, D3DPRIMITIV
     if (g_self || !g_on) return NEXT(DPUP_t, H_DPUP, self, pt, count, vcall, stride);
     if (g_rt_ask) { g_rt_ask = 0; game_rt(self); }
     UINT nv = pt == D3DPT_TRIANGLESTRIP || pt == D3DPT_TRIANGLEFAN ? count + 2 : pt == D3DPT_TRIANGLELIST ? count * 3 : 0;
-    /* a hook above ours (hdui) drawing the game's canvas larger has scaled the game's draws to it: what we read of them
+    /* a hook above ours (xihdui) drawing the game's canvas larger has scaled the game's draws to it: what we read of them
      * (its windows, its compass and the line under it) is read in the game's own units, as the game drew them */
     static uint8_t scaled[64 * 64];
     if (!g_rt_bb && g_call_w && g_rtw && g_call_w != g_rtw && nv && stride >= 8 && stride <= 64 && nv * stride <= sizeof scaled) {
@@ -2828,8 +2828,8 @@ static HRESULT hk_EndScene_(int inst, IDirect3DDevice8 *self) {
     g_plugin = 0;
     return NEXT(EndScene_t, H_ENDSCENE, self);
 }
-/* hooked above again: a hook put in after ours (hdui reloaded) sees the game's calls first and may change them before
- * us (hdui draws the game's text its own way: the line under the compass could not be read). Once one has been there
+/* hooked above again: a hook put in after ours (xihdui reloaded) sees the game's calls first and may change them before
+ * us (xihdui draws the game's text its own way: the line under the compass could not be read). Once one has been there
  * a while (done loading), ours goes in again above it, on the slots it covers; the instance below stays in the chain
  * passing calls through. Four times, and one more for each half minute since: so two hooks that each want the top do
  * not take turns all the time, and the reloads of a session are followed (up to MAXI) (it was four for good: after the
@@ -2860,11 +2860,11 @@ static void hop_undo(int h, int n) {
     VirtualProtect(c, 5, old, &old); FlushInstructionCache(GetCurrentProcess(), c, 5);
     g_hop[h][n] = 0;
 }
-/* --- the shared protocol: our addons' DLLs (hdui, ximap, xiperf) each answer for their own hook functions ----
+/* --- the shared protocol: our addons' DLLs (xihdui, ximap, xiperf) each answer for their own hook functions ----
  *   int xi_chain_next(void *hook, void **next)    1 and the function that hook calls next, or 0 (not one of ours)
  *   int xi_chain_relink(void *hook, void *next)   1 once that hook calls next instead, or 0
  *   int xi_chain_first(void *hook)                1 while that hook should be called before others: ours, working (it
- *                                                 reads the game's own draws). hdui 0.16.8+, loaded after ximap, goes in
+ *                                                 reads the game's own draws). xihdui 0.16.8+, loaded after ximap, goes in
  *                                                 under it, and nothing has to be written above it again
  * Each instance of ours is its own function, so a pointer is never ambiguous */
 static int ours(void *hook, int *ph, int *pn) {
@@ -3002,7 +3002,7 @@ EXPORT void xm_hops(int *out) {
     for (int h = 0; h < NH; h++) for (int n = 0; n < g_top[h]; n++) { out[0] += !g_out[h][n]; out[1] += g_hop[h][n]; }
 }
 EXPORT int xm_unwind(void) { return g_vtbl && !g_active ? unwind() : 0; }
-/* the other ximap DLLs still loaded (older versions, pinned; minimapnative-*.dll before the rename): each asked to
+/* the other ximap DLLs still loaded (older versions, pinned): each asked to
  * take its hops out */
 static void unwind_others(void) {
     BOOL(WINAPI *en)(HANDLE, HMODULE *, DWORD, LPDWORD) = (void *)GetProcAddress(GetModuleHandleA("kernel32.dll"), "K32EnumProcessModules");
@@ -3013,9 +3013,8 @@ static void unwind_others(void) {
         if (mods[i] == self) continue;
         char path[MAX_PATH]; if (!GetModuleFileNameA(mods[i], path, sizeof path)) continue;
         const char *b = strrchr(path, '\\'); b = b ? b + 1 : path;
-        if (_strnicmp(b, "ximap", 5) && _strnicmp(b, "minimapnative", 13)) continue;   /* (its old name too) */
+        if (_strnicmp(b, "ximap", 5)) continue;
         int (*uw)(void) = (void *)GetProcAddress(mods[i], "xm_unwind");
-        if (!uw) uw = (void *)GetProcAddress(mods[i], "mmn_unwind");   /* (a copy from before 0.30.8, its exports' old prefix) */
         if (uw) uw();
     }
 }
@@ -3062,7 +3061,7 @@ EXPORT int xm_uninstall(void) {
 /* the Window Effect: on (else the window just as it is, shown or not by its alpha), and whether it is wanted shown (it
  * then opens, else closes, from where it is) */
 /* a byte pattern ("F7 D8 ?? ..") in the game's code as it is in memory (FFXiMain.dll is decrypted when it loads: its
- * file does not have these), as hdui looks for it */
+ * file does not have these), as xihdui looks for it */
 static const uint8_t *game_find(const char *pat) {
     HMODULE m = GetModuleHandleA("FFXiMain.dll");
     if (!m) return NULL;
@@ -3118,14 +3117,14 @@ EXPORT int xm_map_follow(uintptr_t obj, int want) {
 }
 /* N, as last read: 0 with the game's option off */
 EXPORT int xm_effect_length(void) { return g_eff_N; }
-/* hdui's state read (g_hs_ok: a whole, current copy in g_hsc); the block opened when hdui has made it */
-static void hdui_state(void) {
+/* xihdui's state read (g_hs_ok: a whole, current copy in g_hsc); the block opened when xihdui has made it */
+static void xh_state(void) {
     static DWORD tried;
     g_hs_ok = 0;
     if (!g_hs) {
         if (tried && GetTickCount() - tried < 2000) return;
         tried = GetTickCount() | 1;
-        char name[64]; snprintf(name, sizeof name, "Local\\hdui_state_%lu", (unsigned long)GetCurrentProcessId());
+        char name[64]; snprintf(name, sizeof name, "Local\\xh_state_%lu", (unsigned long)GetCurrentProcessId());
         HANDLE h = OpenFileMappingA(FILE_MAP_READ, FALSE, name);
         if (!h) return;
         g_hs = MapViewOfFile(h, FILE_MAP_READ, 0, 0, 4096);
@@ -3135,7 +3134,7 @@ static void hdui_state(void) {
     for (int i = 0; i < 3 && !g_hs_ok; i++) {
         uint32_t s0 = *(const volatile uint32_t *)(g_hs + 8);
         MemoryBarrier();
-        hdui_state_t c; memcpy(&c, (const void *)g_hs, sizeof c);
+        xh_state_t c; memcpy(&c, (const void *)g_hs, sizeof c);
         MemoryBarrier();
         uint32_t s1 = *(const volatile uint32_t *)(g_hs + 8);
         if (s0 == s1 && !(s0 & 1) && c.abi == 1 && c.size >= sizeof c) { g_hsc = c; g_hs_ok = 1; }
@@ -3143,7 +3142,7 @@ static void hdui_state(void) {
 }
 static int g_eff_game_n = -1;                 /* (the game's length as read: -1 not found) */
 static void effect_source(void) {
-    hdui_state();
+    xh_state();
     static DWORD tried; static int tries;       /* (looked for once, and again every few seconds until found: six times) */
     if ((!g_eff_np || !g_eff_site) && tries < 6 && (!tried || GetTickCount() - tried > 5000)) {
         tried = GetTickCount() | 1; tries++;
@@ -3153,17 +3152,17 @@ static void effect_source(void) {
     }
     g_eff_game_n = -1;
     if (g_eff_np && !IsBadReadPtr((const void *)g_eff_np, 4)) { int n = *g_eff_np; g_eff_game_n = n < 0 ? 0 : n > 1000 ? 1000 : n; }
-    /* (hdui live: it says whether it times the Window Effect, and its pace; the length the game's, which hdui writes
-     * every frame, else its own. Not timed by hdui, the game's pace: a step a frame, whatever the length) */
+    /* (xihdui live: it says whether it times the Window Effect, and its pace; the length the game's, which xihdui writes
+     * every frame, else its own. Not timed by xihdui, the game's pace: a step a frame, whatever the length) */
     if (g_hs_ok && g_hsc.live && (g_eff_game_n >= 0 || g_hsc.wfx_n >= 0)) {
         g_eff_N = g_eff_game_n >= 0 ? g_eff_game_n : g_hsc.wfx_n > 1000 ? 1000 : g_hsc.wfx_n;
-        g_eff_timed = g_hsc.wfx_hdui && g_hsc.wfx_steps_per_tick > 0;
+        g_eff_timed = g_hsc.wfx_xihdui && g_hsc.wfx_steps_per_tick > 0;
         g_eff_rate = g_eff_timed ? 60.0f * g_hsc.wfx_steps_per_tick : 240;
         return;
     }
     g_eff_rate = 240;
     g_eff_N = g_eff_game_n >= 0 ? g_eff_game_n : 25; g_eff_timed = 0;
-    if (g_eff_site && !IsBadReadPtr(g_eff_site, 5) && g_eff_site[0] == 0xE8) {   /* (the call's target outside the game's code: hdui's) */
+    if (g_eff_site && !IsBadReadPtr(g_eff_site, 5) && g_eff_site[0] == 0xE8) {   /* (the call's target outside the game's code: xihdui's) */
         static uintptr_t lo, hi;
         if (!hi) {
             HMODULE g = GetModuleHandleA("FFXiMain.dll");
@@ -3174,15 +3173,15 @@ static void effect_source(void) {
         uintptr_t to = (uintptr_t)g_eff_site + 5 + rel;
         g_eff_timed = hi && (to < lo || to >= hi);
     }
-    else if (g_eff_N > 0 && g_eff_N != 25) g_eff_timed = 1;   /* (the call unseen: a length not the game's 25 taken as hdui's) */
+    else if (g_eff_N > 0 && g_eff_N != 25) g_eff_timed = 1;   /* (the call unseen: a length not the game's 25 taken as xihdui's) */
 }
-/* (for /xm status) [0] N, [1] timed (hdui's), [2] N's address found, [3] the opening's call found, [4] its target
- * outside the game's code, [5] hdui's shared state: -1 none, 0 not live, 1 live, 2 live and driving the Window
- * Effect (what is used then), [6] steps a second (timed), [7] the game's length as read (-1: not found), [8] hdui's
- * as it shares it, [9] hdui's frame count (moves while it is live) */
+/* (for /xm status) [0] N, [1] timed (xihdui's), [2] N's address found, [3] the opening's call found, [4] its target
+ * outside the game's code, [5] xihdui's shared state: -1 none, 0 not live, 1 live, 2 live and driving the Window
+ * Effect (what is used then), [6] steps a second (timed), [7] the game's length as read (-1: not found), [8] xihdui's
+ * as it shares it, [9] xihdui's frame count (moves while it is live) */
 EXPORT int xm_effect_info(double *out, int n) {
     double o[10] = { g_eff_N, g_eff_timed, g_eff_np != NULL, g_eff_site != NULL, 0,
-                     !g_hs_ok ? -1 : !g_hsc.live ? 0 : g_hsc.wfx_hdui ? 2 : 1, g_eff_rate, g_eff_game_n,
+                     !g_hs_ok ? -1 : !g_hsc.live ? 0 : g_hsc.wfx_xihdui ? 2 : 1, g_eff_rate, g_eff_game_n,
                      g_hs_ok ? g_hsc.wfx_n : -1, g_hs_ok ? g_hsc.frame : -1 };
     if (g_eff_site && !IsBadReadPtr(g_eff_site, 5) && g_eff_site[0] == 0xE8) {
         int32_t rel; memcpy(&rel, g_eff_site + 1, 4);
@@ -3193,8 +3192,8 @@ EXPORT int xm_effect_info(double *out, int n) {
     for (int i = 0; i < n && i < 10; i++) out[i] = o[i];
     return 10;
 }
-/* hdui's version, from its shared state ('' when there is none) */
-EXPORT int xm_hdui_version(char *out, int n) {
+/* xihdui's version, from its shared state ('' when there is none) */
+EXPORT int xm_xh_version(char *out, int n) {
     if (!out || n <= 0) return 0;
     out[0] = 0;
     if (g_hs_ok) snprintf(out, n, "%.*s", (int)sizeof g_hsc.version, g_hsc.version);

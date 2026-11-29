@@ -1,9 +1,13 @@
 # Changelog
 
+## 0.30.9 (2026-11-29)
+
+- xihdui's exports, its shared state and its pack by their names (`xh_`, `xh_textures.bin`): needs xihdui with them.
+
 ## 0.30.8 (2026-11-29)
 
-- The old command names (from before ximap was renamed) are gone: `/xm` and `/ximap` only.
-- Its modules, exports and settings' ids are named `xm_` (they kept the old name's prefix). An update leaves the old `mmn_*.lua` files unused in the addon's folder: they can be deleted.
+- The commands are `/xm` and `/ximap`.
+- Its modules, exports and settings' ids are named `xm_`.
 
 ## 0.30.7 (2026-11-29)
 

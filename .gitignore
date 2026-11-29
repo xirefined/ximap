@@ -4,7 +4,7 @@
 *.bmp
 out/
 __pycache__/
-# this machine's settings (MMN_ASHITA, MMN_FFXI, MMN_CAPTURES), and release packages
+# this machine's settings (XM_ASHITA, XM_FFXI, XM_CAPTURES), and release packages
 local.env
 build/
 .claude/

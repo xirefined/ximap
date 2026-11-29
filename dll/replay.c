@@ -1,12 +1,12 @@
-/* replay: a captured game frame (hdui's "/hdui capture": every device call of one frame, and the textures it bound,
+/* replay: a captured game frame (xihdui's "/xh capture": every device call of one frame, and the textures it bound,
  * saved beside it in tex\) made again on a 4K back buffer through ximap, and saved as a BMP: the game's
- * screen as ximap would draw it, without the game. Optionally hdui is installed first, as in game.
+ * screen as ximap would draw it, without the game. Optionally xihdui is installed first, as in game.
  *   replay.exe capture.txt out.bmp <ximap.dll|-> [options]
  * orbs=<monsters' RGB>,<NPCs'>,<players'> (hex): the dots as the game's map orbs; gamearrow: my arrow as its map screen's
  * point=<du>,<dv>,<icon>: a map point (icon 0-3) that far from the map point under the player (up to 8)
  * screen=<width>x<height>: the screen's size (3840x2160 else): the one the capture was made on
  * zoning=<cx>,<cy>: as just after a zone change (the compass last seen there, the zoning's hide on)
- * hdui:      hdui=<dll>,<sheet>,<glyphs>,<textures> (installed first, as loaded in order), hduiafter (after: hdui
+ * xihdui:      xihdui=<dll>,<sheet>,<glyphs>,<textures> (installed first, as loaded in order), xihduiafter (after: xihdui
  *            reloaded), restack (ximap back above it), reload (ximap unloaded and loaded again),
  *            churn=<n> (n times: a hook put over ximap's DrawPrimitiveUP, ximap unloaded, that hook
  *            gone, loaded again), churnstay=<n> (the same, the hook over it staying: one more each time),
@@ -19,7 +19,7 @@
  * the state: forcemap (the plugin's draws opaque), squaremask, hover=<0|1>, press=<0|1>, cursor=<0|1>,
  *            label=<text>,<orb> (_ for spaces), name=<text>, track=<du>,<dv>, target=<du>,<dv>[,<size>], replace, compass=<x>,<y>,
  * timing:    bench=<n> (the frame played n times), prof (ximap's own time a frame, from the third)
- * hdui:      hduistate=<n>,<steps a tick> (hdui's shared state, live and timing the Window Effect)
+ * xihdui:      xihduistate=<n>,<steps a tick> (xihdui's shared state, live and timing the Window Effect)
  *            marks=<dots' size>,<outline>,<arrow's size>, moon=<0..100>,<waxing>, bigview=<x>,<y>,<size>,<zoom ratio>,<opacity> (bigturn: with the camera), effect=<step>,<opening> (the Window Effect held at a step), zone=<text> (the zone's name above the map), zonepad=, zonewrap,
  *            letters=<0 none|1 all|2 north>,<size> (the compass's letters on the map's edge)
  *            empty=<x>,<y>,<facing>[,turn] (the plugin's map not drawn, as where you have not found it: ximap's empty
@@ -139,16 +139,16 @@ static int save_bmp(IDirect3DSurface8 *bb, const char *path) {
     return 0;
 }
 
-/* hdui, installed as in game */
-static int install_hdui(IDirect3DDevice8 *dev, int argc, char **argv) {
-    for (int a = 4; a < argc; a++) if (!strncmp(argv[a], "hdui=", 5)) {
+/* xihdui, installed as in game */
+static int install_xihdui(IDirect3DDevice8 *dev, int argc, char **argv) {
+    for (int a = 4; a < argc; a++) if (!strncmp(argv[a], "xihdui=", 7)) {
         char dll[MAX_PATH], sheet[MAX_PATH], glyphs[MAX_PATH], texs[MAX_PATH];
-        if (sscanf(argv[a] + 5, "%259[^,],%259[^,],%259[^,],%259s", dll, sheet, glyphs, texs) != 4) { printf("hdui=dll,sheet,glyphs,textures\n"); return 1; }
+        if (sscanf(argv[a] + 7, "%259[^,],%259[^,],%259[^,],%259s", dll, sheet, glyphs, texs) != 4) { printf("xihdui=dll,sheet,glyphs,textures\n"); return 1; }
         HMODULE m = LoadLibraryA(dll);
-        int (*install)(void *, const char *, const char *) = m ? (void *)GetProcAddress(m, "hdui_install") : NULL;
-        int (*textures)(const char *) = m ? (void *)GetProcAddress(m, "hdui_textures") : NULL;
-        if (!install || install(dev, sheet, glyphs) != 0) { printf("hdui did not install\n"); return 1; }
-        if (textures) printf("hdui: %d replacements\n", textures(texs));
+        int (*install)(void *, const char *, const char *) = m ? (void *)GetProcAddress(m, "xh_install") : NULL;
+        int (*textures)(const char *) = m ? (void *)GetProcAddress(m, "xh_textures") : NULL;
+        if (!install || install(dev, sheet, glyphs) != 0) { printf("xihdui did not install\n"); return 1; }
+        if (textures) printf("xihdui: %d replacements\n", textures(texs));
     }
     return 0;
 }
@@ -210,9 +210,9 @@ int main(int argc, char **argv) {
       if (sl) snprintf(sl, sizeof g_texdir - (sl - g_texdir), "\\tex"); else snprintf(g_texdir, sizeof g_texdir, "tex"); }
 
     for (int a = 4; a < argc; a++) { int bw, bh; if (sscanf(argv[a], "screen=%dx%d", &bw, &bh) == 2 && bw > 0 && bw <= 7680 && bh > 0) { g_bw = bw; g_bh = bh; } }
-    WNDCLASSA wc = { 0 }; wc.lpfnWndProc = DefWindowProcA; wc.hInstance = GetModuleHandleA(NULL); wc.lpszClassName = "mmnr";
+    WNDCLASSA wc = { 0 }; wc.lpfnWndProc = DefWindowProcA; wc.hInstance = GetModuleHandleA(NULL); wc.lpszClassName = "ximap_replay";
     RegisterClassA(&wc);
-    HWND w = CreateWindowA("mmnr", "mmnr", WS_OVERLAPPEDWINDOW, 0, 0, 640, 360, NULL, NULL, wc.hInstance, NULL);
+    HWND w = CreateWindowA("ximap_replay", "ximap_replay", WS_OVERLAPPEDWINDOW, 0, 0, 640, 360, NULL, NULL, wc.hInstance, NULL);
     IDirect3D8 *d3d = Direct3DCreate8(D3D_SDK_VERSION);
     D3DPRESENT_PARAMETERS pp = { 0 };
     pp.BackBufferWidth = BW; pp.BackBufferHeight = BH; pp.BackBufferFormat = D3DFMT_X8R8G8B8; pp.SwapEffect = D3DSWAPEFFECT_DISCARD;
@@ -231,11 +231,11 @@ int main(int argc, char **argv) {
         printf("\n");
     }
 
-    /* hdui first (as in game, where ximap loads after it); "hduiafter": after it, as when hdui is reloaded
+    /* xihdui first (as in game, where ximap loads after it); "xihduiafter": after it, as when xihdui is reloaded
      * while ximap is loaded */
-    int hdui_after = 0;
-    for (int a = 4; a < argc; a++) if (!strcmp(argv[a], "hduiafter")) hdui_after = 1;
-    if (!hdui_after && install_hdui(dev, argc, argv)) return 2;
+    int xh_after = 0;
+    for (int a = 4; a < argc; a++) if (!strcmp(argv[a], "xihduiafter")) xh_after = 1;
+    if (!xh_after && install_xihdui(dev, argc, argv)) return 2;
     int (*status)(double *, int) = NULL;
     if (strcmp(argv[3], "-")) {
         HMODULE m = LoadLibraryA(argv[3]);
@@ -272,7 +272,7 @@ int main(int argc, char **argv) {
         /* the window pieces from the game's files: dat=<the game's folder> (where ROM is); type=1..8 the window type */
         unsigned (*datload)(const char *, int *) = (void *)GetProcAddress(m, "xm_dat_load");
         void (*wtype)(int) = (void *)GetProcAddress(m, "xm_window_type");
-        const char *ffxi = getenv("MMN_FFXI") ? getenv("MMN_FFXI") : "";   /* (the game's folder: MMN_FFXI, or dat=) */
+        const char *ffxi = getenv("XM_FFXI") ? getenv("XM_FFXI") : "";   /* (the game's folder: XM_FFXI, or dat=) */
         for (int a = 4; a < argc; a++) if (!strncmp(argv[a], "dat=", 4)) ffxi = argv[a] + 4;
         if (datload) { int sh = 0; unsigned mask = datload(ffxi, &sh); printf("game files: window pieces %08x, sheets %x\n", mask, sh); }
         for (int a = 4; a < argc; a++) if (!strncmp(argv[a], "type=", 5) && wtype) wtype(atoi(argv[a] + 5));
@@ -315,7 +315,7 @@ int main(int argc, char **argv) {
             void (*zf)(float, float, float) = (void *)GetProcAddress(m, "xm_zooms"); float zz[3];   /* zooms=<small>,<big>,<the plugin's> */
             if (zf && sscanf(argv[a], "zooms=%f,%f,%f", &zz[0], &zz[1], &zz[2]) == 3) zf(zz[0], zz[1], zz[2]);
             void (*hdpf)(const char *) = (void *)GetProcAddress(m, "xm_hd_pack");
-            if (hdpf && !strncmp(argv[a], "hdpack=", 7)) hdpf(argv[a] + 7);   /* hdui's pack, for the HD markers on the screen */
+            if (hdpf && !strncmp(argv[a], "hdpack=", 7)) hdpf(argv[a] + 7);   /* xihdui's pack, for the HD markers on the screen */
             void (*paf)(int) = (void *)GetProcAddress(m, "xm_player_arrow");
             if (paf && !strcmp(argv[a], "gamearrow")) paf(1);   /* my arrow as the game's map screen's */
             void (*kindf)(int, DWORD, DWORD, DWORD) = (void *)GetProcAddress(m, "xm_dot_kinds");
@@ -345,28 +345,28 @@ int main(int argc, char **argv) {
         if (style) style(rad, bc, bw, vig);
     }
 
-    if (hdui_after && install_hdui(dev, argc, argv)) return 2;
-    /* "hduistate=<n>,<steps a tick>": hdui's shared state as hdui 0.12.3 makes it, live and timing the Window Effect */
-    for (int a = 4; a < argc; a++) { int hn, hs; if (sscanf(argv[a], "hduistate=%d,%d", &hn, &hs) == 2) {
-        char nm[64]; snprintf(nm, sizeof nm, "Local\\hdui_state_%lu", (unsigned long)GetCurrentProcessId());
+    if (xh_after && install_xihdui(dev, argc, argv)) return 2;
+    /* "xihduistate=<n>,<steps a tick>": xihdui's shared state as xihdui 0.12.3 makes it, live and timing the Window Effect */
+    for (int a = 4; a < argc; a++) { int hn, hs; if (sscanf(argv[a], "xihduistate=%d,%d", &hn, &hs) == 2) {
+        char nm[64]; snprintf(nm, sizeof nm, "Local\\xh_state_%lu", (unsigned long)GetCurrentProcessId());
         HANDLE h = CreateFileMappingA(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0, 4096, nm);
         uint32_t *b = h ? MapViewOfFile(h, FILE_MAP_WRITE, 0, 0, 4096) : NULL;
         if (b) { b[0] = 1; b[1] = 52; b[2] = 2; b[3] = 1; b[4] = 1; float k = 1; memcpy(&b[5], &k, 4); b[6] = hs > 0; b[7] = hn; b[8] = hs; memcpy(&b[9], "test", 5); }
     } }
-    /* "restack": as if hdui had been above a while, so ximap goes above it again at the first frame's end */
+    /* "restack": as if xihdui had been above a while, so ximap goes above it again at the first frame's end */
     for (int a = 4; a < argc; a++) if (!strcmp(argv[a], "restack") && strcmp(argv[3], "-")) {
         void (*trs)(void) = (void *)GetProcAddress(GetModuleHandleA(argv[3]), "xm_test_restack");
         if (trs) trs();
     }
-    /* "reload": ximap unloaded and loaded again, as the addon does (after hdui with hduiafter: it stays in
-     * hdui's chain passing through, and installs once more on top) */
+    /* "reload": ximap unloaded and loaded again, as the addon does (after xihdui with xihduiafter: it stays in
+     * xihdui's chain passing through, and installs once more on top) */
     for (int a = 4; a < argc; a++) if (!strcmp(argv[a], "reload") && strcmp(argv[3], "-")) {
         HMODULE m = LoadLibraryA(argv[3]);
         int (*uninstall)(void) = (void *)GetProcAddress(m, "xm_uninstall");
         int (*install)(void *) = (void *)GetProcAddress(m, "xm_install");
         unsigned (*datload)(const char *, int *) = (void *)GetProcAddress(m, "xm_dat_load");
         int u = uninstall(), i = install(dev);
-        const char *ffxi = getenv("MMN_FFXI") ? getenv("MMN_FFXI") : "";   /* (the game's folder: MMN_FFXI, or dat=) */
+        const char *ffxi = getenv("XM_FFXI") ? getenv("XM_FFXI") : "";   /* (the game's folder: XM_FFXI, or dat=) */
         for (int b = 4; b < argc; b++) if (!strncmp(argv[b], "dat=", 4)) ffxi = argv[b] + 4;
         datload(ffxi, NULL);
         printf("reloaded: uninstall %d (0: stays passing through), install %d\n", u, i);
@@ -407,7 +407,7 @@ int main(int argc, char **argv) {
             if (!stay) { VirtualProtect(&vt[slot], 4, PAGE_EXECUTE_READWRITE, &old); vt[slot] = g_fake_next[k]; VirtualProtect(&vt[slot], 4, old, &old); }
             i += install(dev) != 0;
         }
-        if (g_fake_proto) {                      /* (then the fakes, now under ours, leave as hdui does: through our exports) */
+        if (g_fake_proto) {                      /* (then the fakes, now under ours, leave as xihdui does: through our exports) */
             int gone = 0, len = 0;
             for (int k = n - 1; k >= 0 && k < 32; k--) {
                 void *cur = vt[slot];
@@ -619,7 +619,7 @@ int main(int argc, char **argv) {
         void (*cat)(float *) = (void *)GetProcAddress(GetModuleHandleA(argv[3]), "xm_compass_at");
         if (cat) { float c[2]; cat(c); printf("compass at %.2f %.2f\n", c[0], c[1]); }
         int (*einfo)(double *, int) = (void *)GetProcAddress(mm2, "xm_effect_info");
-        if (einfo) { double e[7] = { 0 }; einfo(e, 7); printf("EFFECT n %g timed %g hdui %g rate %g\n", e[0], e[1], e[5], e[6]); }
+        if (einfo) { double e[7] = { 0 }; einfo(e, 7); printf("EFFECT n %g timed %g xihdui %g rate %g\n", e[0], e[1], e[5], e[6]); }
         double pl[4] = { 0 }, br[9] = { 0 };
         if (placed) placed(pl, 4);
         if (brects) brects(br, 9);

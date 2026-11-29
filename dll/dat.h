@@ -5,7 +5,7 @@
  * its letters (news: N E / W S) and dial (compass), the days' orbs (colorbal), and the map screen's markers (markred,
  * markgree, markblue: its monsters', NPCs' and players' orbs; marker: its orbs, the player's red one among them; and its
  * points' icons: maphp (home points), mapsg (survival guides), mapat, sndgls). Each is found by its name in the DAT's chunks, so a game update that moves them still works. The DXT
- * blocks are kept as they are in the file: the same bytes the game uploads (and hdui's pack knows them by).
+ * blocks are kept as they are in the file: the same bytes the game uploads (and xihdui's pack knows them by).
  *
  * A DAT is a list of chunks: 16 bytes (a 4-byte name, then a dword: the type in its low 7 bits, the size in 16-byte
  * units above them), then the chunk. A texture chunk (type 0x20): a flag (0xA1: DXT), an 8-byte category, an 8-byte
@@ -87,7 +87,7 @@ static void textures_release(void);
 static char g_dat_from[MAX_PATH];             /* (the folder they were read from) */
 EXPORT unsigned xm_dat_load(const char *ffxi, int *sheets) {
     /* (the same folder again, the addon reloaded: what was read, and the textures made from it, kept: the DLL stays
-     * loaded, and a texture made again is a new one to hdui, which knows its textures by where they are) */
+     * loaded, and a texture made again is a new one to xihdui, which knows its textures by where they are) */
     if (g_dat_read && ffxi && !strcmp(ffxi, g_dat_from)) { if (sheets) *sheets = g_dat_sheets; return g_dat_mask; }
     textures_release(); dat_free();
     snprintf(g_dat_from, sizeof g_dat_from, "%s", ffxi ? ffxi : "");

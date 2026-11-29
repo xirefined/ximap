@@ -39,7 +39,7 @@ check('every declared export is in the C', #missing == 0, table.concat(missing, 
 check('... with the same result and arguments', #differ == 0, table.concat(differ, '; '))
 -- (a few signatures as the module reads them)
 check('signatures: "int xm_gm_load(const char*, int)" is isi; a buffer out is b; a pointer p; a float result f',
-      sigs.xm_gm_load == 'isi' and sigs.xm_hdui_version == 'ibi' and sigs.xm_install == 'ip' and sigs.xm_zoom_c == 'f'
+      sigs.xm_gm_load == 'isi' and sigs.xm_xh_version == 'ibi' and sigs.xm_install == 'ip' and sigs.xm_zoom_c == 'f'
       and sigs.xm_dat_load == 'usb' and sigs.xm_uninstall == 'i')
 check('a declaration the module cannot call is refused (a double argument)',
       not pcall(cdef.signatures, '    void xm_x(double d);'))
