@@ -352,7 +352,7 @@ check('tracked, but the map not learned yet: no marker', cfg.track and cfg.track
 for i = 1, 12 do player_x = i * 1.5; player_y = i * (i % 3); events.d3d_present() end
 check('the map learned: the target at its map point', cfg.track[1] == 1 and math.abs(cfg.track[2] - 0.749) < 1e-4 and math.abs(cfg.track[3] - 0.251) < 1e-4)
 check('a target tracked before any Wide Scan list: its name from the zone\'s list in the game\'s files', (cfg.name or ''):match('^Leech') ~= nil)
-check('... and its distance from where its track says it is (not drawn by the game)', (cfg.name or ''):match('^Leech  %d+%.%d$') ~= nil)
+check('... and its distance from where its track says it is (not drawn by the game)', (cfg.name or ''):match('^Leech  %d+%.%d%d$') ~= nil)
 events.packet_in({ id = 0x0F5, size = 0x18, data = track_packet(40, 0, 0, 777) }); target_idx = 777; events.d3d_present()
 check('the tracked target targeted too: its cursor only, no tracking arrow under it', cfg.track[1] == 0 and cfg.target[1] == 1)
 check('... its name still in the window', (cfg.name or ''):match('^Leech') ~= nil)

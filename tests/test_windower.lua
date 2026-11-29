@@ -29,7 +29,7 @@ windower = {
     send_command = function (c) sent[#sent + 1] = c end,
     get_windower_settings = function () return { x_res = 2560, y_res = 1440, ui_x_res = 1280, ui_y_res = 720 } end,   -- (UI scale 2)
     create_dir = function (p) os.execute((sep == '\\' and 'mkdir "%s" 2>nul' or 'mkdir -p "%s"'):format(path(p))) end,
-    get_dir = function () return { 'ximap-0.0.1-windower.dll', 'ximap-0.30.4-windower.dll' } end,
+    get_dir = function () return { 'ximap-0.0.1-windower.dll', 'ximap-0.30.5-windower.dll' } end,
     ffxi = {
         get_player = function () return me end,
         get_mob_by_index = function (i) return mobs[i] end,
@@ -72,7 +72,7 @@ local module = {
     device = function () return 'device' end,
 }
 package.loadlib = function (p, f)
-    if p:match('ximap%-0%.30%.4%-windower%.dll$') and f == 'luaopen_ximap' then return function () return module end end
+    if p:match('ximap%-0%.30%.5%-windower%.dll$') and f == 'luaopen_ximap' then return function () return module end end
     return nil, 'not found'
 end
 
@@ -133,9 +133,9 @@ sent = {}
 events['incoming chunk'](0x0F5, track_pkt(777))
 for _ = 1, 3 do events.prerender() end
 check("a target tracked: its distance beside its name, from where the game draws it (Tester at 10, 20; Leech at 40, 0)",
-      calls.mmn_track_name and calls.mmn_track_name[1] == 'Leech  36.1', calls.mmn_track_name and calls.mmn_track_name[1])
+      calls.mmn_track_name and calls.mmn_track_name[1] == 'Leech  36.06', calls.mmn_track_name and calls.mmn_track_name[1])
 mobs[777].x = 13; mobs[777].y = 24; events.prerender()
-check('... and as it moves (live): 5.0', calls.mmn_track_name and calls.mmn_track_name[1] == 'Leech  5.0', calls.mmn_track_name and calls.mmn_track_name[1])
+check('... and as it moves (live): 5.00', calls.mmn_track_name and calls.mmn_track_name[1] == 'Leech  5.00', calls.mmn_track_name and calls.mmn_track_name[1])
 check('... no other addon asked (nothing sent)', #sent == 0, table.concat(sent, '; '))
 -- another character: its own settings
 me.name = 'Other'; events.login()

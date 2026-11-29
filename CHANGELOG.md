@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.30.5 (2026-11-29)
+
+- The tracked target's distance is shown to two decimal places, as xirange shows it.
+
 ## 0.30.4 (2026-11-29)
 
 - The distance to the tracked target is ximap's own on both loaders: live while the game draws the target, else from its track. ximap no longer asks xirange for it (on Windower, xirange's answers lagged and stuck for a far target).

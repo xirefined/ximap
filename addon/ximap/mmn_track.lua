@@ -329,7 +329,7 @@ function track.update(lib, s, zone)
         end
         if (px ~= nil and tx ~= nil) then
             local dz = (pz ~= nil and tz ~= nil) and (pz - tz) or 0;
-            d = ('%.1f'):format(math.sqrt((px - tx) ^ 2 + (py - ty) ^ 2 + dz ^ 2));
+            d = ('%.2f'):format(math.sqrt((px - tx) ^ 2 + (py - ty) ^ 2 + dz ^ 2));
         end
     end
     if (nm ~= '' and d ~= '' and s.track_distance ~= false) then nm = nm .. '  ' .. d; end
