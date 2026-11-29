@@ -1478,14 +1478,21 @@ static void draw_pin(const maff_t *m, const place_t *p, int when, float u, float
     float x = m->px + (d * du - b * dv) / det, y = m->py + (-c * du + a * dv) / det;
     float ox = (x - p->pcx) / p->k, oy = (y - p->pcy) / p->k;            /* (as the marks: turned with the map) */
     float dx = ox * p->c + oy * p->s, dy = -ox * p->s + oy * p->c;
-    int off = crop_dist(p->cx + dx, p->cy + dy, p->cx, p->cy, p->hx, p->hy, p->rr) > 0;
-    if (off != when) return;
+    /* (by its middle, half its height above its tip: off once that is past the edge, then kept on it, so the marker
+     * slides onto the edge without a jump; by its tip, it jumped half its height as the point left the map) */
+    float mx = dx, my = dy - h / 2;
+    int off = crop_dist(p->cx + mx, p->cy + my, p->cx, p->cy, p->hx, p->hy, p->rr) > 0;
+    /* (drawn over the window's frame once any of it is past the edge, its top or its tip: with the map, that part was
+     * cut off under the frame until the whole of it jumped out) */
+    int over = off || crop_dist(p->cx + dx, p->cy + dy - h, p->cx, p->cy, p->hx, p->hy, p->rr) > 0 ||
+               crop_dist(p->cx + dx, p->cy + dy, p->cx, p->cy, p->hx, p->hy, p->rr) > 0;
+    if (over != when) return;
     if (off) {
         float lo = 0, hi = 1;
-        for (int i = 0; i < 24; i++) { float t = (lo + hi) / 2; if (crop_dist(p->cx + dx * t, p->cy + dy * t, p->cx, p->cy, p->hx, p->hy, p->rr) > 0) hi = t; else lo = t; }
-        dx *= lo; dy = dy * lo + h / 2;
+        for (int i = 0; i < 24; i++) { float t = (lo + hi) / 2; if (crop_dist(p->cx + mx * t, p->cy + my * t, p->cx, p->cy, p->hx, p->hy, p->rr) > 0) hi = t; else lo = t; }
+        mx *= lo; my *= lo;
     }
-    float tx = p->cx + dx, ty = p->cy + dy;       /* (its tip) */
+    float tx = p->cx + mx, ty = p->cy + my + h / 2;   /* (its tip) */
     float x0 = tx - w / 2, y0 = ty - h;
     DWORD k = col(cc);
     vtx_t q[4] = { { x0 * g_okx, y0 * g_oky, 0, 1, k, uv[0][0] / 64, uv[0][1] / 64 }, { (x0 + w) * g_okx, y0 * g_oky, 0, 1, k, uv[1][0] / 64, uv[1][1] / 64 },

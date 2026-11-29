@@ -286,8 +286,19 @@ function track.update(lib, s, zone)
             end
         end
     end
-    -- the target's map point to the DLL
-    local on = track.index ~= nil and fit.a ~= nil and os.clock() - track.heard < QUIET;
+    -- the current target (not me), placed as the tracked one: the game's field cursor over it on the maps
+    local ti = (s.target_mark ~= false and fit.a ~= nil) and game.target() or nil;
+    local gx, gy = nil, nil;
+    if (ti ~= nil and ti ~= game.me()) then gx, gy = game.pos(ti); end
+    local marked = gx ~= nil and (gx ~= 0 or gy ~= 0);
+    if (marked) then
+        lib.mmn_target(1, fit.a * gx + fit.b, fit.c * gy + fit.d, s.target_size or 1);
+    else
+        lib.mmn_target(0, 0, 0, 1);
+    end
+    -- the tracked target's map point to the DLL; none while it is the target too (its cursor marks it, not both
+    -- arrows over each other)
+    local on = track.index ~= nil and fit.a ~= nil and os.clock() - track.heard < QUIET and not (marked and ti == track.index);
     if (on) then
         local tx, ty = track.x, track.y;
         local ex, ey = game.pos(track.index);
@@ -295,15 +306,6 @@ function track.update(lib, s, zone)
         lib.mmn_track(1, fit.a * tx + fit.b, fit.c * ty + fit.d, s.track_color or 0xc02080f0);
     else
         lib.mmn_track(0, 0, 0, 0);
-    end
-    -- the current target (not me), placed as the tracked one: the game's field cursor over it on the maps
-    local ti = (s.target_mark ~= false and fit.a ~= nil) and game.target() or nil;
-    local tx, ty = nil, nil;
-    if (ti ~= nil and ti ~= game.me()) then tx, ty = game.pos(ti); end
-    if (tx ~= nil and (tx ~= 0 or ty ~= 0)) then
-        lib.mmn_target(1, fit.a * tx + fit.b, fit.c * ty + fit.d, s.target_size or 1);
-    else
-        lib.mmn_target(0, 0, 0, 1);
     end
     -- the game's map points, placed as the target is; none in the Mog House (its zone is the town's, and so were the points:
     -- the town's home points and guides, scattered over the empty map where the compass has only the Moogle)
