@@ -527,7 +527,7 @@ end
 local hd_at = nil;
 local function hd_pack()
     hd_at = os.clock();
-    for _, p in ipairs(H.hd_packs()) do          -- (xihdui's pack where the loader keeps it; xihdui was its old name)
+    for _, p in ipairs(H.hd_packs()) do          -- (xihdui's pack where the loader keeps it)
         if (exists(p)) then lib.xm_hd_pack(p); return; end
     end
 end

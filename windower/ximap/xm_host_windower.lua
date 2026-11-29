@@ -171,7 +171,8 @@ function host.make(addon)
     function H.device() return N.device(); end
     function H.start(lib) mem.init(lib, host.buf); end
     function H.game_dir() return (windower.ffxi_path:gsub('[\\/]$', '')); end
-    function H.hd_packs() return {}; end        -- (xihdui is Ashita's)
+    -- xihdui's pack, in its folder beside ours under Windower's addons
+    function H.hd_packs() return { (dir:gsub('[\\/]addons[\\/][^\\/]+$', '')) .. '\\addons\\xihdui\\xh_textures.bin' }; end
     -- the folders laid over the game's files: XIPivot's overlays (Windower's Pivot: Remapster's maps, say), as its
     -- settings have them, the character's own list over the global one, under its data\DATs; '|' between, for the DLL
     function H.overlays()

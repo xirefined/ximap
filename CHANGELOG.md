@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.30.10 (2026-11-29)
+
+- On Windower, with xihdui there, the map's markers, orbs and arrows on the screen are xihdui's HD pictures, as on Ashita (its pack, `addons\xihdui\xh_textures.bin`, was looked for on Ashita only).
+
 ## 0.30.9 (2026-11-29)
 
 - xihdui's exports, its shared state and its pack by their names (`xh_`, `xh_textures.bin`): needs xihdui with them.
