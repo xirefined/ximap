@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.31.0 (2026-11-30)
 
 - The addon's folder is kept clear of builds' DLLs too (their names carry a fourth number between releases: `ximap-0.30.14.1.dll`), as it is of older versions' DLLs.
 - For contributors: changes add their lines here and raise the build number; `bash tools/release.sh --release` makes a release (TECHNICAL.md, "Versions and releases"), and packing refuses a build or lines left here.
