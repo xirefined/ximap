@@ -4,6 +4,7 @@
 
 - The addon's folder is kept clear of builds' DLLs too (their names carry a fourth number between releases: `ximap-0.30.14.1.dll`), as it is of older versions' DLLs.
 - For contributors: changes add their lines here and raise the build number; `bash tools/release.sh --release` makes a release (TECHNICAL.md, "Versions and releases"), and packing refuses a build or lines left here.
+- For contributors: `.github/workflows/release.yml` (the suite's, unchanged) makes the GitHub release from a pushed `v*` tag with `tools/release.sh`; the DLLs build to the same bytes wherever they're built (no link time stamp, a fixed image base).
 
 ## 0.30.14 (2026-11-29)
 

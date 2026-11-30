@@ -29,7 +29,7 @@ windower = {
     send_command = function (c) sent[#sent + 1] = c end,
     get_windower_settings = function () return { x_res = 2560, y_res = 1440, ui_x_res = 1280, ui_y_res = 720 } end,   -- (UI scale 2)
     create_dir = function (p) os.execute((sep == '\\' and 'mkdir "%s" 2>nul' or 'mkdir -p "%s"'):format(path(p))) end,
-    get_dir = function () return { 'ximap-0.0.1-windower.dll', 'ximap-0.30.14-windower.dll', 'ximap-0.30.14.2-windower.dll', 'ximap-' .. _addon.version .. '-windower.dll', 'other.dll' } end,
+    get_dir = function () return { 'ximap-0.0.1-windower.dll', 'ximap-0.30.14-windower.dll', 'ximap-0.0.1.5-windower.dll', 'ximap-' .. _addon.version .. '-windower.dll', 'other.dll' } end,
     ffxi = {
         get_player = function () return me end,
         get_mob_by_index = function (i) return mobs[i] end,
@@ -147,7 +147,7 @@ check("logged in as another character: its own settings (data\\Other.lua)", t2:f
 events.unload()
 check('unloaded', calls.xm_uninstall ~= nil)
 local af = io.open('../addon/ximap/ximap.lua', 'r'); local at = af:read('*a'); af:close()
-check('old DLLs removed, builds too (ximap-0.30.14.2-windower.dll)', removed['ximap-0.0.1-windower.dll'] and removed['ximap-0.30.14-windower.dll'] and removed['ximap-0.30.14.2-windower.dll'])
+check('old DLLs removed, builds too (ximap-0.0.1.5-windower.dll)', removed['ximap-0.0.1-windower.dll'] and removed['ximap-0.30.14-windower.dll'] and removed['ximap-0.0.1.5-windower.dll'])
 check('the loaded DLL kept', not removed['ximap-' .. _addon.version .. '-windower.dll'])
 check("Windower's entry the same version as Ashita's", at:match("addon%.version%s*=%s*'([^']+)'") == _addon.version, _addon.version)
 os.remove(dir .. '\\data\\Tester.lua'); os.remove(dir .. '\\data\\Other.lua'); os.remove(dir .. '\\report.txt')
