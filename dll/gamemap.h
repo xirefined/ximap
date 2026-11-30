@@ -291,6 +291,31 @@ static void gm_job_wait(void) {               /* (our thread done with, its leve
     if (g_gmj_th) { WaitForSingleObject(g_gmj_th, INFINITE); CloseHandle(g_gmj_th); g_gmj_th = NULL; }
     free(g_gmj.data); g_gmj.data = NULL; g_gmj.state = GMJ_IDLE; g_gmj.fid = 0;
 }
+/* the picture made (off the game's thread) put into its texture, and the frame's states let go when the picture or
+ * its showing changed: on the thread that draws (gm_upload, from the drawing), as the addon's Lua may run on another
+ * (Windower's) and the device is not made for two */
+static volatile int g_gm_up, g_gm_failed, g_efr_drop;
+static void gm_upload(void) {
+    if (g_efr_drop) { g_efr_drop = 0; if (g_efr.n) { states_release(&g_efr.r[0].st); g_efr.n = 0; } }
+    if (!g_gm_up) return;
+    g_gm_up = 0;
+    if (g_gmj.state != GMJ_DONE) return;
+    gm_job_t *j = &g_gmj;
+    static const D3DFORMAT F[4] = { D3DFMT_A8R8G8B8, D3DFMT_DXT1, 0, D3DFMT_DXT3 };
+    IDirect3DTexture8 *t = NULL;
+    if (SUCCEEDED(IDirect3DDevice8_CreateTexture(g_dev, j->w, j->h, j->levels, 0, F[j->fmt], D3DPOOL_MANAGED, &t))) {
+        for (int l = 0; l < j->levels; l++) {
+            D3DLOCKED_RECT lr;
+            if (FAILED(IDirect3DTexture8_LockRect(t, l, &lr, NULL, 0))) continue;
+            for (size_t y = 0; y < j->rows[l]; y++) memcpy((uint8_t *)lr.pBits + y * lr.Pitch, j->data + j->off[l] + y * j->pitch[l], j->pitch[l]);
+            IDirect3DTexture8_UnlockRect(t, l);
+        }
+        if (g_gm_tex) IDirect3DTexture8_Release(g_gm_tex);
+        g_gm_tex = t; MemoryBarrier(); g_gm_tex_file = j->fid;
+        if (g_efr.n) { states_release(&g_efr.r[0].st); g_efr.n = 0; }   /* (the frame's states again: its texture changed) */
+        gm_job_wait();
+    } else g_gm_failed = j->fid;                 /* (the next ask says none, and lets go of it) */
+}
 /* the picture of file fid (ffxi: the game's folder) as the texture drawn, kept until another's asked: 1 ready, 0 being
  * made (ask again next frame), -1 none (no such file, or not a picture read here) */
 EXPORT int xm_gm_load(const char *ffxi, int fid) {
@@ -299,25 +324,8 @@ EXPORT int xm_gm_load(const char *ffxi, int fid) {
     if (!g_dev) return 0;
     if (g_gmj.state == GMJ_RUN) return 0;        /* (one at a time: another asked meanwhile waits for it) */
     if (g_gmj.fid == fid && g_gmj.state == GMJ_FAIL) { gm_job_wait(); return -1; }
-    if (g_gmj.fid == fid && g_gmj.state == GMJ_DONE) {
-        gm_job_t *j = &g_gmj;
-        static const D3DFORMAT F[4] = { D3DFMT_A8R8G8B8, D3DFMT_DXT1, 0, D3DFMT_DXT3 };
-        IDirect3DTexture8 *t = NULL;
-        int r = -1;
-        if (SUCCEEDED(IDirect3DDevice8_CreateTexture(g_dev, j->w, j->h, j->levels, 0, F[j->fmt], D3DPOOL_MANAGED, &t))) {
-            for (int l = 0; l < j->levels; l++) {
-                D3DLOCKED_RECT lr;
-                if (FAILED(IDirect3DTexture8_LockRect(t, l, &lr, NULL, 0))) continue;
-                for (size_t y = 0; y < j->rows[l]; y++) memcpy((uint8_t *)lr.pBits + y * lr.Pitch, j->data + j->off[l] + y * j->pitch[l], j->pitch[l]);
-                IDirect3DTexture8_UnlockRect(t, l);
-            }
-            if (g_gm_tex) IDirect3DTexture8_Release(g_gm_tex);
-            g_gm_tex = t; g_gm_tex_file = fid; r = 1;
-            if (g_efr.n) { states_release(&g_efr.r[0].st); g_efr.n = 0; }   /* (the frame's states again: its texture changed) */
-        }
-        gm_job_wait();
-        return r;
-    }
+    if (g_gm_failed == fid) { g_gm_failed = 0; gm_job_wait(); return -1; }
+    if (g_gmj.fid == fid && g_gmj.state == GMJ_DONE) { g_gm_up = 1; return 0; }   /* (made into the texture as it is drawn: gm_upload) */
     gm_job_wait();                               /* (one made for another picture, not wanted now) */
     if (!gm_path(fid, g_gmj.path, sizeof g_gmj.path)) return -1;
     g_gmj.fid = fid; g_gmj.state = GMJ_RUN;
@@ -328,7 +336,7 @@ EXPORT int xm_gm_load(const char *ffxi, int fid) {
 /* drawn in place of the empty map's grid: on, the player's place on it (u, v: 0..1 of the picture), its texels a yalm
  * over the picture's width (k = 0.2 scale / 512) */
 EXPORT void xm_gm(int on, float u, float v, float k) {
-    if ((on && g_gm_tex) != g_gm_on && g_efr.n) { states_release(&g_efr.r[0].st); g_efr.n = 0; }
+    if ((on && g_gm_tex) != g_gm_on && g_efr.n) g_efr_drop = 1;   /* (let go of as it is drawn: gm_upload) */
     g_gm_on = on && g_gm_tex; g_gm_uv[0] = u; g_gm_uv[1] = v; g_gm_k = k;
 }
 static void gm_release(void) {

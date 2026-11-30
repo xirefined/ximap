@@ -16,6 +16,7 @@ lua_pushstring
 lua_pushlstring
 lua_pushnil
 lua_pushlightuserdata
+lua_pushboolean
 lua_pushcclosure
 lua_pushvalue
 lua_setfield

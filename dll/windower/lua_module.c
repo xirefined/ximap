@@ -36,6 +36,7 @@ extern void lua_pushstring(lua_State *L, const char *s);
 extern void lua_pushlstring(lua_State *L, const char *s, size_t l);
 extern void lua_pushnil(lua_State *L);
 extern void lua_pushlightuserdata(lua_State *L, void *p);
+extern void lua_pushboolean(lua_State *L, int b);
 extern void lua_pushcclosure(lua_State *L, lua_CFunction fn, int n);
 extern void lua_pushvalue(lua_State *L, int idx);
 extern void lua_setfield(lua_State *L, int idx, const char *k);
@@ -115,11 +116,56 @@ static int buf_str(lua_State *L) {
     return 1;
 }
 
+/* --- a call made on the game's render thread. Windower runs its addons' Lua on a thread of its own, and the game's
+ * device is not made for two threads (xihdui's textures made from that thread broke DXVK's list of mapped textures; the
+ * game crashed a few frames later). The few exports that make, fill or let go of the device's things, or hook it
+ * (install, uninstall, reading the game's files into textures: ON_RENDER), are run at the next Present, the caller
+ * waiting; a hook of Present of our own runs them (out of the slot again first, while still on top, so an install
+ * puts our hooks where they belong). The rest only set or read what the DLL keeps, and the per-frame ones that touch
+ * the device (the game's map's picture, its states) leave that to the drawing itself (gamemap.h). If the game draws
+ * no frame in 300 ms the call is made here: nothing is drawing then (Windower holds the game while it loads or unloads
+ * an addon; the game closing). */
+static const char *const ON_RENDER[] = { "xm_install", "xm_uninstall", "xm_dat_load" };
+typedef struct { void (*run)(void *); void *ctx; volatile LONG state; } rjob_t;   /* state: 0 waiting, 1 running, 2 done, 3 taken back */
+static rjob_t *volatile g_rjob;
+static void **g_boot_vtbl; static void *g_boot_orig;
+#define V_PRESENT (offsetof(IDirect3DDevice8Vtbl, Present) / sizeof(void *))
+static HRESULT __stdcall boot_present(IDirect3DDevice8 *self, const RECT *a, const RECT *b, HWND w, const RGNDATA *r) {
+    if (g_boot_vtbl[V_PRESENT] == (void *)boot_present) xi_chain_write(g_boot_vtbl, V_PRESENT, g_boot_orig);
+    rjob_t *j = (rjob_t *)InterlockedExchangePointer((PVOID volatile *)&g_rjob, NULL);
+    if (j && InterlockedCompareExchange(&j->state, 1, 0) == 0) { j->run(j->ctx); InterlockedExchange(&j->state, 2); }
+    return ((HRESULT(__stdcall *)(IDirect3DDevice8 *, const RECT *, const RECT *, HWND, const RGNDATA *))g_boot_orig)(self, a, b, w, r);
+}
+/* 1 if run on the render thread, 0 if the game drew no frame in timeout_ms (then not run) */
+static int render_call(void *dev, void (*run)(void *), void *ctx, int timeout_ms) {
+    if (!dev) return 0;
+    void **vt = *(void ***)dev;
+    rjob_t j = { run, ctx, 0 };
+    if (vt[V_PRESENT] != (void *)boot_present) { g_boot_vtbl = vt; g_boot_orig = vt[V_PRESENT]; xi_chain_write(vt, V_PRESENT, (void *)boot_present); }
+    InterlockedExchangePointer((PVOID volatile *)&g_rjob, &j);
+    DWORD t0 = GetTickCount();
+    while (j.state != 2) {
+        if (GetTickCount() - t0 > (DWORD)timeout_ms && InterlockedCompareExchange(&j.state, 3, 0) == 0) {
+            InterlockedCompareExchangePointer((PVOID volatile *)&g_rjob, NULL, &j);
+            if (g_boot_vtbl[V_PRESENT] == (void *)boot_present) xi_chain_write(g_boot_vtbl, V_PRESENT, g_boot_orig);
+            return 0;
+        }
+        Sleep(1);
+    }
+    return 1;
+}
+
 /* --- the caller */
 typedef uint32_t W;
 typedef W(__cdecl *wfn_t)(W, W, W, W, W, W, W, W, W, W);
 typedef float(__cdecl *ffn_t)(W, W, W, W, W, W, W, W, W, W);
-/* upvalues: 1 the function's address (light userdata), 2 its signature */
+typedef struct { void *fn; char ret; W a[10]; W r; float f; } ncall_t;
+static void ncall_run(void *p) {
+    ncall_t *c = p;
+    if (c->ret == 'f') c->f = ((ffn_t)c->fn)(c->a[0], c->a[1], c->a[2], c->a[3], c->a[4], c->a[5], c->a[6], c->a[7], c->a[8], c->a[9]);
+    else c->r = ((wfn_t)c->fn)(c->a[0], c->a[1], c->a[2], c->a[3], c->a[4], c->a[5], c->a[6], c->a[7], c->a[8], c->a[9]);
+}
+/* upvalues: 1 the function's address (light userdata), 2 its signature, 3 made on the render thread */
 static int nat_call(lua_State *L) {
     void *fn = lua_touserdata(L, lua_upvalueindex(1));
     const char *sig = lua_tolstring(L, lua_upvalueindex(2), NULL);
@@ -137,10 +183,12 @@ static int nat_call(lua_State *L) {
         default: return luaL_error(L, "bind: argument kind %c", *s);
         }
     }
-    if (sig[0] == 'f') { lua_pushnumber(L, ((ffn_t)fn)(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9])); return 1; }
-    W r = ((wfn_t)fn)(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9]);
+    ncall_t c = { fn, sig[0], { 0 }, 0, 0 };
+    memcpy(c.a, a, sizeof c.a);
+    if (!lua_toboolean(L, lua_upvalueindex(3)) || !render_call(game_device(), ncall_run, &c, 300)) ncall_run(&c);
+    if (sig[0] == 'f') { lua_pushnumber(L, c.f); return 1; }
     if (sig[0] == 'v') return 0;
-    lua_pushnumber(L, sig[0] == 'u' ? (lua_Number)r : (lua_Number)(int32_t)r);
+    lua_pushnumber(L, sig[0] == 'u' ? (lua_Number)c.r : (lua_Number)(int32_t)c.r);
     return 1;
 }
 static int nat_bind(lua_State *L) {
@@ -154,7 +202,10 @@ static int nat_bind(lua_State *L) {
     if (!fn) { lua_pushnil(L); return 1; }   /* (not in this build: the addon says so) */
     lua_pushlightuserdata(L, (void *)fn);
     lua_pushvalue(L, 2);
-    lua_pushcclosure(L, nat_call, 2);
+    int on_render = 0;
+    for (unsigned i = 0; i < sizeof ON_RENDER / sizeof *ON_RENDER; i++) on_render |= !strcmp(name, ON_RENDER[i]);
+    lua_pushboolean(L, on_render);
+    lua_pushcclosure(L, nat_call, 3);
     return 1;
 }
 static int device(lua_State *L) {

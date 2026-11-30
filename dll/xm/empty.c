@@ -60,6 +60,7 @@ static int grid_make(void) {
  * pixels), the mask over it 0..1, the map texture's place: my place in cells, EMP_CELLS / the zoom across, turned
  * so that my facing is up if the map turns with me (u east, v south); NULL: no place for it yet */
 static const frame_t *empty_frame(void) {
+    gm_upload();                                 /* (the game's map's picture, made into its texture here: gamemap.h) */
     if (g_lsize <= 0 || !g_cw || !g_bbw || !g_dev) return NULL;
     if (!g_gtex && !grid_make()) return NULL;
     frame_t *f = &g_efr; rec_t *r = &f->r[0];

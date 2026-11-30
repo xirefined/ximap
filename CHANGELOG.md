@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.30.12 (2026-11-29)
+
+- On Windower, what ximap does with the game's graphics device is done on the thread that draws: its install and uninstall and the game's files read into textures, handed to the next frame; the game's map's picture made into its texture as it is drawn. Windower runs its addons on a thread of their own, and the device is not made for two (DXVK broke that way).
+
 ## 0.30.11 (2026-11-29)
 
 - The game's code and its device found, and the hook chain walked, by the suite's shared code (`xi_find.h`, `xi_chain.c`): a pattern is taken only where it is once, in the game's code. Every pattern was checked on the game's code: each is there once, where it was found before (the one for the game's options made longer: the same function is there twice).
