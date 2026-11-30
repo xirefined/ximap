@@ -1,81 +1,78 @@
 # ximap
 
-A minimap that looks like it belongs in FINAL FANTASY XI: the game's own maps, in a window just like the game's. For
-Ashita v4 and Windower 4; nothing else needed.
+A minimap that looks like it belongs in FINAL FANTASY XI: the game's own maps, in a window just like the game's, for
+Ashita v4 and Windower 4.
+
+<!-- screenshots: the maintainer adds them here (taken by hand; none generated) -->
 
 ## What you get
 
 - The map in a real game-style window, with the background, silver lines and title letters of the window type you
   chose in the game's config.
-- The game's own maps, the ones its map screen shows, for the maps you hold; a plain grid where you hold none. On
-  Ashita with Remapster installed (through Pivot), its sharper maps.
+- The game's own maps, the ones its map screen shows, for the maps you hold; a plain grid where you hold none. With
+  Remapster installed (through Pivot on Ashita, XIPivot on Windower), its sharper maps.
 - Menus and game windows open over the map, as game windows cover each other.
 - Optionally, the map in the compass's place, with the day, time, moon and place under it.
 - The map hides in menus, fights, cutscenes and more, as you choose, and keeps your zoom in each zone.
 - Home points, survival guides and zone changes on the map, with the game's own map icons.
-- Zoom buttons with the game's click, compass letters, the Wide Scan tracking arrow, your target marked with the game's own cursor, and a big map with its squares
-  (A-O, 1-15) for a quick look.
+- Monster, NPC and player dots in the game's own orbs, your party in a colour of its own.
+- Your target marked with the cursor the game shows over it, and the Wide Scan tracking arrow, both on the map's edge
+  when further than it shows.
+- Zoom buttons with the game's click, compass letters, and a big map with its squares (A-O, 1-15) for a quick look.
 - Your marker moves on the game's own map screen while it's open.
 - On Ashita, in HD with [xihdui](https://github.com/petreman/xihdui), like the rest of the interface.
 
 ## Requirements
 
-- [Ashita v4](https://www.ashitaxi.com/) or [Windower 4](https://www.windower.net/).
-- No plugin needed. On Ashita, ximap can draw the **Minimap** plugin's map instead (`/xm set map_source plugin`,
-  the plugin loaded), but it does not need it. Not with **minimapcontrol**: ximap does its job, and the two would
-  fight over the map.
-- Optional on Ashita: [xihdui](https://github.com/petreman/xihdui) for HD.
+- [Ashita v4](https://www.ashitaxi.com/) or [Windower 4](https://www.windower.net/). Nothing else is needed.
 - Works with the game's own Direct3D 8 and with the common replacements for it (DXVK, d3d8to9, dgVoodoo2).
 
 ## Install
 
 1. Download from [Releases](https://github.com/petreman/ximap/releases) (not the green Code button):
    `ximap-<version>.zip` for Ashita, `ximap-<version>-windower.zip` for Windower.
-2. Extract it into your Ashita folder (the one with `ashita-cli.exe`, `addons` and `scripts` in it; on HorizonXI:
-   `HorizonXI\Game`) or your Windower folder (the one with `Windower.exe`). It lands in `addons\ximap`.
-3. In game: `/addon load ximap` on Ashita (add that line to your Ashita script to load it every time), or
-   `//lua load ximap` on Windower (add `lua load ximap` to `scripts\init.txt`).
+2. Extract it as below. It lands in `addons\ximap`.
+
+### Ashita
+
+Extract it into your Ashita folder (the one with `ashita-cli.exe`, `addons` and `scripts` in it; on HorizonXI:
+`HorizonXI\Game`). In game: `/addon load ximap`, and add that line to your Ashita script to load it every time.
+
+### Windower
+
+Extract it into your Windower folder (the one with `Windower.exe`). In game: `//lua load ximap`, and add
+`lua load ximap` to `Windower\scripts\init.txt` to load it every time.
 
 ## Update
 
 Extract the new zip over your `addons\ximap` folder, then `/addon reload ximap` (Ashita) or `//lua reload ximap`
-(Windower). Your settings are kept: on Ashita in `ashita\config\addons\ximap`, on Windower in
-`Windower\addons\ximap\data`. On Ashita ximap tells you in the chat when a newer release is out (it checks GitHub
-once a day); `/xm update off` turns the check off.
+(Windower). Your settings are kept. On Ashita ximap tells you in the chat when a newer release is out (it checks
+GitHub once a day); `/xm update off` turns the check off.
 
-## Use
+## Commands
 
-| Command (Ashita `/xm`, Windower `//xm`) | What it does |
+| Command (Ashita `/ximap` or `/xm`, Windower `//xm`) | What it does |
 |---|---|
 | `/xm` | Open or close the settings (Ashita; hover over a setting to see what it does) |
 | `/xm compass replace` / `keep` | Put the map in the compass's place, or keep the compass |
 | `/xm big` | Open or close the big map (or the controller's Start button on Ashita; on Windower bind a key: `//bind ^m xm big`) |
 | `/xm zoom <n>` / `in` / `out` | The zoom in this zone |
-| `/xm set <name> <value>` | Any setting by its name (`/xm list` shows them all) |
+| `/xm target on` / `off` | Your target marked on the map |
+| `/xm set <name> <value>` | Any setting by its name (`/xm list` shows them all, `/xm reset <name>` puts one back) |
 | `/xm status` | What ximap is doing, and why the map last hid |
 | `/xm report` | A bug report: on the clipboard (Ashita) and in `addons\ximap\report.txt` |
 
-The mouse wheel over the map zooms it. Every setting and command: [docs/commands.md](docs/commands.md).
+The mouse wheel over the map zooms it. Every command: [docs/commands.md](docs/commands.md).
 
-`/ximap` works as `/xm` too.
+## Settings
 
-## Troubleshooting
+- On Ashita, `/xm` opens the settings window; on Windower, every setting is set by command (`//xm list`, `//xm set`).
+- Kept for each character: on Ashita in `ashita\config\addons\ximap`, on Windower in `Windower\addons\ximap\data`.
+- Notable ones, and their defaults: `map_source` `game` (the game's own maps; `plugin`: on Ashita, the Minimap
+  plugin's map while it is loaded), `replace_compass` off, `show_motion` `game` (opens and closes as the game's
+  windows do), `target_mark` on, `map_points` on, `zoom_step` 0.1.
 
-- **Nothing happens after loading it:** check the folder is `addons\ximap` (not `addons\ximap\ximap` or
-  `addons\ximap-main`).
-- **"ximap-<version>.dll is missing" (or it won't load):** your antivirus may have removed it. Restore it and add
-  an exception for `addons\ximap`.
-- **A grid instead of the map:** you don't hold that zone's map (the game's map screen shows none either).
-- **No home points or survival guides:** open the game's map screen (Commands > Map) once; they show from then on.
-- **A problem to report:** type `/xm report`, open a [new issue](https://github.com/petreman/ximap/issues/new/choose)
-  and paste it (on Windower, attach `addons\ximap\report.txt`). It holds the versions, your graphics setup and
-  ximap's state, and no paths or names.
-
-## Uninstall
-
-`/addon unload ximap` (or `//lua unload ximap`), delete `addons\ximap`, and remove the line from your script.
-
-## Notes
+## Works with
 
 <!-- xirefined:load (the same in every xirefined README; xihdui's tools/suite.py checks it) -->
 - Works on its own, and with the rest of the suite: xihdui, ximap, xirange, xiperf, xiwide, imguiscale, xikeys. To load
@@ -95,8 +92,47 @@ The mouse wheel over the map zooms it. Every setting and command: [docs/commands
   On Windower, add `lua load xiperf`, `lua load xiwide`, `lua load xirange`, `lua load ximap` and `lua load xikeys`
   to `Windower\scripts\init.txt`. xihdui and imguiscale are Ashita only.
 <!-- /xirefined:load -->
+- The **Minimap** plugin (Ashita): not needed, and ximap can draw its map instead (`/xm set map_source plugin`).
+  Not with **minimapcontrol**: ximap does its job, and the two would fight over the map.
 - Like every addon that changes the game, it's outside Square Enix's terms of service. Use at your own risk.
-- Linux/Wine: untested.
+
+## Compared with other addons
+
+| | ximap | [Minimap plugin](https://github.com/AshitaXI/Ashita-v4beta/tree/main/docs/Minimap) (+ [minimapcontrol](https://github.com/onimitch/ffxi-ashita-minimapcontrol)) | [boussole](https://github.com/loonsies/boussole) | [FFXIDB](https://docs.windower.net/plugins/ffxidb/) |
+|---|---|---|---|---|
+| Runs on | Ashita v4, Windower 4 | Ashita | Ashita | Windower |
+| Drawn as a game window (your window type) | yes | partial: your own frame images | ? | no |
+| The game's own maps, for the maps you hold | yes | partial: can hide unknown maps | partial: its own map images | ? |
+| Replaces the compass (day, time, moon, place) | yes, optional | no | no | no |
+| Hides in menus, combat, cutscenes | yes, your choice | with minimapcontrol | ? | no |
+| Home points and survival guides, the game's icons | yes | ? | yes | no |
+| Your target marked | yes, the game's cursor | yes, the theme's picture | ? | ? |
+| Wide Scan tracking arrow | yes | ? | ? | no |
+| Big map with the A-O / 1-15 squares | yes | no | yes | no |
+| Your marker on the game's own map screen | yes | ? | no | no |
+| Monster, NPC and player dots | yes, your party in its own colour | yes | party only; others opt-in | yes |
+| In HD with an HD interface mod | yes, with xihdui (Ashita) | ? | ? | ? |
+| Settings window | Ashita; commands on Windower | yes | yes | commands |
+| Licence | MIT | bundled with Ashita | none stated | ? |
+
+The others offer what ximap doesn't: range rings and target lines (FFXIDB), and custom points (boussole).
+
+## Troubleshooting
+
+- **Nothing happens after loading it:** check the folder is `addons\ximap` (not `addons\ximap\ximap` or
+  `addons\ximap-main`).
+- **"ximap-<version>.dll is missing" (or it won't load):** your antivirus may have removed it. Restore it and add
+  an exception for `addons\ximap`.
+- **A grid instead of the map:** you don't hold that zone's map (the game's map screen shows none either).
+- **No home points or survival guides:** open the game's map screen (Commands > Map) once; they show from then on.
+- **Linux/Wine:** untested.
+- **A problem to report:** type `/xm report`, open a [new issue](https://github.com/petreman/ximap/issues/new/choose)
+  and paste it (on Windower, attach `addons\ximap\report.txt`). It holds the versions, your graphics setup and
+  ximap's state, and no paths or names.
+
+## Uninstall
+
+`/addon unload ximap` (or `//lua unload ximap`), delete `addons\ximap`, and remove the line from your script.
 
 ## Contributing
 
