@@ -9,6 +9,7 @@
 - A missing DLL's message says where to extract the zip: into the Ashita or Windower folder (it holds `addons\ximap`).
 - For contributors: the docs checked against the code: every setting with its default in docs/commands.md, the settings window's Big map tab, the default map (the game's own) in TECHNICAL.md and ASSETS.md, the update steps and troubleshooting messages as the code says them, the bug form for Windower, AGENTS.md's checks and `local.env`.
 - `/xm status` and `/xm perf` also say how long making the game's map's pictures into textures took since ximap loaded (the longest and the last; once a zone, in one frame).
+- For contributors: `tools/release.sh --release` works on a Windows checkout too (run from WSL: its lines end \r\n).
 
 ## 0.30.14 (2026-11-29)
 

@@ -28,6 +28,9 @@ EOF
 if [ "$1" = "--release" ]; then
     shift
     cd "$root"
+    # (a Windows checkout read from WSL: its files end lines \r\n, as Windows' git (core.autocrlf) wrote them; WSL's git
+    # is told the same, or it sees every file changed)
+    if grep -q $'\r' CHANGELOG.md; then export GIT_CONFIG_PARAMETERS="'core.autocrlf=true'"; fi
     if [ -n "$(git status --porcelain --untracked-files=no)" ]; then echo "the tree has changes: commit or set them aside first" >&2; exit 1; fi
     if ! unreleased; then echo "CHANGELOG.md's \"## Unreleased\" is empty (or missing): nothing to release" >&2; exit 1; fi
     new="$(python3 - "$ver" "$@" <<'EOF'
@@ -44,7 +47,7 @@ if q <= p: sys.exit(f'{".".join(map(str, q))} is not after {cur}')
 print('.'.join(map(str, q)))
 EOF
 )"
-    day="$(date +%Y-%m-%d)"
+    day="$(date -u +%Y-%m-%d)"   # (the day in UTC: the same on every machine)
     python3 - "$root" "$new" "$day" <<'EOF'
 import re, sys
 root, new, day = sys.argv[1:]
@@ -52,7 +55,7 @@ def rw(path, pat, rep):
     s = open(path, encoding='utf-8', newline='').read(); t = re.sub(pat, rep, s, count=1, flags=re.M)
     if t == s: sys.exit(f'nothing changed in {path}')
     open(path, 'w', encoding='utf-8', newline='').write(t)
-rw(f'{root}/CHANGELOG.md', r'^## Unreleased[ \t]*$', f'## {new} ({day})')
+rw(f'{root}/CHANGELOG.md', r'^## Unreleased[ \t]*(?=\r?$)', f'## {new} ({day})')   # (a Windows checkout's lines end \r\n)
 rw(f'{root}/addon/ximap/ximap.lua', r"^(addon\.version\s*=\s*')[^']*'", rf"\g<1>{new}'")
 rw(f'{root}/windower/ximap/ximap.lua', r"^(_addon\.version\s*=\s*')[^']*'", rf"\g<1>{new}'")
 EOF
