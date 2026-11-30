@@ -70,7 +70,8 @@ sheet's `maphp` (home points, telepoints), `mapsg` (survival guides), `mapat` (z
 those four are read from the game's files with the window's other pieces, and drawn (xihdui's HD copies when its pack
 has them). Waypoints and portals (0x13) use an icon from elsewhere and are not shown. The game loads that list (all zones', 20 blocks of
 32 records, its resources 0xF600 on) only for its map screen and frees it after (+0x6B8: the blocks it has), so each
-block is copied as it is seen, kept in `config\addons\ximap\mappoints.dat` (a 4-byte block mask, then the 0x3200
+block is copied as it is seen, kept in `mappoints.dat` (Ashita: `config\addons\ximap`; Windower:
+`addons\ximap\data`) (a 4-byte block mask, then the 0x3200
 bytes), and read from that copy; `/xm points dump` writes what was found. The records of the zone you are in (all its
 maps: the player's map number is not known with the map screen closed) are read every two seconds, and each placed on the map as the tracked target is (the map's scale learned
 as you walk), inside the crop, on the small map and the big one.
@@ -261,11 +262,17 @@ Changes land on main one at a time, each tested; players get them in releases, m
   `_addon.version`). Every build's DLL has its own name, since a running game keeps a DLL of the same name loaded, and
   the addon removes the other versions' and builds' DLLs from its folder when it loads. The update check compares the
   numbers, so a build is never told a release is out unless a newer one is.
-- **Between releases**, each change adds its lines at the end of `## Unreleased`, at the top of CHANGELOG.md:
+- **Between releases**, each change adds its lines at the end of `## Unreleased`, at the top of CHANGELOG.md (after
+  a release there is none: the first change adds the heading above the last release's section):
   what it does for a player; lines only contributors care about start `- For contributors:`.
 - **Making a release:** `bash tools/release.sh --release` (in WSL; `--minor`, `--major` or `--version X`) on a clean
   main. It stops if `## Unreleased` is empty, renames it `## X (date)`, sets X in both entries, runs the Lua tests and
-  the build, commits `X: release` and tags `vX` locally. Publishing (push, the GitHub release) is the maintainer's.
+  the build, commits `X: release` and tags `vX` locally. Publishing is the maintainer's: push main, then the tag on its
+  own (`git push origin vX`; GitHub starts no workflow when more than three tags are pushed at once).
+- **The GitHub release** comes from the pushed tag: `.github/workflows/release.yml` (the same in every xirefined repo)
+  runs on GitHub's Ubuntu runner, runs `tools/release.sh` (packing, below), checks every zip is version X's, writes
+  `SHA256SUMS.txt`, and creates the release "ximap X": its notes the `## X (date)` section of CHANGELOG.md and the
+  SHA-256s, the zips and `SHA256SUMS.txt` attached; a pre-release while the workflow's `PRERELEASE` is `'true'`.
 - **Packing:** `bash tools/release.sh` (in WSL) packs `build/release/ximap-<version>.zip` (Ashita) and
   `ximap-<version>-windower.zip`. It refuses a build's version and lines left under `## Unreleased`.
 

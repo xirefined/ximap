@@ -20,7 +20,7 @@ Ashita v4 and Windower 4.
   when further than it shows.
 - Zoom buttons with the game's click, compass letters, and a big map with its squares (A-O, 1-15) for a quick look.
 - Your marker moves on the game's own map screen while it's open.
-- On Ashita, in HD with [xihdui](https://github.com/xirefined/xihdui), like the rest of the interface.
+- In HD with [xihdui](https://github.com/xirefined/xihdui) (Ashita and Windower), like the rest of the interface.
 
 ## Requirements
 
@@ -112,7 +112,7 @@ The mouse wheel over the map zooms it. Every command: [docs/commands.md](docs/co
 | Big map with the A-O / 1-15 squares | yes | no | no |
 | Your marker on the game's own map screen | yes | no | no |
 | Monster, NPC and player dots | yes, each in its colour; your party in its own | yes, each in its colour | yes, shown or not |
-| HD | with xihdui (Ashita), like the rest of the interface | through its theme's pictures | no (Remapster's maps too large for it) |
+| HD | with xihdui (Ashita, Windower), like the rest of the interface | through its theme's pictures | no (Remapster's maps too large for it) |
 | Settings | a window on Ashita; commands on Windower | a window | commands |
 | Licence | MIT | bundled with Ashita (minimapcontrol: MIT) | closed source (a Windower plugin) |
 
@@ -135,7 +135,9 @@ FFXIDB draws range rings and a line to your target, which ximap doesn't.
 
 ## Uninstall
 
-`/addon unload ximap` (or `//lua unload ximap`), delete `addons\ximap`, and remove the line from your script.
+`/addon unload ximap` (or `//lua unload ximap`), delete `addons\ximap`, and remove the line from your script. On
+Ashita, the settings and `mappoints.dat` are kept apart, in `config\addons\ximap`: delete that folder too for a clean
+removal (on Windower they are in `addons\ximap\data`, deleted with the rest).
 
 ## Contributing
 
@@ -145,6 +147,6 @@ Reports, ideas and fixes are welcome: see CONTRIBUTING.md in the [repository](ht
 
 MIT ([LICENSE](LICENSE)). The code is written with AI (Claude, by Anthropic) and tested in game;
 no art is AI-generated. The Minimap plugin is by atom0s; when the map shows, and the game's menu names, come from
-minimapcontrol by onimitch (MIT, `addon\ximap\LICENSE-minimapcontrol.txt`); where every picture comes from:
+minimapcontrol by onimitch (MIT, `addons\ximap\LICENSE-minimapcontrol.txt`); where every picture comes from:
 [ASSETS.md](ASSETS.md). FINAL FANTASY XI and its art belong to Square Enix. How it works and how to build it:
 [TECHNICAL.md](TECHNICAL.md). Changes: [CHANGELOG.md](CHANGELOG.md).

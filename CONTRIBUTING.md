@@ -22,7 +22,7 @@ form there too.
 - **The DLL:** `bash dll/build.sh 0.0.0` on Linux or WSL (needs gcc-mingw-w64-i686). TECHNICAL.md says what else a full build takes.
 - **Tests:** `bash tests/run.sh` (LuaJIT). GitHub runs them and the DLL build on every pull request.
 - A pull request says what it fixes or does better and how it was checked, and adds its lines at the end of `## Unreleased` in
-  CHANGELOG.md. Releases are made by the maintainer now and then ([how](TECHNICAL.md#versions-and-releases)).
+  CHANGELOG.md (at the top; right after a release there is none, so add the heading). Releases are made by the maintainer now and then ([how](TECHNICAL.md#versions-and-releases)).
 - AI-written code is accepted if it is stated
   and has been run.
 

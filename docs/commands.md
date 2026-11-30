@@ -25,7 +25,7 @@ cycle, and Start opens the big map.
 |---|---|
 | `/xm` | Open or close the settings window (Ashita) |
 | `/xm status` | What ximap is doing, and why the map last hid |
-| `/xm report` | Copies a bug report (versions, your graphics setup, ximap's state and settings; no paths or names) to the clipboard and saves it to report.txt |
+| `/xm report` | A bug report (versions, your graphics setup, ximap's state and settings; no paths or names): on Ashita copied to the clipboard and saved to report.txt, on Windower saved to `addons\ximap\report.txt` |
 | `/xm on`, `/xm off` | Turn ximap on or off (off: no map; with `map_source plugin`, the Minimap plugin draws its own) |
 | `/xm compass replace`, `/xm compass keep` | Put the map in the compass's place, or keep the compass |
 | `/xm compass on`, `north`, `off` | The compass letters on the map's edge: all four, N only, or none |
