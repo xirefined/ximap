@@ -27,23 +27,11 @@ EXPORT int xi_chain_relink(void *hook, void *next) {
 EXPORT int xi_chain_first(void *hook) {
     int h, n; return g_active && ours(hook, &h, &n) && n == g_top[h] - 1 && !g_hop[h][n];
 }
-typedef int (*chain_next_t)(void *, void **);
-typedef int (*chain_relink_t)(void *, void *);
 /* instance n of slot h out of its chain: walking down from the vtable, each hook's DLL asked what it calls next; the
  * one that calls ours is told to call what ours calls. 0 where a hook does not answer (ours stays) */
 static int splice_out(int h, int n) {
-    void *mine = g_hookfn[h][n], *cur = g_vtbl[g_vi[h]];
-    for (int step = 0; step < 32 && cur && cur != mine; step++) {
-        HMODULE m = NULL;
-        if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)cur, &m) || !m) return 0;
-        chain_next_t nf = (chain_next_t)(void *)GetProcAddress(m, "xi_chain_next");
-        chain_relink_t rf = (chain_relink_t)(void *)GetProcAddress(m, "xi_chain_relink");
-        void *nx = NULL;
-        if (!nf || !rf || !nf(cur, &nx) || !nx) return 0;
-        if (nx == mine) return rf(cur, g_stack[h][n]);
-        cur = nx;
-    }
-    return 0;
+    if (g_vtbl[g_vi[h]] == g_hookfn[h][n]) return 0;
+    return xi_chain_unhook(g_vtbl, g_vi[h], g_hookfn[h][n], g_stack[h][n]);
 }
 /* an instance no longer working (something over it): out of the chain if the hooks above let it, else a hop */
 static void retire(int h, int n) {

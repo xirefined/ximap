@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.30.11 (2026-11-29)
+
+- The game's code and its device found, and the hook chain walked, by the suite's shared code (`xi_find.h`, `xi_chain.c`): a pattern is taken only where it is once, in the game's code.
+
 ## 0.30.10 (2026-11-29)
 
 - On Windower, with xihdui there, the map's markers, orbs and arrows on the screen are xihdui's HD pictures, as on Ashita (its pack, `addons\xihdui\xh_textures.bin`, was looked for on Ashita only).

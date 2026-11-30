@@ -84,6 +84,10 @@ static unsigned g_alive_at; static int g_alive_seen;
 #define ORPHANED() (g_alive_seen && g_presents - g_alive_at > ORPHAN)
 #define PASS(T, h, ...) do { if (!g_active || inst != g_top[h] - 1 || ORPHANED()) return NEXT(T, h, __VA_ARGS__); } while (0)
 
+/* the suite's shared code (xihdui's, copied by its tools/suite.py sync: docs/PROTOCOL.md there) */
+#include "xi_find.h"
+#include "xi_chain.c"
+
 /* the rest in pieces, in this order (one unit: their statics are shared) */
 #include "xm/settings.c"
 #include "xm/textures.c"

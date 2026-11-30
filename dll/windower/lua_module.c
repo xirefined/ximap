@@ -54,32 +54,10 @@ extern int luaL_error(lua_State *L, const char *fmt, ...);
 #define LUA_TSTRING 4
 #define LUA_TUSERDATA 7
 
-/* --- the game's Direct3D 8 device (Windower gives its addons none): the game keeps its graphics object in a global,
- * the device at +0x0C in it; the global found by the game's own code that reads it (SetTexture(0, NULL) at the end of
- * a function; a second site if that one moved), as xiperf finds it (its src/device.c). Checked: its vtable's entries in
- * a loaded module's code. NULL before the game has made it. */
-static int code_at(const void *p) {
-    MEMORY_BASIC_INFORMATION mi;
-    if (!p || !VirtualQuery(p, &mi, sizeof mi) || mi.State != MEM_COMMIT || mi.Type != MEM_IMAGE) return 0;
-    return (mi.Protect & (PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)) != 0;
-}
-static void *game_device(void) {
-    static void **holder;
-    if (!holder) {
-        static const char *SITES[] = { "a1 ?? ?? ?? ?? 6a 00 6a 00 8b 40 0c 50 8b 08 ff 91 f4 00 00 00 5e 81 c4 94 00 00 00 c3",
-                                       "a1 ?? ?? ?? ?? 6a 00 6a 00 8b 40 0c 50 8b 08 ff 91 f4 00 00 00 83" };
-        for (int i = 0; i < 2 && !holder; i++) { const uint8_t *at = game_find(SITES[i]); if (at) memcpy(&holder, at + 1, 4); }
-        if (!holder) return NULL;
-    }
-    if (IsBadReadPtr(holder, 4)) return NULL;
-    uint8_t *gfx = *holder;
-    if (!gfx || IsBadReadPtr(gfx, 0x10)) return NULL;
-    void **dev = *(void ***)(gfx + 0x0C);
-    if (!dev || IsBadReadPtr(dev, 4)) return NULL;
-    void **vt = *dev;
-    if (!vt || IsBadReadPtr(vt, 97 * sizeof(void *)) || !code_at(vt[0]) || !code_at(vt[61]) || !code_at(vt[96])) return NULL;
-    return dev;
-}
+/* --- the game's Direct3D 8 device (Windower gives its addons none): xi_find.h's xi_device, as the suite's DLLs find
+ * it (the game's graphics object's global, read by the game's own code; its vtable checked). NULL before the game has
+ * made it. */
+static void *game_device(void) { return xi_device(NULL); }
 
 /* --- buffers */
 #define BUF "ximap.buf"

@@ -1,9 +1,6 @@
 /* ximap: installing and uninstalling, and what the addon asks of the DLL (a piece of ximap.c, included by it in order: one unit) */
 /* --- install ---------------------------------------------------------------------------------------------------- */
-static void put(int h, void *fn) {
-    DWORD old; void **p = &g_vtbl[g_vi[h]];
-    VirtualProtect(p, sizeof *p, PAGE_EXECUTE_READWRITE, &old); *p = fn; VirtualProtect(p, sizeof *p, old, &old);
-}
+static void put(int h, void *fn) { xi_chain_write(g_vtbl, g_vi[h], fn); }
 /* asked by a newer copy (another ximap DLL loaded later): our hops out where they are on top; how many are left */
 /* (for tests) out[0]: our instances in the chains, out[1]: of them hops (jumps) */
 EXPORT void xm_hops(int *out) {
@@ -70,27 +67,8 @@ EXPORT int xm_uninstall(void) {
 /* the Window Effect: on (else the window just as it is, shown or not by its alpha), and whether it is wanted shown (it
  * then opens, else closes, from where it is) */
 /* a byte pattern ("F7 D8 ?? ..") in the game's code as it is in memory (FFXiMain.dll is decrypted when it loads: its
- * file does not have these), as xihdui looks for it */
-static const uint8_t *game_find(const char *pat) {
-    HMODULE m = GetModuleHandleA("FFXiMain.dll");
-    if (!m) return NULL;
-    const IMAGE_NT_HEADERS *nt = (const void *)((const uint8_t *)m + ((const IMAGE_DOS_HEADER *)m)->e_lfanew);
-    size_t size = nt->OptionalHeader.SizeOfImage;
-    int16_t pv[64]; int n = 0;
-    for (const char *c = pat; *c && n < 64; ) {
-        while (*c == ' ') c++;
-        if (!*c) break;
-        if (c[0] == '?') pv[n++] = -1; else { unsigned v; sscanf(c, "%2x", &v); pv[n++] = (int16_t)v; }
-        c += 2;
-    }
-    const uint8_t *b = (const uint8_t *)m;
-    for (size_t i = 0x1000; i + n < size; i++) {
-        int k = 0;
-        while (k < n && (pv[k] < 0 || b[i + k] == pv[k])) k++;
-        if (k == n) return b + i;
-    }
-    return NULL;
-}
+ * file does not have these): xi_find's, there exactly once in its code, else NULL */
+static const uint8_t *game_find(const char *pat) { return xi_find((uint8_t *)GetModuleHandleA("FFXiMain.dll"), pat); }
 #include "../gamemap.h"
 #include "../memread.h"
 #include "../gameconfig.h"
