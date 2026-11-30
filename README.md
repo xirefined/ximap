@@ -45,7 +45,8 @@ Extract it into your Windower folder (the one with `Windower.exe`). In game: `//
 
 ## Update
 
-Extract the new zip over your `addons\ximap` folder, then `/addon reload ximap` (Ashita) or `//lua reload ximap`
+Extract the new zip where you extracted the first one (the Ashita or Windower folder: it replaces the files in
+`addons\ximap`), then `/addon reload ximap` (Ashita) or `//lua reload ximap`
 (Windower). Your settings are kept. On Ashita ximap tells you in the chat when a newer release is out (it checks
 GitHub once a day); `/xm update off` turns the check off.
 
@@ -121,8 +122,10 @@ FFXIDB draws range rings and a line to your target, which ximap doesn't.
 
 - **Nothing happens after loading it:** check the folder is `addons\ximap` (not `addons\ximap\ximap` or
   `addons\ximap-main`).
-- **"ximap-<version>.dll is missing" (or it won't load):** your antivirus may have removed it. Restore it and add
-  an exception for `addons\ximap`.
+- **"ximap could not start: ximap-<version>.dll is not in its folder"** (`ximap-<version>-windower.dll` on
+  Windower): extract the whole zip again, into the Ashita or Windower folder. If it goes missing again, your
+  antivirus may be removing it: restore it and add an exception for `addons\ximap`.
+- **"ximap could not start: Windows would not load ..."**: your antivirus blocked the DLL. Allow it, then reload.
 - **A grid instead of the map:** you don't hold that zone's map (the game's map screen shows none either).
 - **No home points or survival guides:** open the game's map screen (Commands > Map) once; they show from then on.
 - **Linux/Wine:** untested.

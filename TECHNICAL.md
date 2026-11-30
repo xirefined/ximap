@@ -78,18 +78,18 @@ as you walk), inside the crop, on the small map and the big one.
 Loading: `/addon unload minimapcontrol` (ximap replaces it), and `/addon load ximap`, before or after xihdui
 (either order works). To load it every time, put that line in your Ashita script in place of minimapcontrol's.
 
-`/xm` opens the settings window, in tabs: **Window** (replacing the game's compass, where the map sits (or drag
+`/xm` opens the settings window (Ashita; on Windower every setting is a command), in tabs: **Window** (replacing the game's compass, where the map sits (or drag
    it while `/xm` is open), its size, square or a rectangle, the padding, all round or each side's own, the title and
    the window's opacity); **Contents** (the day, time and place, the zoom buttons and their sounds, the zone's name
    above the map, the text's size); **Map** (the zoom and its step, turning the map, its corners, vignette and
-   border, the compass letters and the tracking marker, the dots, their colours and opacities: the plugin's own
-   settings); **Showing** (how the window opens and closes, and when the map shows); **Status**. Each setting says
+   border, the compass letters and the tracking marker, the dots, their colours and opacities); **Big map** (its
+   opacity, turning, the squares round it, its dots' and arrow's sizes, its key or button); **Showing** (how the window opens and closes, and when the map shows); **Status**. Each setting says
    what it does when you hover over it. The plugin's theme does not matter: ximap crops the map itself and
    draws its own window.
 
 Zoom buttons: a minus and a plus at the right of the window's bottom row, two of the game's
 round buttons (as on its config pages) drawn as the game draws them, lit orange when the mouse is over one and pressed
-down when clicked. Each press zooms the map a step (`zoom_step`, 0.25) for the zone you are in. The click they make is
+down when clicked. Each press zooms the map a step (`zoom_step`, 0.1) for the zone you are in. The click they make is
 the game's own: once the game has played its button click (click any of its buttons), ximap plays a copy of that
 sound (click.wav until then, if there is one), at the game's volume. The hover is the game's se000001 at 48 kHz, made
 once from the game's files into the addon's folder and played at the volume the game gives its click. The "Button
@@ -151,8 +151,10 @@ opacity at 0 there is no window to animate: the map comes and goes at once.
 The window's own opacity (its background, frame and title) is apart from the map's, the buttons' and the text's: a
 slider in `/xm`, or `/xm frame <0..1>` (0: no window, only what is in it).
 
-Commands: `/xm`, `/xm status`, `/xm on | off`, `/xm size <n>`, `/xm pad <n>`,
-`/xm title <word> | none`, `/xm radius <n>`, `/xm vignette <0..1>`, `/xm border <RRGGBB | AARRGGBB | off>`,
+Commands (all of them, with every setting's name: [docs/commands.md](docs/commands.md); on Windower `//xm`): `/xm`,
+`/xm status`, `/xm on | off`, `/xm size <n>`, `/xm pad <n>`,
+`/xm title <words> | none`, `/xm radius <n>`, `/xm vignette <0..1>`, `/xm border <RRGGBB> | off` (with its opacity:
+`/xm set border_color AARRGGBB`),
 `/xm turn north | me | camera`, `/xm buttons on | off`, `/xm compass on | north | off`, `/xm time on | off`,
 `/xm place on | off`, `/xm zone on | off`, `/xm trackdist on | off`, `/xm points on | off`, `/xm compass replace | keep`, `/xm effect game | fade | instant`,
 `/xm frame <0..1>`, `/xm big`, `/xm text <0.4..2>` (the window's text, time, place, zone and tracked name, smaller or larger
@@ -165,7 +167,7 @@ smaller side (a pill).
 
 The map's size is ximap's: a larger map shows the same part of the map larger (the zoom shows more or less of
 it). The plugin is still told the size and place (`/minimap scale`, `/minimap pos`). The mouse wheel over the map itself
-(its shape, rounded corners and all; not the rest of the window) zooms a step by the plugin's zoom step ("Zoom step" in
+(its shape, rounded corners and all; not the rest of the window) zooms a step by ximap's zoom step (`zoom_step`, "Zoom step" in
 `/xm`, Map), remembered for the zone like the buttons' zoom, and the game does not see it.
 
 The big map (`/xm big`, or the controller's Start: the game does not see it, so its log-out window does not open; a
@@ -178,7 +180,7 @@ dots, their outline and its arrow have their own sizes.
 
 The dots are the game's own map-screen orbs (on by default, "The game's map dots" in `/xm`, Map): red for
 monsters, green for NPCs, blue for players (`markred`, `markgree`, `markblue`, read from the game's files, so xihdui
-draws them in HD); which dot is which is told by the colour the plugin gives each. Your own marker can be the plugin's arrow
+draws them in HD); with `map_source plugin`, which dot is which is told by the colour the plugin gives each. Your own marker can be the plugin's arrow
 or the game's map screen's ("My arrow" in `/xm`, Map): its red orb (`marker`) with the tracking arrow on its edge
 pointing as you face, on both maps. It is as long as the plugin's arrow, so "My arrow size" sizes it too. xihdui draws its HD art only in
 the game's interface canvas, and the maps are drawn on the screen: ximap reads xihdui's HD pictures of the orbs
@@ -197,8 +199,8 @@ again (`/unload minimap`, `/load minimap`), it is patched again within a few sec
 
 ### The game's own map
 
-Where the Minimap plugin draws no map (it is not loaded, as always on Windower; or it hides a map you have not
-found), ximap draws the game's own, as its map screen and compass line have it (`dll\gamemap.h`, all found in
+By default (`map_source game`), and wherever the Minimap plugin draws no map with `map_source plugin` (it is not
+loaded, as always on Windower; or it hides a map you have not found), ximap draws the game's own, as its map screen and compass line have it (`dll\gamemap.h`, all found in
 FFXiMain by pattern):
 
 - **The map table:** 14-byte records (+0 zone, +2 map number, +4 kind: low nibble the set of files its picture is in,
@@ -207,7 +209,8 @@ FFXiMain by pattern):
   where on it: the game's map-pixel function, `px = round(0.2 scale x + 0.5) - offx`,
   `py = -round(0.2 scale y + 0.5) - offy`, a 512-pixel picture with 32-pixel squares (A = 16..47).
 - **The picture:** file 5312, 53295 or 54295 plus the record's word, through `FTABLE.DAT`/`VTABLE.DAT`; DXT3 or
-  8-bit with a palette. Pivot's overlays are read first on Ashita (`pivot.ini`), so Remapster's 2048-pixel maps.
+  8-bit with a palette. XIPivot's overlays are read first (Ashita's `pivot.ini`, Windower's `addons\XIPivot\data\settings.xml`), so
+  Remapster's 2048-pixel maps.
   A thread of ours reads and decodes it and makes every level; DXT stays DXT, made opaque (its alpha is the game's
   half). The key item it needs is checked as the game's map screen does.
 - **Its zoom:** 100 yalms across the map at zoom 1, as the plugin's (measured in zones of different scale).
@@ -247,6 +250,7 @@ Settings for your machine go in `local.env` beside this README (not committed), 
 
 `powershell -File tools\install.ps1 -Windower <Windower folder>` installs Windower's build (the files
 `windower\MANIFEST` lists) in `Windower\addons\ximap`; add `-Ashita <folder>` for both. Then `//lua load ximap`.
+The Ashita folder is needed either way (`-Ashita` or `XM_ASHITA`): the tests use it.
 
 ### Versions and releases
 
@@ -321,7 +325,9 @@ DLL's). Rebuild, and replay the capture with `type=<type>` to compare with the g
 
 | Path | What |
 |---|---|
-| `dll\ximap.c` | the DLL: the device hooks, holding the plugin's draws, drawing the window and the map in the canvas, the compass (its line, replacing it), the Window Effect |
+| `dll\ximap.c`, `dll\xm\*.c` | the DLL: the device hooks, holding the plugin's draws, drawing the window and the map in the canvas, the compass (its line, replacing it), the Window Effect; `ximap.c` includes its pieces in order (settings, textures, window, map, marks, pins, compass, text, empty, hooks, chain, install): one unit |
+| `dll\xi_find.h`, `dll\xi_chain.c` | the suite's shared code (from xihdui, by its `tools/suite.py sync`): the game's code and device found by pattern; the hook chain the suite's DLLs share |
+| `dll\gdiphook.h` | the Minimap plugin's GDI+ map bitmaps written straight to memory |
 | `dll\dat.h` | reading the window pieces and sheets from the game's DAT files |
 | `dll\buttons.h` | the zoom buttons and the controller's cursor on them |
 | `dll\soundwatch.h` | the buttons' sounds: the game's click seen and copied, its volume followed |
@@ -330,11 +336,17 @@ DLL's). Rebuild, and replay the capture with `type=<type>` to compare with the g
 | `dll\replay.c`, `dll\build.sh` | the capture replay tool; the build |
 | `dll\gamemap.h`, `dll\memread.h`, `dll\gameconfig.h` | the game's own map; the game's memory and options read for the addon |
 | `dll\windower\` | Windower's build: the Lua module and its `LuaCore.dll` import list |
+| `addon\ximap\xiupdate.lua`, `xireport.lua` | the update check (Ashita) and `/xm report`; the same files in every mod of the suite (changed in xihdui) |
 | `addon\ximap\` | the addon: `ximap.lua` (Ashita's entry), `xm_app.lua` (the shared logic: settings, each frame, commands), `xm_host_ashita.lua` (Ashita's side), `xm_game.lua`, `xm_mem.lua`, `xm_bytes.lua`, `xm_cdef.lua` (the game, its memory, packets, the DLL's exports), `xm_gamemap.lua` (the game's own map), `xm_ui.lua` (settings window), `xm_control.lua` (when the map shows: minimapcontrol's rules), `xm_buttons.lua` (the zoom buttons: mouse and controller), `xm_track.lua` (the tracked target), `xm_plugin.lua` (the plugin's settings and commands) |
 | `windower\` | Windower's entry and side (`ximap\ximap.lua`, `ximap\xm_host_windower.lua`), and `MANIFEST` (its files) |
 | `tools\install.ps1` | build, run the tests, install |
+| `tools\release.sh` | the release step and the release zips ("Versions and releases") |
+| `tools\wrappers.py` | the layout test once per Direct3D 8 players use |
+| `.github\workflows\` | `checks.yml` (each push and pull request), `release.yml` (the GitHub release from a pushed tag: the suite's own) |
 | `tools\typecol.py`, `tools\font0.py`, `tools\spw2wav.py` | made `typecol.h` and `font0.h`; a game sound to WAV |
+| `tests\run.sh` | the Lua tests and every Lua file's syntax |
 | `tests\test_addon.lua` | the addon under a stand-in Ashita |
+| `tests\test_xireport.lua` | the shared report |
 | `tests\test_dat.c` | the DAT reader against the game's files |
 | `tests\test_layout.py` | the window's layout and drawing on in-game captures |
 | `tests\test_gamemap.c`, `test_native.lua`, `test_wmodule.c`, `test_windower.lua`, `lua51_check.lua` | the game's map pictures; the exports' declarations; Windower's build in its Lua; its entry; plain Lua 5.1 |

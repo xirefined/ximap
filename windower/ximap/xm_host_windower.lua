@@ -109,7 +109,8 @@ function host.make(addon)
     windower.create_dir(H.config_dir);
     -- (Windower has no Minimap plugin: ximap draws the game's own maps, those you hold)
     H.plugin = { MASK = 200, loaded = function () return false; end, read_ini = function () return nil; end, command = function () end };
-    -- (no settings window: every setting is a command)
+    -- (no settings window: every setting is a command; no update check)
+    H.no_window, H.no_update = true, true;
     H.ui = { open = { false }, capture = false, draw = function () end, flush = function () end };
     H.update = { start = function () end, step = function () end, command = function () return false; end };
     -- (the report: what an issue needs, in report.txt beside the addon (no names in it))
@@ -165,7 +166,7 @@ function host.make(addon)
         local f = io.open(path, 'rb');
         if (f ~= nil) then f:close(); end
         return nil, f == nil
-            and ('ximap could not start: %s is not in its folder. Extract the whole Windower release zip into Windower\\addons, then //lua reload ximap.'):format(path:match('[^\\]+$'))
+            and ('ximap could not start: %s is not in its folder. Extract the whole Windower release zip into the Windower folder (it puts the DLL in addons\\ximap), then //lua reload ximap.'):format(path:match('[^\\]+$'))
             or ('ximap could not start: Windows would not load %s. If your antivirus quarantined or blocked it, allow it, then //lua reload ximap. (%s)'):format(path:match('[^\\]+$'), tostring(why));
     end
     function H.device() return N.device(); end

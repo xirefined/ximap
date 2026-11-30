@@ -101,6 +101,9 @@ check('... the dots: the monster nearby, as a monster (kind 0)', calls.xm_empty_
 -- commands, as Windower gives them (the words after //xm)
 local function cmd(...) chat = {}; events['addon command'](...); return chat[#chat] or '' end
 check('//xm zoom 2', cmd('zoom', '2'):find('2.00', 1, true) ~= nil)
+check("... what a command takes, said with Windower's //xm", cmd('zoom', 'x'):find('//xm zoom takes', 1, true) ~= nil, chat[#chat])
+check('... an unknown one: the commands with //xm, and no update check offered', (function () local m = cmd('nope'); return m:find('//xm, //xm status', 1, true) ~= nil and not m:find('update', 1, true) and not m:find('[^/]/xm ') end)(), chat[#chat])
+check('//xm alone: there is no settings window on Windower, said so', cmd():find('No settings window', 1, true) ~= nil, chat[#chat])
 check('//xm dots monsters ff8000 0.5', cmd('dots', 'monsters', 'ff8000', '0.5'):find('FF8000', 1, true) ~= nil)
 check('//xm status: lines said', (function () cmd('status'); return #chat > 3 end)())
 check('//xm report: report.txt written', cmd('report'):find('report.txt', 1, true) ~= nil)

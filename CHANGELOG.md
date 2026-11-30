@@ -5,6 +5,9 @@
 - The addon's folder is kept clear of builds' DLLs too (their names carry a fourth number between releases: `ximap-0.30.14.1.dll`), as it is of older versions' DLLs.
 - For contributors: changes add their lines here and raise the build number; `bash tools/release.sh --release` makes a release (TECHNICAL.md, "Versions and releases"), and packing refuses a build or lines left here.
 - For contributors: `.github/workflows/release.yml` (the suite's, unchanged) makes the GitHub release from a pushed `v*` tag with `tools/release.sh`; the DLLs build to the same bytes wherever they're built (no link time stamp, a fixed image base).
+- On Windower, what a command takes, and the list of commands, are said with `//xm` (the update check, Ashita's only, left out of it); `//xm` alone says there is no settings window and how to change settings.
+- A missing DLL's message says where to extract the zip: into the Ashita or Windower folder (it holds `addons\ximap`).
+- For contributors: the docs checked against the code: every setting with its default in docs/commands.md, the settings window's Big map tab, the default map (the game's own) in TECHNICAL.md and ASSETS.md, the update steps and troubleshooting messages as the code says them, the bug form for Windower, AGENTS.md's checks and `local.env`.
 
 ## 0.30.14 (2026-11-29)
 

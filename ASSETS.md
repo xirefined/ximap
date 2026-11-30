@@ -21,10 +21,15 @@ Every picture ximap puts on screen, how it is made, and who or what made each pa
 | Silver lines, corners, side lines | game's | the game's line, corner and side textures, placed as the game places them on its windows (24-unit corners, 5-unit lines, the same UVs and vertex colours) |
 | Title letters | game's | the game's own title letters, drawn from its title sheet. Where each letter is on the sheet (`dll\letters.h`) was measured from how the game draws its own window titles in frame captures: coordinates only, no pixels |
 | The line under the title | game's | the game's three short pieces of the line, faded in and out as the game draws them under its titles |
-| The map | plugin's | the map texture the plugin draws (the game's map, or a map pack), drawn again by ximap: the part the plugin shows, in ximap's place and size, cropped to its shape with a soft three-quarter-texel edge |
-| Dots and arrow | plugin's | drawn by the plugin; moved with the map into the interface layer |
+| The map (the default, `map_source game`) | game's | the game's own map picture for the map you are on (the one its map screen shows, or XIPivot's overlay of it, such as a map pack), read from the game's files by the DLL and drawn in ximap's place and size, cropped to its shape with a soft three-quarter-texel edge |
+| The map, with `map_source plugin` (Ashita) | plugin's | the map texture the Minimap plugin draws, drawn again by ximap: the part the plugin shows, in ximap's place and size, cropped the same way |
+| Dots and arrow, with `map_source plugin` | plugin's | drawn by the plugin; moved with the map into the interface layer (by default they are the game's orbs and marker, below) |
 | Time, place, tracked name | game's | the game's menu font (its glyphs, read from its files), placed by the DLL; the text is what the game shows under its compass (read from its drawing of it) and the tracked target's name. Where each glyph is on the sheet (`dll\font0.h`) is coordinates only |
 | Day orb | game's | the game's day orbs (its compass's), the day's one drawn beside the time |
+| Weather icon | game's | the game's weather icons (its compass's), the weather's one drawn left of the zone's name |
+| Moon | drawn | a small disc the DLL draws: the lit part as the moon's phase has it |
+| The current target's cursor | game's | the game's field cursor (the hand it draws over the target, from its sheet), turned to point down, on the target's place on the maps |
+| The big map's squares band | game's, drawn | a band of plain shapes round the big map, split at the map's squares, with the game's menu font's letters and numbers |
 | Compass letters | game's | the game's N, E, S, W from its compass sheet, on the map's edge as the camera turns |
 | Tracking marker | game's | the game's Wide Scan tracking arrow, animated as the game animates it |
 | Map points' icons | game's | the game's map screen icons (maphp, mapsg, mapat, sndgls, from its menu sheet), drawn where the game's own list puts each point |
@@ -43,10 +48,10 @@ Every picture ximap puts on screen, how it is made, and who or what made each pa
 |---|---|---|---|---|
 | Window background, lines, corners, sides | yes: Square Enix's window textures (the game's, at run time) | yes: placed and coloured by the DLL as the game does | no | no |
 | Title letters | yes: Square Enix's title letters (the game's, at run time) | yes: placed by the DLL; their positions measured from captures by code | no | no |
-| Time, place and name text, day orb, compass letters, tracking marker, cursor | yes: Square Enix's font and interface sheets (the game's, at run time) | yes: placed, sized and animated by the DLL as the game does | no | no |
+| Time, place and name text, day orb, weather icon, compass letters, tracking marker, cursors | yes: Square Enix's font and interface sheets (the game's, at run time) | yes: placed, sized and animated by the DLL as the game does | no | no |
 | Click and hover sounds | yes: Square Enix's sounds (the game's, on the player's PC) | yes: copied or converted, and played, by the DLL | no | no |
-| Map, dots, arrow | yes: the game's maps (or a map pack), atom0s's plugin art | yes: redrawn, cropped and moved into the interface layer by the DLL | no | no |
-| Rounded corners, border, vignette, the empty map's grid | no | yes: drawn by the DLL | no | no |
+| Map, dots, arrow | yes: the game's maps (or a map pack); with `map_source plugin`, atom0s's plugin art | yes: read, redrawn, cropped and moved into the interface layer by the DLL | no | no |
+| Rounded corners, border, vignette, the empty map's grid, the moon, the big map's band | no | yes: drawn by the DLL | no | no |
 | Code (DLL, addon, tools, tests) and these notes | design decisions and testing; the visibility rules and the game's menu names and memory patterns: minimapcontrol (onimitch, MIT, see `addon\ximap\LICENSE-minimapcontrol.txt`) | yes: written by Claude | no | no |
 
 The addon reads the game's window textures from the game's own files each time it loads (read-only, kept in memory:

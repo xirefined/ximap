@@ -14,6 +14,7 @@ function commands.run(e, x)
     if (cmd ~= '/xm' and cmd ~= '/ximap') then return; end
     e.blocked = true;
     local c, v = (args[2] or ''):lower(), args[3];
+    local function takes(m) say((m:gsub('/xm', H.cmd))); end   -- (what a command takes, with the loader's own command: //xm on Windower)
     if (update.command({ c, v and v:lower() }, say)) then return; end   -- (/xm update [on | off | now])
     -- (the settings a command sets, each said back once set; a value it does not take says what it takes, nothing set)
     local function num(key, name, lo, hi, int, unit)
@@ -32,7 +33,8 @@ function commands.run(e, x)
                     target = { 'target_mark', "The current target's cursor on the maps" },
                     follow = { 'map_follow', "Your marker on the game's map screen" }, time = { 'label_time', 'The time' },
                     place = { 'label_place', 'The place' }, moon = { 'label_moon', "The moon's phase" } };
-    if (c == '') then ui.open[1] = not ui.open[1];
+    if (c == '' and H.no_window) then say(('No settings window on Windower: every setting is a command (%s help, %s list).'):format(H.cmd, H.cmd));
+    elseif (c == '') then ui.open[1] = not ui.open[1];
     elseif (c == 'status') then for _, l in ipairs(status_lines()) do say(l); end
     elseif (c == 'report') then
         local lines = status_lines();
@@ -62,7 +64,7 @@ function commands.run(e, x)
         s.replace_compass = v == 'replace'; save(); say(s.replace_compass and "The map: in the game's compass's place, instead of it." or "The game's compass: kept, the map where you put it.");
     elseif (c == 'compass') then
         if (v == 'on' or v == 'off' or v == 'north') then s.compass = v ~= 'off'; s.compass_north = v == 'north'; save(); say(('The compass letters: %s.'):format(({ on = 'all four', north = 'N only', off = 'none' })[v]));
-        else say('/xm compass takes on, north or off (the letters), or replace or keep (the game\'s compass).'); end
+        else takes('/xm compass takes on, north or off (the letters), or replace or keep (the game\'s compass).'); end
     elseif (c == 'effect') then
         if (v == 'game' or v == 'fade' or v == 'instant') then s.show_motion = v; save(); say(('Opening and closing: %s.'):format(({ game = "as the game's windows", fade = 'fading', instant = 'at once' })[v]));
         else say('Opening and closing takes game, fade or instant.'); end
@@ -82,13 +84,13 @@ function commands.run(e, x)
         local h = v and v:gsub('^#', '') or '';
         if (v == 'on' or v == 'off') then onoff('trust_dots', "The party's dots");
         elseif (#h == 6 and hex_color(h)) then s.trust_color = h:upper(); save(); say(("The party's dots: %s."):format(s.trust_color));
-        else say("/xm party takes on, off or a colour as RRGGBB."); end
+        else takes("/xm party takes on, off or a colour as RRGGBB."); end
     elseif (c == 'zoom') then                    -- (this zone's zoom: a number, or a step in or out)
         local key = tostring(zone or '');
         local z = tonumber(s.zoom[key]) or tonumber(s.default_zoom) or 1;
         if (v == 'in' or v == 'out') then z = z + (v == 'in' and 1 or -1) * (tonumber(s.zoom_step) or 0.1);
         elseif (tonumber(v) ~= nil and tonumber(v) >= 0.1 and tonumber(v) <= 6) then z = tonumber(v);
-        else say('/xm zoom takes a number from 0.1 to 6, or in or out (by the zoom step).'); return; end
+        else takes('/xm zoom takes a number from 0.1 to 6, or in or out (by the zoom step).'); return; end
         z = math.floor(math.max(0.1, math.min(6, z)) * 100 + 0.5) / 100;
         if (zone ~= nil) then s.zoom[key] = z; save(); end
         say(('The zoom in this zone: %.2f.'):format(z));
@@ -99,7 +101,7 @@ function commands.run(e, x)
         local d = k and s.dots[k];
         local w = (args[4] or ''):lower();
         local h = w:gsub('^#', '');
-        local usage = '/xm dots takes monsters, npcs or players, then on, off, or a colour as RRGGBB and an opacity from 0 to 1 (as ff0000 0.8).';
+        local usage = ('/xm dots takes monsters, npcs or players, then on, off, or a colour as RRGGBB and an opacity from 0 to 1 (as ff0000 0.8).'):gsub('/xm', H.cmd);
         if (d == nil) then say(usage);
         elseif (w == 'on' or w == 'off') then d.shown = w == 'on'; save(); say(('The %s: %s.'):format(k, d.shown and 'shown' or 'not shown'));
         elseif (#h == 6 and hex_color(h)) then
@@ -110,7 +112,7 @@ function commands.run(e, x)
         else say(usage); end
     elseif (c == 'title') then
         local t = v == nil and '' or v == 'none' and '' or table.concat(args, ' ', 3):gsub('[^%a ]', '');
-        if (v == nil) then say('/xm title takes a word (letters and spaces, up to 23), or none.');
+        if (v == nil) then takes('/xm title takes words (letters and spaces, up to 23), or none.');
         elseif (#t > 23) then say(('The title takes up to 23 letters and spaces (that one has %d).'):format(#t));
         else s.title = t; save(); say(t == '' and 'The title: none.' or ('The title: %s.'):format(t)); end
     elseif (c == 'perf' and lib ~= nil) then
@@ -176,7 +178,7 @@ function commands.run(e, x)
     elseif (c == 'help') then
         say(('%s status | report | on | off | big | zoom <n> | in | out | dots <kind> on | off | <RRGGBB> [opacity] | turn north | me | camera | compass replace | keep | on | north | off'):format(H.cmd));
         say(('Every setting: %s list [name], %s get <name>, %s set <name> <value>, %s reset <name> | all.'):format(H.cmd, H.cmd, H.cmd, H.cmd));
-    else say('/xm, /xm status, /xm report, /xm on | off,/xm size <n>, /xm height <n> | square, /xm pad <n>, /xm title <word> | none, /xm radius <n>, /xm vignette <0..1>, /xm border <RRGGBB> | off, /xm turn north | me | camera, /xm buttons on | off, /xm compass on | north | off | replace | keep, /xm frame <0..1>, /xm text <0.4..2>, /xm effect game | fade | instant, /xm time on | off, /xm place on | off, /xm moon on | off, /xm zone on | off, /xm zonepad <n> | -1, /xm zonewrap on | off, /xm trackdist on | off, /xm target on | off, /xm points on | off | <0..1> | size <n> | bigsize <n>, /xm follow on | off, /xm party on | off | <RRGGBB>, /xm update on | off | now, /xm shiftdrag on | off, /xm perf, /xm big'); end
+    else takes(('/xm, /xm status, /xm report, /xm on | off, /xm size <n>, /xm height <n> | square, /xm pad <n>, /xm title <words> | none, /xm radius <n>, /xm vignette <0..1>, /xm border <RRGGBB> | off, /xm turn north | me | camera, /xm buttons on | off, /xm compass on | north | off | replace | keep, /xm frame <0..1>, /xm text <0.4..2>, /xm effect game | fade | instant, /xm time on | off, /xm place on | off, /xm moon on | off, /xm zone on | off, /xm zonepad <n> | -1, /xm zonewrap on | off, /xm trackdist on | off, /xm target on | off, /xm points on | off | <0..1> | size <n> | bigsize <n>, /xm follow on | off, /xm party on | off | <RRGGBB>, /xm update on | off | now, /xm shiftdrag on | off, /xm perf, /xm big'):gsub(H.no_update and ', /xm update on | off | now' or '\0', '')); end
 end
 
 return commands;

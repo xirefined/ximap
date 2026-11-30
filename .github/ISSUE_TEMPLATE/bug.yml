@@ -5,14 +5,14 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting. In game, type `/xm report`: it copies a report to the clipboard (and saves it to
-        `addons\ximap\report.txt`). It holds the versions, your graphics setup and ximap's state, and no paths or
-        names. Paste it below.
+        Thanks for reporting. In game, type `/xm report` (Ashita): it copies a report to the clipboard (and saves it to
+        `addons\ximap\report.txt`). On Windower, `//xm report` saves it to `addons\ximap\report.txt`. It holds the
+        versions, your graphics setup and ximap's state, and no paths or names. Paste it below.
   - type: textarea
     id: report
     attributes:
       label: The report
-      description: Paste what `/xm report` copied. If ximap won't load at all, say so and give your ximap and Ashita versions instead.
+      description: Paste what `/xm report` copied (on Windower, report.txt's text). If ximap won't load at all, say so and give your ximap version and your loader (Ashita or Windower) and its version instead.
       render: text
     validations:
       required: true
@@ -51,7 +51,7 @@ body:
     attributes:
       label: Before sending
       options:
-        - label: I'm on the newest ximap (`/xm update now` says if a newer one is out).
+        - label: I'm on the newest ximap (on Ashita, `/xm update now` says if a newer one is out; else the releases page).
           required: false
         - label: Nothing I attached shows anything private (chat, names) I don't want public.
           required: true

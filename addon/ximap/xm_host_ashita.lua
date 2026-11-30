@@ -137,7 +137,7 @@ function host.make(addon, cdef_text)
         local f = io.open(H.dir .. '\\' .. name, 'rb');
         if (f ~= nil) then f:close(); end
         return nil, f == nil
-            and ('ximap could not start: %s is not in its folder. Extract the whole release zip over the addon folder (the DLL goes beside ximap.lua), then /addon reload ximap.'):fmt(name)
+            and ('ximap could not start: %s is not in its folder. Extract the whole release zip into the Ashita folder (it puts the DLL in addons\\ximap, beside ximap.lua), then /addon reload ximap.'):fmt(name)
             or ('ximap could not start: Windows would not load %s. If your antivirus quarantined or blocked it, allow it, then /addon reload ximap. (%s)'):fmt(name, tostring(l));
     end
     function H.device() return ffi.cast('void*', AshitaCore:GetDirect3DDevice()); end
@@ -149,7 +149,7 @@ function host.make(addon, cdef_text)
         end
         return install():gsub('[\\/][^\\/]+$', '') .. '\\SquareEnix\\FINAL FANTASY XI';
     end
-    function H.hd_packs()                        -- (xihdui's pack; xihdui was its old name)
+    function H.hd_packs()                        -- (xihdui's pack)
         local a = install() .. '\\addons\\';
         return { a .. 'xihdui\\xh_textures.bin' };
     end
