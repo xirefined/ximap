@@ -193,10 +193,10 @@ local function say(m) H.say(m); end
 local function warn(m) H.warn(m); end
 local function save() H.save(); end
 
--- older versions' DLLs in the addon's folder, removed (those not loaded: a loaded one is pinned until the game closes)
+-- older versions' and builds' DLLs in the addon's folder (ximap-0.30.14.dll, ximap-0.30.14.1-windower.dll), removed (those not loaded: a loaded one is pinned until the game closes)
 local function remove_old_dlls()
     for _, name in ipairs(H.dlls()) do
-        local v = name:match('^ximap%-(%d+%.%d+%.%d+)%-?%a*%.dll$');
+        local v = name:match('^ximap%-(%d+%.%d+%.%d+[%.%d]*)%-?%a*%.dll$');
         if (v ~= nil and v ~= H.version) then os.remove(('%s\\%s'):format(dir, name)); end
     end
 end

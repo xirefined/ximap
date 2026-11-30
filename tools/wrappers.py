@@ -21,8 +21,8 @@ if os.path.exists(p):
         if k.startswith('XM_') and v and not os.environ.get(k): os.environ[k] = v.strip()
 
 def newest_dll():
-    def ver(q): return tuple(int(x) for x in re.search(r'(\d+)\.(\d+)\.(\d+)\.dll$', q).groups())
-    return max(glob.glob(os.path.join(DLLDIR, 'ximap-*.dll')), key=ver)
+    def ver(q): m = re.search(r'ximap-(\d+(?:\.\d+){2,})\.dll$', q); return m and tuple(int(x) for x in m.group(1).split('.'))
+    return max((q for q in glob.glob(os.path.join(DLLDIR, 'ximap-*.dll')) if ver(q)), key=ver)
 
 def conf(api):   # dgVoodoo.conf with its output API set, windowed, no watermark
     s = open(os.path.join(DL, 'dgVoodoo.conf'), encoding='utf-8', errors='replace').read()

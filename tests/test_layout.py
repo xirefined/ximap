@@ -46,10 +46,10 @@ LOCK = threading.Lock()
 SEQ = itertools.count()
 OUTPUT = threading.local()                     # (a group's lines, kept till its turn to be printed)
 
-def newest_dll():   # (Ashita's: ximap-<x.y.z>.dll; Windower's, -windower.dll, and any other name passed over)
+def newest_dll():   # (Ashita's: ximap-<x.y.z>.dll or a build's ximap-<x.y.z.n>.dll; Windower's, -windower.dll, and any other name passed over)
     def ver(p):
-        m = re.search(r'ximap-(\d+)\.(\d+)\.(\d+)\.dll$', p)
-        return m and tuple(int(x) for x in m.groups())
+        m = re.search(r'ximap-(\d+(?:\.\d+){2,})\.dll$', p)
+        return m and tuple(int(x) for x in m.group(1).split('.'))
     got = [p for p in glob.glob(os.path.join(DLLDIR, 'ximap-*.dll')) if ver(p)]
     return max(got, key=ver) if got else None
 

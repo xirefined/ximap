@@ -20,7 +20,10 @@ An addon for [Ashita v4](https://www.ashitaxi.com/) and Windower 4: a minimap fo
 1. Work on a branch. Check `git status` first, and leave uncommitted work that is not yours alone.
 2. Follow the style of the code around it (comment density, names, idiom). Comments say why.
 3. Check it (below), and in the game where it can be seen. State what was checked and what could not be.
-4. `CHANGELOG.md` and the version are set by the maintainer on merging: put the lines in the pull request.
+4. Add the change's lines at the end of `## Unreleased` in `CHANGELOG.md` (what it does for a player; `- For contributors:`
+   for lines only contributors care about) and raise the build number: the fourth number of `addon.version` in
+   `addon/ximap/ximap.lua` and `_addon.version` in `windower/ximap/ximap.lua` (0.30.14.1 to 0.30.14.2), both the same.
+   Releases are the maintainer's (`bash tools/release.sh --release`, TECHNICAL.md's "Versions and releases").
 
 ## Checks
 

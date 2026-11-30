@@ -248,8 +248,22 @@ Settings for your machine go in `local.env` beside this README (not committed), 
 `powershell -File tools\install.ps1 -Windower <Windower folder>` installs Windower's build (the files
 `windower\MANIFEST` lists) in `Windower\addons\ximap`; add `-Ashita <folder>` for both. Then `//lua load ximap`.
 
-`bash tools/release.sh` (in WSL) packs `build/release/ximap-<version>.zip` (Ashita) and
-`ximap-<version>-windower.zip` for a release.
+### Versions and releases
+
+Changes land on main one at a time, each tested; players get them in releases, made when the maintainer decides.
+
+- **A release** is three numbers (0.31.0). **A build between releases** is the last release and a fourth number that
+  each change on main raises (0.30.14.1, 0.30.14.2), set in both loaders' entries (`addon.version`,
+  `_addon.version`). Every build's DLL has its own name, since a running game keeps a DLL of the same name loaded, and
+  the addon removes the other versions' and builds' DLLs from its folder when it loads. The update check compares the
+  numbers, so a build is never told a release is out unless a newer one is.
+- **Between releases**, each change adds its lines at the end of `## Unreleased`, at the top of CHANGELOG.md:
+  what it does for a player; lines only contributors care about start `- For contributors:`.
+- **Making a release:** `bash tools/release.sh --release` (in WSL; `--minor`, `--major` or `--version X`) on a clean
+  main. It stops if `## Unreleased` is empty, renames it `## X (date)`, sets X in both entries, runs the Lua tests and
+  the build, commits `X: release` and tags `vX` locally. Publishing (push, the GitHub release) is the maintainer's.
+- **Packing:** `bash tools/release.sh` (in WSL) packs `build/release/ximap-<version>.zip` (Ashita) and
+  `ximap-<version>-windower.zip`. It refuses a build's version and lines left under `## Unreleased`.
 
 ## Testing without the game
 
