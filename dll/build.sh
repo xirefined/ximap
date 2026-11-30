@@ -1,7 +1,8 @@
 #!/bin/bash
 # Builds ximap-<version>.dll (32-bit, for FFXI), replay.exe (a captured frame through it, to a BMP) and
 # tests/test_dat.exe (the DAT reader against the game's files), tests/test_gdip.exe (gdiphook.h against GDI+) and
-# tests/test_gamemap.exe (the game's map pictures read and decoded).
+# tests/test_gamemap.exe (the game's map pictures read and decoded), tests/test_render_call.exe (Windower's calls made
+# on the render thread, under another addon's Present hook).
 # Run in WSL (MinGW): ./build.sh <version>
 set -e
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -16,4 +17,5 @@ i686-w64-mingw32-gcc -O1 -Wall -o "$here/../tests/test_dat.exe" "$here/../tests/
 i686-w64-mingw32-gcc -O2 -Wall -Wno-unused-function -o "$here/../tests/test_gdip.exe" "$here/../tests/test_gdip.c"
 i686-w64-mingw32-gcc -O1 -Wall -Wno-unused-function -o "$here/../tests/test_gamemap.exe" "$here/../tests/test_gamemap.c" -lm
 i686-w64-mingw32-gcc -O1 -Wall -o "$here/../tests/test_wmodule.exe" "$here/../tests/test_wmodule.c"
+i686-w64-mingw32-gcc -O1 -Wall -o "$here/../tests/test_render_call.exe" "$here/../tests/test_render_call.c"
 echo "built $here/ximap-$v.dll and replay.exe"

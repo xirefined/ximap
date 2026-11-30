@@ -4,6 +4,7 @@
 
 - With xihdui and the window's opacity below full, the vignette no longer darkens a band above the map (between the zone's name and the map): xihdui took the top of its square higher.
 - The update check costs a frame almost nothing once it is done: whether the release it found is newer than yours is worked out once, when it is read or found, not every frame, and whether you are in game is asked only while there is something to say (about 2 microseconds less a frame, in each of the suite's addons).
+- On Windower, ximap no longer crashes the game at start-up when an addon loaded just after it hooks the same frame call (portfix): ximap's one-frame hook for work done on the game's drawing thread, once left under the other addon's, was put in a second time and the two called each other for ever. It now stays where it was left and does that work from there.
 
 ## 0.31.0 (2026-11-30)
 

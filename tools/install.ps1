@@ -46,6 +46,8 @@ try {
         & .\test_wmodule.exe $wtest "$root\dll\ximap-$version-windower.dll" | Out-Null
         if ($LASTEXITCODE) { throw 'Windower module test failed (tests\test_wmodule.exe)' }
     }
+    & .\test_render_call.exe | Out-Null          # (Windower's render-thread calls under another addon's Present hook: no loop)
+    if ($LASTEXITCODE) { throw 'render call test failed (tests\test_render_call.exe)' }
     & .\test_gdip.exe | Out-Null                 # (the plugin's map built through gdiphook.h, against real GDI+)
     if ($LASTEXITCODE) { throw 'GDI+ test failed (tests\test_gdip.exe)' }
     $ffxi = if ($env:XM_FFXI) { $env:XM_FFXI } else { Join-Path (Split-Path $Ashita -Parent) 'SquareEnix\FINAL FANTASY XI' }
