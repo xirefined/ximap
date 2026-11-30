@@ -126,7 +126,7 @@ static int buf_str(lua_State *L) {
  * no frame in 300 ms the call is made here: nothing is drawing then (Windower holds the game while it loads or unloads
  * an addon; the game closing). */
 static const char *const ON_RENDER[] = { "xm_install", "xm_uninstall", "xm_dat_load" };
-#include "render_call.h"                /* (boot_present and render_call: tests/test_render_call.c runs them too) */
+/* (boot_present and render_call: ../render_call.h, included by ximap.c) */
 
 /* --- the caller */
 typedef uint32_t W;

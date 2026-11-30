@@ -128,6 +128,9 @@ FFXIDB draws range rings and a line to your target, which ximap doesn't.
 - **"ximap could not start: Windows would not load ..."**: your antivirus blocked the DLL. Allow it, then reload.
 - **A grid instead of the map:** you don't hold that zone's map (the game's map screen shows none either).
 - **No home points or survival guides:** open the game's map screen (Commands > Map) once; they show from then on.
+- **Ashita: no cursor over your target on the map, even with one selected (or over the wrong one):** update Ashita
+  to its latest version. After a game update in November 2026, older copies read the current target from the wrong
+  place (fixed in Ashita's `config\ashita\ashita.offsets.ini` on 11 November 2026).
 - **Linux/Wine:** untested.
 - **A problem to report:** type `/xm report`, open a [new issue](https://github.com/xirefined/ximap/issues/new/choose)
   and paste it (on Windower, attach `addons\ximap\report.txt`). It holds the versions, your graphics setup and

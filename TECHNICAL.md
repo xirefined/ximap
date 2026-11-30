@@ -42,6 +42,14 @@ Direct3D 8 device, on Ashita and on Windower alike (the same DLL; each loader's 
    asks of the device, not of the call that reached it, and it draws through the device like any other caller: so it
    works the same whether xihdui (or anything else) is hooked above or below it, and the order the addons load in does
    not matter.
+   The hooks go in and come out, and the textures are made and let go, on the thread that draws (`dll/render_call.h`):
+   the loaders run an addon's Lua elsewhere (Windower all of it; Ashita its load, unload and commands). On Windower the
+   module makes those calls at the next frame and waits for it. On Ashita ximap starts at the first frame after its
+   load (a `/xm` command before then is kept and run just after), and its unload hands the hooks' removal to the DLL
+   (`xm_uninstall_later`), made at the next frame with no one waiting: Ashita's frame runs the addon's `d3d_present`
+   on the Lua a waiting thread would hold. The Present hook that makes these calls is put in only while it is in no
+   chain: left under another addon's hook, it stays there and works from there (put in twice, it called round the
+   chain for ever: 0.31.0.3).
 
 The window is drawn the way the game draws its own (measured from frame captures of the game's windows): the
 background tiled 1:1 with the game's top-to-bottom fade, the corner pieces faded along the line, the top and bottom

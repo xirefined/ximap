@@ -689,7 +689,7 @@ end
 function app.unload()
     track.unload(); ui.flush();               -- (a setting being changed, saved)
     if (lib == nil) then return; end
-    if (lib.xm_uninstall() == 0) then
+    if (H.uninstall(lib) == 0) then
         say('ximap is off. Another addon hooked the game\'s graphics after it, so a jump to the next hook stays in its place (no work of its own) until that addon is gone or ximap loads again.');
     end
     lib = nil;
