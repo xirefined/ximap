@@ -89,8 +89,8 @@ The mouse wheel over the map zooms it. Every command: [docs/commands.md](docs/co
   /addon load xikeys
   ```
 
-  On Windower, add `lua load xiperf`, `lua load xiwide`, `lua load xirange`, `lua load ximap` and `lua load xikeys`
-  to `Windower\scripts\init.txt`. xihdui and imguiscale are Ashita only.
+  On Windower, add `lua load xihdui`, `lua load xiperf`, `lua load xiwide`, `lua load xirange`, `lua load ximap` and
+  `lua load xikeys` to `Windower\scripts\init.txt`, in that order. imguiscale is Ashita only.
 <!-- /xirefined:load -->
 - The **Minimap** plugin (Ashita): not needed, and ximap can draw its map instead (`/xm set map_source plugin`).
   Not with **minimapcontrol**: ximap does its job, and the two would fight over the map.
