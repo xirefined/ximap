@@ -126,34 +126,7 @@ static int buf_str(lua_State *L) {
  * no frame in 300 ms the call is made here: nothing is drawing then (Windower holds the game while it loads or unloads
  * an addon; the game closing). */
 static const char *const ON_RENDER[] = { "xm_install", "xm_uninstall", "xm_dat_load" };
-typedef struct { void (*run)(void *); void *ctx; volatile LONG state; } rjob_t;   /* state: 0 waiting, 1 running, 2 done, 3 taken back */
-static rjob_t *volatile g_rjob;
-static void **g_boot_vtbl; static void *g_boot_orig;
-#define V_PRESENT (offsetof(IDirect3DDevice8Vtbl, Present) / sizeof(void *))
-static HRESULT __stdcall boot_present(IDirect3DDevice8 *self, const RECT *a, const RECT *b, HWND w, const RGNDATA *r) {
-    if (g_boot_vtbl[V_PRESENT] == (void *)boot_present) xi_chain_write(g_boot_vtbl, V_PRESENT, g_boot_orig);
-    rjob_t *j = (rjob_t *)InterlockedExchangePointer((PVOID volatile *)&g_rjob, NULL);
-    if (j && InterlockedCompareExchange(&j->state, 1, 0) == 0) { j->run(j->ctx); InterlockedExchange(&j->state, 2); }
-    return ((HRESULT(__stdcall *)(IDirect3DDevice8 *, const RECT *, const RECT *, HWND, const RGNDATA *))g_boot_orig)(self, a, b, w, r);
-}
-/* 1 if run on the render thread, 0 if the game drew no frame in timeout_ms (then not run) */
-static int render_call(void *dev, void (*run)(void *), void *ctx, int timeout_ms) {
-    if (!dev) return 0;
-    void **vt = *(void ***)dev;
-    rjob_t j = { run, ctx, 0 };
-    if (vt[V_PRESENT] != (void *)boot_present) { g_boot_vtbl = vt; g_boot_orig = vt[V_PRESENT]; xi_chain_write(vt, V_PRESENT, (void *)boot_present); }
-    InterlockedExchangePointer((PVOID volatile *)&g_rjob, &j);
-    DWORD t0 = GetTickCount();
-    while (j.state != 2) {
-        if (GetTickCount() - t0 > (DWORD)timeout_ms && InterlockedCompareExchange(&j.state, 3, 0) == 0) {
-            InterlockedCompareExchangePointer((PVOID volatile *)&g_rjob, NULL, &j);
-            if (g_boot_vtbl[V_PRESENT] == (void *)boot_present) xi_chain_write(g_boot_vtbl, V_PRESENT, g_boot_orig);
-            return 0;
-        }
-        Sleep(1);
-    }
-    return 1;
-}
+#include "render_call.h"                /* (boot_present and render_call: tests/test_render_call.c runs them too) */
 
 /* --- the caller */
 typedef uint32_t W;
