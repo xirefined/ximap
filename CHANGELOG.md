@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.30.14 (2026-11-29)
+
+- Links, the update check and the bug report point at the xirefined organisation on GitHub (github.com/xirefined/ximap).
+
 ## 0.30.13 (2026-11-29)
 
 - A hook of ximap's is not relinked into a loop: another addon's DLL asking it to call a hook that leads back to it, or round any loop, is refused (a loop of hooks that only pass through stops the game drawing).
