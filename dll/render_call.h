@@ -1,7 +1,12 @@
-/* render_call.h: a call made on the game's render thread, for Windower's build (lua_module.c includes it; so does
- * tests/test_render_call.c, on a vtable of its own). Windower runs its addons' Lua on a thread of its own, and the
- * game's device is not made for two threads. A Present hook of ours (boot_present) goes on top of the device's Present,
- * runs the call at the next frame, and takes itself out again while it is still on top.
+/* render_call.h: calls made on the game's render thread (ximap.c includes it; so does tests/test_render_call.c, on a
+ * vtable of its own). The game's device is not made for two threads, and the loaders run an addon's Lua elsewhere:
+ * Windower all of it, on a thread of its own; Ashita its load, unload and commands, on the thread the command came on.
+ * A Present hook of ours (boot_present) goes on top of the device's Present, runs the call at the next frame, and takes
+ * itself out again while it is still on top.
+ *   render_call   Windower's: the call made at the next frame, the caller waiting for it
+ *   render_later  Ashita's unload: the call made at the next frame, no one waiting (Ashita's Present runs the addon's
+ *                 d3d_present on the same Lua the waiting thread would hold: it would wait for ever)
+ *   render_settle a call still waiting for its frame made now (on the render thread: a load at its first frame)
  *
  * When another hook went over it meanwhile (an addon loaded at the same time: portfix), it cannot come out: that hook
  * calls it. It then stays in that chain for good, passing calls through and running the next calls from there, and is
@@ -44,7 +49,7 @@ static HRESULT __stdcall boot_present(IDirect3DDevice8 *self, const RECT *a, con
     return hr;
 }
 /* 1 if run on the render thread, 0 if the game drew no frame in timeout_ms (then not run) */
-static int render_call(void *dev, void (*run)(void *), void *ctx, int timeout_ms) {
+static __attribute__((unused)) int render_call(void *dev, void (*run)(void *), void *ctx, int timeout_ms) {
     if (!dev) return 0;
     void **vt = *(void ***)dev;
     if (g_boot_in && g_boot_vtbl != vt) return 0;   /* (left in another device's chain: not called by this one's frames) */
@@ -68,6 +73,32 @@ static int render_call(void *dev, void (*run)(void *), void *ctx, int timeout_ms
         }
         Sleep(1);
     }
+    return 1;
+}
+static rjob_t g_later;
+/* 1 once the call is set to be made at the next frame (none waiting for it), 0 if it could not be */
+static int render_later(void *dev, void (*run)(void *), void *ctx) {
+    if (!dev) return 0;
+    void **vt = *(void ***)dev;
+    if (g_boot_in && g_boot_vtbl != vt) return 0;
+    if (g_rjob == &g_later) return 1;            /* (one already waiting: made once) */
+    g_later.run = run; g_later.ctx = ctx; g_later.state = 0;
+    InterlockedExchangePointer((PVOID volatile *)&g_rjob, &g_later);
+    if (!g_boot_in) {
+        for (int tries = 0; tries < 100 && !g_boot_in; tries++) {
+            void *top = vt[V_PRESENT];
+            g_boot_vtbl = vt; g_boot_orig = top;
+            if (boot_swap(vt, top, (void *)boot_present)) InterlockedExchange(&g_boot_in, 1);
+        }
+        if (!g_boot_in) { InterlockedCompareExchangePointer((PVOID volatile *)&g_rjob, NULL, &g_later); return 0; }
+    }
+    return 1;
+}
+/* the call render_later set, if still waiting, made now (on the render thread); 1 if it was */
+static int render_settle(void) {
+    if (InterlockedCompareExchangePointer((PVOID volatile *)&g_rjob, NULL, &g_later) != &g_later) return 0;
+    if (InterlockedCompareExchange(&g_later.state, 1, 0) != 0) return 0;
+    g_later.run(g_later.ctx); InterlockedExchange(&g_later.state, 2);
     return 1;
 }
 #endif

@@ -8,6 +8,9 @@ EXPORT void xm_hops(int *out) {
     for (int h = 0; h < NH; h++) for (int n = 0; n < g_top[h]; n++) { out[0] += !g_out[h][n]; out[1] += g_hop[h][n]; }
 }
 EXPORT int xm_unwind(void) { return g_vtbl && !g_active ? unwind() : 0; }
+/* an uninstall still waiting for its frame (xm_uninstall_later) made now: asked at an install's first frame, of this
+ * copy and the others loaded (a reload to another version loads another DLL); on the render thread. 1 if one was */
+EXPORT int xm_settle(void) { return render_settle(); }
 /* the other ximap DLLs still loaded (older versions, pinned): each asked to
  * take its hops out */
 static void unwind_others(void) {
@@ -20,12 +23,15 @@ static void unwind_others(void) {
         char path[MAX_PATH]; if (!GetModuleFileNameA(mods[i], path, sizeof path)) continue;
         const char *b = strrchr(path, '\\'); b = b ? b + 1 : path;
         if (_strnicmp(b, "ximap", 5)) continue;
+        int (*st)(void) = (void *)GetProcAddress(mods[i], "xm_settle");
+        if (st) st();                            /* (its uninstall, if still waiting for a frame: made first) */
         int (*uw)(void) = (void *)GetProcAddress(mods[i], "xm_unwind");
         if (uw) uw();
     }
 }
 EXPORT int xm_install(void *dev) {
     if (!dev) return 1;
+    render_settle();                             /* (an uninstall still waiting for its frame: made first) */
     if (g_active) return 0;
     /* stay loaded for the life of the game: when something hooks the device after us, uninstalling leaves our hooks in
      * its chain as pass-throughs, so this code must outlive the addon (unloaded, the next frame calls freed memory) */
@@ -63,6 +69,16 @@ EXPORT int xm_uninstall(void) {
     for (int i = 0; i < 2; i++) if (g_vtexs[i]) { IDirect3DTexture8_Release(g_vtexs[i]); g_vtexs[i] = NULL; }
     empty_release();
     return clean;
+}
+/* Ashita's unload: xm_uninstall made at the next frame, on the render thread, by a Present hook of ours (render_call.h),
+ * none waiting for it (Ashita runs the unload on another thread, and its Present runs the addon's d3d_present on the
+ * Lua that thread holds: a wait would never end). The DLL is pinned, so it is there to make it. 1 once set (or nothing
+ * to do), 0 if it could not be set: then made here, as before */
+static void uninstall_run(void *ctx) { (void)ctx; xm_uninstall(); }
+EXPORT int xm_uninstall_later(void) {
+    if (!g_active) return 1;
+    if (render_later(g_dev, uninstall_run, NULL)) return 1;
+    xm_uninstall(); return 0;
 }
 /* the Window Effect: on (else the window just as it is, shown or not by its alpha), and whether it is wanted shown (it
  * then opens, else closes, from where it is) */

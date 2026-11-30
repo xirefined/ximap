@@ -141,6 +141,9 @@ function host.make(addon, cdef_text)
             or ('ximap could not start: Windows would not load %s. If your antivirus quarantined or blocked it, allow it, then /addon reload ximap. (%s)'):fmt(name, tostring(l));
     end
     function H.device() return ffi.cast('void*', AshitaCore:GetDirect3DDevice()); end
+    -- the DLL's hooks out, at the next frame (Ashita runs the unload on another thread than the one drawing, and waiting
+    -- for the frame there would never end: the frame runs this addon's d3d_present first). Nothing said back: nil
+    function H.uninstall(l) l.xm_uninstall_later(); return nil; end
     -- the game's folder: from Ashita, or beside Ashita's own folder
     function H.game_dir()
         for lang = 0, 4 do

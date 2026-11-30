@@ -57,17 +57,34 @@ ffi.cdef(cdef.text);                              -- (the DLL's exports: xm_cdef
 
 -- Ashita's events, to the shared logic
 app.init(host.make(addon));
-ashita.events.register('load', 'xm_load', function () app.load(); end);
-ashita.events.register('unload', 'xm_unload', function () app.unload(); end);
+-- (Ashita runs load, unload and commands on the thread the command came on, while another draws; only the d3d_ events
+-- come on the thread that draws. The DLL hooks the device and makes textures as it starts, so ximap starts at the first
+-- frame after its load event; a /xm command before then is kept and run just after it. Its unload hands the hooks'
+-- removal to the DLL, made at the next frame: H.uninstall)
+local started, waiting = false, nil;
+ashita.events.register('load', 'xm_load', function () waiting = {}; end);
+ashita.events.register('unload', 'xm_unload', function () if (started) then app.unload(); end end);
 ashita.events.register('packet_in', 'xm_packet_in', function (e) app.packet_in(e); end);
 ashita.events.register('packet_out', 'xm_packet_out', function (e) app.packet_out(e); end);
 ashita.events.register('d3d_beginscene', 'xm_beginscene', function () app.beginscene(); end);
-ashita.events.register('d3d_present', 'xm_present', function () app.present(); end);
+ashita.events.register('d3d_present', 'xm_present', function ()
+    if (not started and waiting ~= nil) then
+        started = true; app.load();
+        for _, c in ipairs(waiting) do app.command(c); end
+        waiting = nil;
+    end
+    app.present();
+end);
 ashita.events.register('xinput_button', 'xm_pad', function (e) app.pad(e); end);
 ashita.events.register('key', 'xm_key', function (e) app.key(e); end);
 ashita.events.register('mouse', 'xm_mouse', function (e) app.mouse(e); end);
 ashita.events.register('command', 'xm_command', function (e)
     local c = { args = e.command:args(), blocked = false };
+    if (not started) then                        -- (before the first frame: kept, if it is ximap's)
+        local w = (c.args[1] or ''):lower();
+        if (waiting ~= nil and (w == '/xm' or w == '/ximap')) then waiting[#waiting + 1] = c; e.blocked = true; end
+        return;
+    end
     app.command(c);
     if (c.blocked) then e.blocked = true; end
 end);

@@ -80,7 +80,8 @@ local ffi = require('ffi')
 local real_load = ffi.load
 local cfg = {}
 ffi.load = function () return {
-    xm_install = function () return 0 end, xm_uninstall = function () return 1 end,
+    xm_install = function () installs = (installs or 0) + 1; return 0 end, xm_uninstall = function () uninstalls = (uninstalls or 0) + 1; return 1 end,
+    xm_uninstall_later = function () uninstalls_later = (uninstalls_later or 0) + 1; return 1 end,
     xm_config = function (on, pad, alpha, title) cfg = { on = on, pad = pad, alpha = alpha, title = ffi.string(title) } end,
     xm_dat_load = function (dir, sh) sh[0] = 0xfff; return 0xffffffff end,
     xm_player_arrow = function (g) parrow_sent = g end,
@@ -215,6 +216,14 @@ end
 
 dofile('../addon/ximap/ximap.lua')
 events.load()
+-- (Ashita runs the load event off the thread that draws: the DLL's hooks and textures wait for the first frame)
+check('loaded: the DLL not started before the first frame', (installs or 0) == 0)
+do local e = { command = '/xm title Early', blocked = false }; events.command(e)
+   check('... a /xm command then is kept (blocked)', e.blocked == true) end
+events.d3d_present()
+check('... started at the first frame', installs == 1)
+check('... the command kept, run just after it', cfg.title == 'Early')
+events.command({ command = '/xm title Map', blocked = false })
 -- (ximap's own map by default: the plugin unused; these tests are of the plugin's map, so it is chosen)
 for _ = 1, 2 do events.d3d_present() end
 check("by default ximap's own map, the plugin's unused even loaded (the DLL told: own)", own_sent == 1)
@@ -765,6 +774,7 @@ do   -- the Mog House: its zone-in packet's byte 0x80 is 1 (the town's zone kept
 end
 local unload_from = #commands                    -- (the big map left open: unloading, the plugin back at the small map's)
 events.unload()
+check("unloaded: the hooks' removal handed to the DLL for the next frame, not made here", uninstalls_later == 1 and (uninstalls or 0) == 0)
 do
     local sc, zm = nil, nil
     for i = unload_from + 1, #commands do sc = tonumber(commands[i]:match('^/minimap scale ([%d.]+)')) or sc; zm = commands[i]:match('^/minimap zoom (.+)') or zm end

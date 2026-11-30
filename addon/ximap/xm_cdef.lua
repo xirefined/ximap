@@ -11,6 +11,7 @@ local cdef = {};
 cdef.text = [[
     int xm_install(void* dev);
     int xm_uninstall(void);
+    int xm_uninstall_later(void);
     void xm_config(int on, float pad, float alpha, const char* title);
     int xm_status(double* out, int n);
     void xm_buttons(int on, int hover, int press);

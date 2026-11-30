@@ -100,4 +100,5 @@ static unsigned g_alive_at; static int g_alive_seen;
 #include "xm/empty.c"
 #include "xm/hooks.c"
 #include "xm/chain.c"
+#include "render_call.h"                /* (calls made on the render thread: Windower's, and Ashita's unload) */
 #include "xm/install.c"

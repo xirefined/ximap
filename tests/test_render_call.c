@@ -1,4 +1,4 @@
-/* Windower's render calls (dll/windower/render_call.h) on a vtable of its own, no game: the order that crashed Windower at
+/* The render calls (dll/render_call.h: Windower's render_call, Ashita's render_later) on a vtable of its own, no game: the order that crashed Windower at
  * boot in 0.31.0.1. A render call puts boot_present on top of Present; before the frame comes, another addon's hook
  * (portfix's: it keeps the slot it found and calls it) goes over it; the call runs (it installs ximap's hooks: one more
  * on top), boot_present cannot come out. The next render call then put boot_present on top again, over the chain it was
@@ -11,7 +11,7 @@
 #include <windows.h>
 #include <d3d8.h>
 #include <stdio.h>
-#include "../dll/windower/render_call.h"
+#include "../dll/render_call.h"
 
 static void *g_vt[128];                       /* the device's vtable (writable, as the game's is made writable) */
 static struct { void **vt; } g_dev = { g_vt };
@@ -85,6 +85,32 @@ int main(void) {
     CHECK(c4.done && c4.r == 0 && g_ran[3] == 0 && took >= 250 && took < 2000, "no frame: given up after %lu ms, not run", (unsigned long)took);
     for (int i = 0; i < 5 && !g_loop; i++) present();
     CHECK(!g_loop && g_ran[3] == 0, "its job not run later");
+
+    /* Ashita's unload: render_later, none waiting (as a fresh DLL: the slot the device's own, ours in no chain) */
+    g_vt[V_PRESENT] = (void *)bottom; g_boot_in = 0; g_loop = 0; g_pf_depth = 0;
+    int was = g_ran[0];
+    CHECK(render_later(dev(), job_nothing, (void *)0) == 1 && g_vt[V_PRESENT] == (void *)boot_present && g_ran[0] == was,
+          "later: set at once, nothing run yet");
+    CHECK(render_later(dev(), job_nothing, (void *)0) == 1, "later: asked twice before its frame");
+    g_bottom = 0; present();
+    CHECK(g_ran[0] == was + 1 && g_vt[V_PRESENT] == (void *)bottom && g_bottom == 1, "later: run once at the next frame, the slot back");
+    present();
+    CHECK(g_ran[0] == was + 1, "later: not again");
+    /* a load at its first frame settles one still waiting */
+    render_later(dev(), job_nothing, (void *)0);
+    CHECK(render_settle() == 1 && g_ran[0] == was + 2, "settle: the waiting call run now");
+    present();
+    CHECK(g_ran[0] == was + 2 && g_vt[V_PRESENT] == (void *)bottom, "settle: not run again at the frame, the hook out");
+    CHECK(render_settle() == 0, "settle: nothing waiting, nothing run");
+    /* under another hook: left in, and never put in twice */
+    render_later(dev(), job_nothing, (void *)0);
+    g_pf_next = g_vt[V_PRESENT]; g_vt[V_PRESENT] = (void *)pf;
+    present();
+    CHECK(g_ran[0] == was + 3 && g_vt[V_PRESENT] == (void *)pf, "later under portfix: run, left in");
+    render_later(dev(), job_nothing, (void *)0);
+    CHECK(g_vt[V_PRESENT] == (void *)pf, "later again: not put in a second time");
+    for (int i = 0; i < 20 && !g_loop; i++) present();
+    CHECK(g_ran[0] == was + 4 && !g_loop && !g_boot_loops, "later again: run from inside the chain, no loop");
 
     return fails ? 1 : 0;
 }
