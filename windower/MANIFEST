@@ -1,6 +1,7 @@
 windower/ximap/ximap.lua
 windower/ximap/xm_host_windower.lua
 addon/ximap/xm_app.lua
+addon/ximap/xm_commands.lua
 addon/ximap/xm_game.lua
 addon/ximap/xm_mem.lua
 addon/ximap/xm_bytes.lua

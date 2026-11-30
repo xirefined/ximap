@@ -9,9 +9,9 @@ An addon for [Ashita v4](https://www.ashitaxi.com/) and Windower 4: a minimap fo
 
 | Folder | Contents |
 |---|---|
-| `addon/ximap/` | Lua: `xm_app.lua` the logic both loaders share (plain Lua 5.1), `ximap.lua` Ashita's entry, `xm_host_ashita.lua` Ashita's side; settings, window, buttons, tracking; `xm_plugin.lua` talks to the Minimap plugin (optional) |
+| `addon/ximap/` | Lua: `xm_app.lua` the logic both loaders share (plain Lua 5.1), `xm_commands.lua` its commands, `ximap.lua` Ashita's entry, `xm_host_ashita.lua` Ashita's side; settings, window, buttons, tracking; `xm_plugin.lua` talks to the Minimap plugin (optional) |
 | `windower/` | Windower's entry (`windower/ximap/ximap.lua`, `xm_host_windower.lua`) and `MANIFEST`, the files its build gets |
-| `dll/` | C: `ximap.c` draws and hooks; `dat.h` reads pieces from the game's files; `replay.c` plays a recorded frame offline; `buttons.h`, `font0.h`, `letters.h` and `typecol.h` are measurements (numbers only) |
+| `dll/` | C: `ximap.c` draws and hooks, in pieces (`dll/xm/*.c`, included by it in order: one unit); `dat.h` reads pieces from the game's files; `replay.c` plays a recorded frame offline; `buttons.h`, `font0.h`, `letters.h` and `typecol.h` are measurements (numbers only) |
 | `tests/`, `tools/` | tests, installing, the release zip, the Direct3D 8 wrappers check |
 | `xireport.lua`, `xiupdate.lua`, `tests/test_xireport.lua` | shared by the six, the same file in each: change them in xihdui, then run `python tools/suite.py sync` there |
 
