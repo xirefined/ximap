@@ -29,8 +29,11 @@ if [ "$1" = "--release" ]; then
     shift
     cd "$root"
     # (a Windows checkout read from WSL: its files end lines \r\n, as Windows' git (core.autocrlf) wrote them; WSL's git
-    # is told the same, or it sees every file changed)
-    if grep -q $'\r' CHANGELOG.md; then export GIT_CONFIG_PARAMETERS="'core.autocrlf=true'"; fi
+    # is told the same when that makes the tree clean, or it sees every file changed)
+    if [ -n "$(git status --porcelain --untracked-files=no)" ] &&
+       [ -z "$(GIT_CONFIG_PARAMETERS="'core.autocrlf=true'" git status --porcelain --untracked-files=no)" ]; then
+        export GIT_CONFIG_PARAMETERS="'core.autocrlf=true'"
+    fi
     if [ -n "$(git status --porcelain --untracked-files=no)" ]; then echo "the tree has changes: commit or set them aside first" >&2; exit 1; fi
     if ! unreleased; then echo "CHANGELOG.md's \"## Unreleased\" is empty (or missing): nothing to release" >&2; exit 1; fi
     new="$(python3 - "$ver" "$@" <<'EOF'
