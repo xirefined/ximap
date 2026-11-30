@@ -20,7 +20,7 @@ Ashita v4 and Windower 4.
   when further than it shows.
 - Zoom buttons with the game's click, compass letters, and a big map with its squares (A-O, 1-15) for a quick look.
 - Your marker moves on the game's own map screen while it's open.
-- On Ashita, in HD with [xihdui](https://github.com/petreman/xihdui), like the rest of the interface.
+- On Ashita, in HD with [xihdui](https://github.com/xirefined/xihdui), like the rest of the interface.
 
 ## Requirements
 
@@ -29,7 +29,7 @@ Ashita v4 and Windower 4.
 
 ## Install
 
-1. Download from [Releases](https://github.com/petreman/ximap/releases) (not the green Code button):
+1. Download from [Releases](https://github.com/xirefined/ximap/releases) (not the green Code button):
    `ximap-<version>.zip` for Ashita, `ximap-<version>-windower.zip` for Windower.
 2. Extract it as below. It lands in `addons\ximap`.
 
@@ -126,7 +126,7 @@ FFXIDB draws range rings and a line to your target, which ximap doesn't.
 - **A grid instead of the map:** you don't hold that zone's map (the game's map screen shows none either).
 - **No home points or survival guides:** open the game's map screen (Commands > Map) once; they show from then on.
 - **Linux/Wine:** untested.
-- **A problem to report:** type `/xm report`, open a [new issue](https://github.com/petreman/ximap/issues/new/choose)
+- **A problem to report:** type `/xm report`, open a [new issue](https://github.com/xirefined/ximap/issues/new/choose)
   and paste it (on Windower, attach `addons\ximap\report.txt`). It holds the versions, your graphics setup and
   ximap's state, and no paths or names.
 
@@ -136,7 +136,7 @@ FFXIDB draws range rings and a line to your target, which ximap doesn't.
 
 ## Contributing
 
-Reports, ideas and fixes are welcome: see CONTRIBUTING.md in the [repository](https://github.com/petreman/ximap/blob/main/CONTRIBUTING.md).
+Reports, ideas and fixes are welcome: see CONTRIBUTING.md in the [repository](https://github.com/xirefined/ximap/blob/main/CONTRIBUTING.md).
 
 ## Credits and licence
 

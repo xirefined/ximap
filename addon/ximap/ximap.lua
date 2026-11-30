@@ -45,7 +45,7 @@ addon.name      = 'ximap';
 addon.author    = 'petreman';
 addon.version     = '0.30.13';
 addon.desc      = 'A minimap of the game\'s own maps, drawn as part of its interface in a window of its own kind.';
-addon.link      = 'https://github.com/petreman/ximap';
+addon.link      = 'https://github.com/xirefined/ximap';
 
 require 'common';
 local ffi      = require 'ffi';

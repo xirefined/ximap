@@ -11,7 +11,7 @@ Bug reports, screenshots of something wrong, fixes and ideas are accepted.
 
 ## Bugs and ideas
 
-`/xm report` copies what a bug report needs; paste it into a [new issue](https://github.com/petreman/ximap/issues/new/choose). Ideas have a
+`/xm report` copies what a bug report needs; paste it into a [new issue](https://github.com/xirefined/ximap/issues/new/choose). Ideas have a
 form there too.
 
 ## Code

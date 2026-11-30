@@ -646,7 +646,7 @@ function app.settings_changed(n)
     s = n; migrate(); import_once(); sent = {}; control.resend();
 end
 function app.load()
-    update.start('petreman/ximap');
+    update.start('xirefined/ximap');
     s = H.settings_load(defaults);
     migrate();
     import_once();
