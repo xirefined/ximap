@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- With xihdui and the window's opacity below full, the vignette no longer darkens a band above the map (between the zone's name and the map): xihdui took the top of its square higher.
+
 ## 0.31.0 (2026-11-30)
 
 - The addon's folder is kept clear of builds' DLLs too (their names carry a fourth number between releases: `ximap-0.30.14.1.dll`), as it is of older versions' DLLs.

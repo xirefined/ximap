@@ -165,8 +165,11 @@ static void vignette(const place_t *p) {
     IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
     DWORD c = col(0xff000000u);                  /* (the window's fade) */
     float x0 = (p->cx - Hx) * g_okx, y0 = (p->cy - Hy) * g_oky, x1 = (p->cx + Hx) * g_okx, y1 = (p->cy + Hy) * g_oky;
-    vtx_t q[4] = { { x0, y0, 0, 1, c, 0, 0 }, { x1, y0, 0, 1, c, 1, 0 }, { x0, y1, 0, 1, c, 0, 1 }, { x1, y1, 0, 1, c, 1, 1 } };
-    strip(q, 4);
+    /* (two triangles, not a strip of four: xihdui reshapes some of the game's quads in its canvas, and took this one's
+     * top 12 texels higher, a dark band above the map with the window see-through (0.31.0.1)) */
+    vtx_t q[6] = { { x0, y0, 0, 1, c, 0, 0 }, { x1, y0, 0, 1, c, 1, 0 }, { x0, y1, 0, 1, c, 0, 1 },
+                   { x1, y0, 0, 1, c, 1, 0 }, { x1, y1, 0, 1, c, 1, 1 }, { x0, y1, 0, 1, c, 0, 1 } };
+    IDirect3DDevice8_DrawPrimitiveUP(d, D3DPT_TRIANGLELIST, 2, q, sizeof(vtx_t));
 }
 static float border_w(void) {
     float k = g_cw ? g_bbw / (float)g_cw : 1;

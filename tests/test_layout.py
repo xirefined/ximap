@@ -294,6 +294,20 @@ def main():
             t = [thick(lambda d: (X + d, b)), thick(lambda d: (X + S + d, b)), thick(lambda d: (a, Y + d)), thick(lambda d: (a, Y + S + d))]
             check('the border with xihdui, %s: as thick left, right, top, bottom' % ' '.join(o), min(t) > 0.2 and max(t) - min(t) < 0.22, str(t))
 
+    def vignette_xihdui():
+        # with xihdui and the window see-through, the vignette darkens the map only (0.31.0: xihdui took its square's top 12
+        # texels higher, a dark band between the zone's name and the map): the replay with it against the one without, from
+        # a texel above the map up
+        V0, V1 = (run(dll, cap, ['x=400', 'y=150', 'size=95', 'pad=8', 'frame=0', 'zone=Southern_San_dOria', 'vignette=' + v, HD], 'vig' + v)
+                  for v in ('0', '0.35'))
+        if not (V0 and V1): check('the vignette with xihdui: drawn', False); return
+        X, Y, S = V1['map']
+        diff = [sum(abs(a - b) for a, b in zip(pixel(V0, X + S * i / 16, Y - 1.5 - j), pixel(V1, X + S * i / 16, Y - 1.5 - j)))
+                for i in range(1, 16) for j in range(0, 12)]
+        inside = sum(abs(a - b) for a, b in zip(pixel(V0, X + S / 2, Y + 1), pixel(V1, X + S / 2, Y + 1)))
+        check('the vignette with xihdui, the window see-through: the map darker at its edge, nothing above it', inside > 20 and max(diff) <= 6,
+              str((inside, max(diff))))
+
     def xh_line():
         out = replay([cap, dll, 'replace', HD, 'xihduiafter', 'restack'], 180)
         check('xihdui loaded after, ximap back above it: the line under the compass read', 'the line under the compass: ""' not in out)
@@ -459,7 +473,7 @@ def main():
     groups([plain, title_room, pads, nobuttons, noline, text, zone, zone_pads, rectangle, side_pads, corners, frame, window_effect,
             effect_replace, xh_state, replace]
            + ([with_xihdui([HD], 'xihdui loaded first'), with_xihdui([HD, 'xihduiafter'], 'xihdui loaded after'),
-               with_xihdui([HD, 'xihduiafter', 'restack'], 'xihdui loaded after, ximap back above it'), xh_line, xh_first, empty_xihdui, border_even] if hd else [])
+               with_xihdui([HD, 'xihduiafter', 'restack'], 'xihdui loaded after, ximap back above it'), xh_line, xh_first, empty_xihdui, border_even, vignette_xihdui] if hd else [])
            + [empty, empty_effect, empty_reload, onscreen, far_zoom, nobig, zoning, chat, zoomlag] + [churn(o, w) for o, w in (('churn=30', (6, 0)), ('churnstay=20', (26, 20)), ('churnproto=20', (6, 0)))]
            + ([each(d) for d in all_captures()[:30]] if len(sys.argv) <= 2 else []))
 
