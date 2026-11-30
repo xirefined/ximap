@@ -15,8 +15,23 @@ EXPORT int xi_chain_next(void *hook, void **next) {
     int h, n; if (!next || !ours(hook, &h, &n)) return 0;
     *next = g_stack[h][n]; return 1;
 }
+/* walking down from next, each hook's DLL asked what it calls: hook is met, or a hook met twice (a relink to next
+ * would make, or keep, a loop; a hook that only passes through then jumps round it for good, and the game stops
+ * drawing) */
+static int leads_to(void *next, void *hook) {
+    void *seen[XI_CHAIN_STEPS]; int n = 0;
+    for (void *cur = next; cur && n < XI_CHAIN_STEPS; ) {
+        if (cur == hook) return 1;
+        for (int i = 0; i < n; i++) if (seen[i] == cur) return 1;
+        seen[n++] = cur;
+        xi_chain_next_t nf = NULL; void *nx = NULL;
+        if (!xi_chain_dll(cur, &nf, NULL, NULL) || !nf || !nf(cur, &nx)) return 0;
+        cur = nx;
+    }
+    return 0;
+}
 EXPORT int xi_chain_relink(void *hook, void *next) {
-    int h, n; if (!next || !ours(hook, &h, &n)) return 0;
+    int h, n; if (!next || !ours(hook, &h, &n) || leads_to(next, hook)) return 0;   /* (refused: a loop) */
     g_stack[h][n] = next;
     if (g_hop[h][n]) {                           /* (a hop: its jump retargeted) */
         uint8_t *c = g_hookfn[h][n]; DWORD old; int32_t rel = (int32_t)((uint8_t *)next - (c + 5));

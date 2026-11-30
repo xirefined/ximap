@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.30.13 (2026-11-29)
+
+- A hook of ximap's is not relinked into a loop: another addon's DLL asking it to call a hook that leads back to it, or round any loop, is refused (a loop of hooks that only pass through stops the game drawing).
+
 ## 0.30.12 (2026-11-29)
 
 - On Windower, what ximap does with the game's graphics device is done on the thread that draws: its install and uninstall and the game's files read into textures, handed to the next frame; the game's map's picture made into its texture as it is drawn. Windower runs its addons on a thread of their own, and the device is not made for two (DXVK broke that way).
