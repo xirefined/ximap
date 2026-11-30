@@ -1,4 +1,4 @@
--- The DLL's exports as the addon declares them (addon/ximap/xm_cdef.lua) against the C itself (dll/*.c, dll/*.h):
+-- The DLL's exports as the addon declares them (addon/ximap/xm_cdef.lua) against the C itself (dll/ximap.c and its pieces in dll/xm/, dll/*.h):
 -- every declared export is in the C with the same result and arguments, and every one can be called by Windower's
 -- module (dll/windower/lua_module.c: its arguments four bytes each, its result an int, an unsigned, a float or none).
 --   luajit test_native.lua   (from tests/)
@@ -16,7 +16,7 @@ check(('every declaration a signature the module calls (%d)'):format(n), n > 70)
 
 -- the C's exports: "EXPORT <result> <name>(<arguments>)", as signatures the same way
 local c_text = {}
-for _, f in ipairs({ 'ximap.c', 'buttons.h', 'dat.h', 'gamemap.h', 'gdiphook.h', 'soundwatch.h', 'memread.h', 'gameconfig.h' }) do
+for _, f in ipairs({ 'ximap.c', 'xm/settings.c', 'xm/textures.c', 'xm/window.c', 'xm/map.c', 'xm/marks.c', 'xm/pins.c', 'xm/compass.c', 'xm/text.c', 'xm/empty.c', 'xm/hooks.c', 'xm/chain.c', 'xm/install.c', 'buttons.h', 'dat.h', 'gamemap.h', 'gdiphook.h', 'soundwatch.h', 'memread.h', 'gameconfig.h' }) do
     local h = io.open('../dll/' .. f, 'rb'); c_text[#c_text + 1] = h:read('*a'); h:close()
 end
 local decl = {}
