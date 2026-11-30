@@ -2,7 +2,7 @@
 
 ## 0.30.11 (2026-11-29)
 
-- The game's code and its device found, and the hook chain walked, by the suite's shared code (`xi_find.h`, `xi_chain.c`): a pattern is taken only where it is once, in the game's code.
+- The game's code and its device found, and the hook chain walked, by the suite's shared code (`xi_find.h`, `xi_chain.c`): a pattern is taken only where it is once, in the game's code. Every pattern was checked on the game's code: each is there once, where it was found before (the one for the game's options made longer: the same function is there twice).
 
 ## 0.30.10 (2026-11-29)
 
