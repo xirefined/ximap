@@ -295,7 +295,14 @@ static void gm_job_wait(void) {               /* (our thread done with, its leve
  * its showing changed: on the thread that draws (gm_upload, from the drawing), as the addon's Lua may run on another
  * (Windower's) and the device is not made for two */
 static volatile int g_gm_up, g_gm_failed, g_efr_drop;
+static LONGLONG g_pf_gu_max, g_pf_gu_last; static int g_pf_gu_n;   /* (since loaded: the pictures made into textures, the longest, the last) */
+static void gm_upload_(void);
 static void gm_upload(void) {
+    if (!g_gm_up) { gm_upload_(); return; }
+    LONGLONG t0 = pf_now(); gm_upload_(); LONGLONG d = pf_now() - t0;
+    g_pf_gu_n++; g_pf_gu_last = d; if (d > g_pf_gu_max) g_pf_gu_max = d;
+}
+static void gm_upload_(void) {
     if (g_efr_drop) { g_efr_drop = 0; if (g_efr.n) { states_release(&g_efr.r[0].st); g_efr.n = 0; } }
     if (!g_gm_up) return;
     g_gm_up = 0;
