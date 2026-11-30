@@ -16,5 +16,4 @@ i686-w64-mingw32-gcc -O1 -Wall -o "$here/../tests/test_dat.exe" "$here/../tests/
 i686-w64-mingw32-gcc -O2 -Wall -Wno-unused-function -o "$here/../tests/test_gdip.exe" "$here/../tests/test_gdip.c"
 i686-w64-mingw32-gcc -O1 -Wall -Wno-unused-function -o "$here/../tests/test_gamemap.exe" "$here/../tests/test_gamemap.c" -lm
 i686-w64-mingw32-gcc -O1 -Wall -o "$here/../tests/test_wmodule.exe" "$here/../tests/test_wmodule.c"
-i686-w64-mingw32-gcc -O1 -Wall -o "$here/../tests/test_gmupload.exe" "$here/../tests/test_gmupload.c" -ld3d8
 echo "built $here/ximap-$v.dll and replay.exe"

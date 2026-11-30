@@ -293,74 +293,42 @@ static void gm_job_wait(void) {               /* (our thread done with, its leve
 }
 /* the picture made (off the game's thread) put into its texture, and the frame's states let go when the picture or
  * its showing changed: on the thread that draws (gm_upload, from the drawing), as the addon's Lua may run on another
- * (Windower's) and the device is not made for two. A picture goes in over a few frames, g_gu_budget bytes a frame (a
- * 2048-texel DXT3 picture and its levels, 5.6 MB in one frame, held a frame 15 ms after a zone-in); the texture is
- * drawn once all of it is in. g_gm_lock keeps the picture's data from being let go (xm_gm_load, another picture asked,
- * on Windower's Lua thread) while a frame copies from it */
-static size_t g_gu_budget = 512 << 10;        /* (bytes a frame; tests set it smaller: xm_test_gm_upload) */
+ * (Windower's) and the device is not made for two */
 static volatile int g_gm_up, g_gm_failed, g_efr_drop;
-static SRWLOCK g_gm_lock = SRWLOCK_INIT;
-static struct { IDirect3DTexture8 *t; int l; size_t y; } g_gu;   /* (the texture being filled: its level, its row) */
-static LONGLONG g_pf_gu_max, g_pf_gu_last; static int g_pf_gu_n;   /* (since loaded: pictures put in, the longest frame of it, the last picture's) */
-static int gm_upload_(void);
+static LONGLONG g_pf_gu_max, g_pf_gu_last; static int g_pf_gu_n;   /* (since loaded: the pictures made into textures, the longest, the last) */
+static void gm_upload_(void);
 static void gm_upload(void) {
-    if (!g_gm_up && !g_gu.t) { gm_upload_(); return; }
-    LONGLONG t0 = pf_now(); int done = gm_upload_(); LONGLONG d = pf_now() - t0;
-    static LONGLONG worst;                       /* (this picture's longest frame) */
-    if (d > worst) worst = d;
-    if (d > g_pf_gu_max) g_pf_gu_max = d;
-    if (done) { g_pf_gu_n++; g_pf_gu_last = worst; worst = 0; }
+    if (!g_gm_up) { gm_upload_(); return; }
+    LONGLONG t0 = pf_now(); gm_upload_(); LONGLONG d = pf_now() - t0;
+    g_pf_gu_n++; g_pf_gu_last = d; if (d > g_pf_gu_max) g_pf_gu_max = d;
 }
-/* 1 when a picture went in (all of it) this frame */
-static int gm_upload_(void) {
+static void gm_upload_(void) {
     if (g_efr_drop) { g_efr_drop = 0; if (g_efr.n) { states_release(&g_efr.r[0].st); g_efr.n = 0; } }
-    if (!g_gm_up && !g_gu.t) return 0;
-    AcquireSRWLockExclusive(&g_gm_lock);
-    int done = 0;
+    if (!g_gm_up) return;
+    g_gm_up = 0;
+    if (g_gmj.state != GMJ_DONE) return;
     gm_job_t *j = &g_gmj;
-    if (!g_gu.t) {                               /* (a picture made: its texture) */
-        g_gm_up = 0;
-        static const D3DFORMAT F[4] = { D3DFMT_A8R8G8B8, D3DFMT_DXT1, 0, D3DFMT_DXT3 };
-        if (g_gmj.state != GMJ_DONE) goto out;
-        if (FAILED(IDirect3DDevice8_CreateTexture(g_dev, j->w, j->h, j->levels, 0, F[j->fmt], D3DPOOL_MANAGED, &g_gu.t))) {
-            g_gu.t = NULL; g_gm_failed = j->fid; goto out;   /* (the next ask says none, and lets go of it) */
+    static const D3DFORMAT F[4] = { D3DFMT_A8R8G8B8, D3DFMT_DXT1, 0, D3DFMT_DXT3 };
+    IDirect3DTexture8 *t = NULL;
+    if (SUCCEEDED(IDirect3DDevice8_CreateTexture(g_dev, j->w, j->h, j->levels, 0, F[j->fmt], D3DPOOL_MANAGED, &t))) {
+        for (int l = 0; l < j->levels; l++) {
+            D3DLOCKED_RECT lr;
+            if (FAILED(IDirect3DTexture8_LockRect(t, l, &lr, NULL, 0))) continue;
+            for (size_t y = 0; y < j->rows[l]; y++) memcpy((uint8_t *)lr.pBits + y * lr.Pitch, j->data + j->off[l] + y * j->pitch[l], j->pitch[l]);
+            IDirect3DTexture8_UnlockRect(t, l);
         }
-        g_gu.l = 0; g_gu.y = 0;
-    }
-    for (size_t left = g_gu_budget; g_gu.l < j->levels && left > 0; ) {   /* (this frame's rows: as many as the budget takes) */
-        int l = g_gu.l; D3DLOCKED_RECT lr;
-        if (FAILED(IDirect3DTexture8_LockRect(g_gu.t, l, &lr, NULL, 0))) { g_gu.l++; g_gu.y = 0; continue; }
-        for (; g_gu.y < j->rows[l] && left > 0; g_gu.y++) {
-            memcpy((uint8_t *)lr.pBits + g_gu.y * lr.Pitch, j->data + j->off[l] + g_gu.y * j->pitch[l], j->pitch[l]);
-            left = left > j->pitch[l] ? left - j->pitch[l] : 0;
-        }
-        IDirect3DTexture8_UnlockRect(g_gu.t, l);
-        if (g_gu.y >= j->rows[l]) { g_gu.l++; g_gu.y = 0; }
-    }
-    if (g_gu.l >= j->levels) {                   /* (all of it in: drawn from now) */
         if (g_gm_tex) IDirect3DTexture8_Release(g_gm_tex);
-        g_gm_tex = g_gu.t; g_gu.t = NULL; MemoryBarrier(); g_gm_tex_file = j->fid;
+        g_gm_tex = t; MemoryBarrier(); g_gm_tex_file = j->fid;
         if (g_efr.n) { states_release(&g_efr.r[0].st); g_efr.n = 0; }   /* (the frame's states again: its texture changed) */
         gm_job_wait();
-        done = 1;
-    }
-out:
-    ReleaseSRWLockExclusive(&g_gm_lock);
-    return done;
+    } else g_gm_failed = j->fid;                 /* (the next ask says none, and lets go of it) */
 }
 /* the picture of file fid (ffxi: the game's folder) as the texture drawn, kept until another's asked: 1 ready, 0 being
  * made (ask again next frame), -1 none (no such file, or not a picture read here) */
-static int xm_gm_load_(int fid);
 EXPORT int xm_gm_load(const char *ffxi, int fid) {
     if (ffxi) snprintf(g_dat_from, sizeof g_dat_from, "%s", ffxi);
     if (fid == g_gm_tex_file && g_gm_tex) return 1;
     if (!g_dev) return 0;
-    if (!TryAcquireSRWLockExclusive(&g_gm_lock)) return 0;   /* (a frame copying from the picture: ask again next frame) */
-    int r = g_gu.t ? 0 : xm_gm_load_(fid);        /* (one going in: it goes in first) */
-    ReleaseSRWLockExclusive(&g_gm_lock);
-    return r;
-}
-static int xm_gm_load_(int fid) {
     if (g_gmj.state == GMJ_RUN) return 0;        /* (one at a time: another asked meanwhile waits for it) */
     if (g_gmj.fid == fid && g_gmj.state == GMJ_FAIL) { gm_job_wait(); return -1; }
     if (g_gm_failed == fid) { g_gm_failed = 0; gm_job_wait(); return -1; }
@@ -378,36 +346,8 @@ EXPORT void xm_gm(int on, float u, float v, float k) {
     if ((on && g_gm_tex) != g_gm_on && g_efr.n) g_efr_drop = 1;   /* (let go of as it is drawn: gm_upload) */
     g_gm_on = on && g_gm_tex; g_gm_uv[0] = u; g_gm_uv[1] = v; g_gm_k = k;
 }
-/* (for tests/test_gmupload.c) picture fid read from ffxi and put in, budget bytes a frame, on device dev: 1 when every
- * level of the texture holds the picture's bytes, *frames the frames it took; 0 a mismatch, -1 no picture */
-EXPORT int xm_test_gm_upload(void *dev, const char *ffxi, int fid, int budget, int *frames) {
-    g_dev = dev; g_gu_budget = budget > 0 ? (size_t)budget : 1; *frames = 0;
-    int r;
-    for (int i = 0; (r = xm_gm_load(ffxi, fid)) == 0 && g_gmj.state == GMJ_RUN && i < 3000; i++) Sleep(2);
-    if (r < 0 || g_gmj.state != GMJ_DONE) return -1;
-    gm_job_t *j = &g_gmj;
-    size_t n = j->off[j->levels - 1] + j->rows[j->levels - 1] * j->pitch[j->levels - 1];
-    uint8_t *want = malloc(n); if (!want) return -1;
-    memcpy(want, j->data, n);
-    int lv = j->levels, rows[16], pitch[16]; size_t off[16];
-    for (int l = 0; l < lv && l < 16; l++) { rows[l] = (int)j->rows[l]; pitch[l] = (int)j->pitch[l]; off[l] = j->off[l]; }
-    while (xm_gm_load(ffxi, fid) != 1 && *frames < 100000) { gm_upload(); (*frames)++; }
-    int ok = g_gm_tex != NULL;
-    for (int l = 0; ok && l < lv && l < 16; l++) {
-        D3DLOCKED_RECT lr;
-        if (FAILED(IDirect3DTexture8_LockRect(g_gm_tex, l, &lr, NULL, D3DLOCK_READONLY))) { ok = 0; break; }
-        for (int y = 0; y < rows[l]; y++) if (memcmp((uint8_t *)lr.pBits + y * lr.Pitch, want + off[l] + (size_t)y * pitch[l], pitch[l])) { ok = 0; break; }
-        IDirect3DTexture8_UnlockRect(g_gm_tex, l);
-    }
-    free(want); g_gu_budget = 512 << 10;
-    gm_release(); g_dev = NULL;
-    return ok;
-}
 static void gm_release(void) {
-    AcquireSRWLockExclusive(&g_gm_lock);
-    if (g_gu.t) { IDirect3DTexture8_Release(g_gu.t); g_gu.t = NULL; }
     gm_job_wait();
-    ReleaseSRWLockExclusive(&g_gm_lock);
     if (g_gm_tex) { IDirect3DTexture8_Release(g_gm_tex); g_gm_tex = NULL; g_gm_tex_file = 0; }
     g_gm_on = 0;
 }

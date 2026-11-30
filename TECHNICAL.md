@@ -348,7 +348,6 @@ DLL's). Rebuild, and replay the capture with `type=<type>` to compare with the g
 | `tests\test_addon.lua` | the addon under a stand-in Ashita |
 | `tests\test_xireport.lua` | the shared report |
 | `tests\test_dat.c` | the DAT reader against the game's files |
-| `tests\test_gmupload.c` | the game's map's picture put into its texture over frames, on a real Direct3D 8 device, byte for byte |
 | `tests\test_layout.py` | the window's layout and drawing on in-game captures |
 | `tests\test_gamemap.c`, `test_native.lua`, `test_wmodule.c`, `test_windower.lua`, `lua51_check.lua` | the game's map pictures; the exports' declarations; Windower's build in its Lua; its entry; plain Lua 5.1 |
 | `ASSETS.md` | where every picture and sound comes from |
