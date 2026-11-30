@@ -98,24 +98,24 @@ The mouse wheel over the map zooms it. Every command: [docs/commands.md](docs/co
 
 ## Compared with other addons
 
-| | ximap | [Minimap plugin](https://github.com/AshitaXI/Ashita-v4beta/tree/main/docs/Minimap) (+ [minimapcontrol](https://github.com/onimitch/ffxi-ashita-minimapcontrol)) | [boussole](https://github.com/loonsies/boussole) | [FFXIDB](https://docs.windower.net/plugins/ffxidb/) |
-|---|---|---|---|---|
-| Runs on | Ashita v4, Windower 4 | Ashita | Ashita | Windower |
-| Drawn as a game window (your window type) | yes | partial: your own frame images | ? | no |
-| The game's own maps, for the maps you hold | yes | partial: can hide unknown maps | partial: its own map images | ? |
-| Replaces the compass (day, time, moon, place) | yes, optional | no | no | no |
-| Hides in menus, combat, cutscenes | yes, your choice | with minimapcontrol | ? | no |
-| Home points and survival guides, the game's icons | yes | ? | yes | no |
-| Your target marked | yes, the game's cursor | yes, the theme's picture | ? | ? |
-| Wide Scan tracking arrow | yes | ? | ? | no |
-| Big map with the A-O / 1-15 squares | yes | no | yes | no |
-| Your marker on the game's own map screen | yes | ? | no | no |
-| Monster, NPC and player dots | yes, your party in its own colour | yes | party only; others opt-in | yes |
-| In HD with an HD interface mod | yes, with xihdui (Ashita) | ? | ? | ? |
-| Settings window | Ashita; commands on Windower | yes | yes | commands |
-| Licence | MIT | bundled with Ashita | none stated | ? |
+| | ximap | [Minimap plugin](https://github.com/AshitaXI/Ashita-v4beta/tree/main/docs/Minimap) (+ [minimapcontrol](https://github.com/onimitch/ffxi-ashita-minimapcontrol)) | [FFXIDB](https://docs.windower.net/plugins/ffxidb/) |
+|---|---|---|---|
+| Runs on | Ashita v4, Windower 4 | Ashita | Windower |
+| Drawn | as a game window, in the window type you chose | its own frame, from its theme's pictures | its own frame |
+| The map | the game's own, for the maps you hold | the game's own (unknown maps can be hidden) | its own map files |
+| Replaces the compass (day, time, moon, place) | yes, optional | no | no |
+| Hides in menus, combat, cutscenes | yes, your choice | with minimapcontrol (menus, combat, events, moving, ...) | no |
+| Home points and survival guides | yes, the game's own icons | no | its own markers |
+| Your target | marked with the game's cursor | marked with its theme's picture | a line to it |
+| Wide Scan tracking arrow | yes | no | no |
+| Big map with the A-O / 1-15 squares | yes | no | no |
+| Your marker on the game's own map screen | yes | no | no |
+| Monster, NPC and player dots | yes, each in its colour; your party in its own | yes, each in its colour | yes, shown or not |
+| HD | with xihdui (Ashita), like the rest of the interface | through its theme's pictures | no (Remapster's maps too large for it) |
+| Settings | a window on Ashita; commands on Windower | a window | commands |
+| Licence | MIT | bundled with Ashita (minimapcontrol: MIT) | closed source (a Windower plugin) |
 
-The others offer what ximap doesn't: range rings and target lines (FFXIDB), and custom points (boussole).
+FFXIDB draws range rings and a line to your target, which ximap doesn't.
 
 ## Troubleshooting
 
