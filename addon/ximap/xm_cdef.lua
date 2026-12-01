@@ -39,6 +39,7 @@ cdef.text = [[
     int xm_zonetrace(const char* path, int now);
     void xm_gdip_stats(double* out);
     int xm_hd_read(void);
+    int xm_anim_read(int a, double* out, int n);
     void xm_effect_restart(void);
     void xm_view_zoom(float kz);
     void xm_zooms(float zs, float zb, float zp);

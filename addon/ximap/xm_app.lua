@@ -498,6 +498,17 @@ local function status_lines()
     out[#out + 1] = ('Window type %d (the one the game\'s windows are drawn in).'):format(st.type or 1);
     local mn = control.menu_name() or '';          -- (the game's window in front, by its name: what a rule would follow)
     out[#out + 1] = mn ~= '' and ('The game\'s window in front: %s.'):format(mn) or 'No game window in front.';
+    -- (the game's two animations as learned from its draws: their frames in the order it shows them, a frame's time)
+    for a, name in ipairs({ 'The menu cursor', 'The tracking arrow' }) do
+        local o = B.anim;
+        if (o ~= nil and lib.xm_anim_read ~= nil) then
+            lib.xm_anim_read(a - 1, o, 26);
+            local fr = {};
+            for i = 0, o[0] - 1 do fr[#fr + 1] = ('%d,%d-%d,%d'):format(o[2 + i * 4], o[3 + i * 4], o[4 + i * 4], o[5 + i * 4]); end
+            out[#out + 1] = ('%s: %d of its 6 frames seen, in the order shown%s%s.'):format(name, o[0], #fr > 0 and (': ' .. table.concat(fr, ' ')) or '',
+                o[1] > 0 and ('; %.0f ms a frame'):format(o[1]) or '; its frame time not learned yet');
+        end
+    end
     if (hidden.why ~= nil) then
         out[#out + 1] = hidden.since ~= nil and ('Hidden now (%.1f s) by %s.'):format(os.clock() - hidden.since, hidden.why)
             or ('Last hidden %d s ago, for %.1f s, by %s.'):format(os.time() - (hidden.at or os.time()), hidden.long or 0, hidden.why);
@@ -680,7 +691,7 @@ function app.load()
     H.start(lib);                                -- (the game's memory read through it)
     B = { status = H.buf('d', 16), placed = H.buf('d', 4), effect = H.buf('d', 10), gdip = H.buf('d', 3), xihdui = H.buf('c', 24),
           sound = H.buf('d', 7), gm = H.buf('d', 13), ed_uv = H.buf('f', 1024), ed_kind = H.buf('i', 512), trust_uv = H.buf('f', 34),
-          prof = H.buf('d', 8), sheets = H.buf('i', 1) };
+          prof = H.buf('d', 8), sheets = H.buf('i', 1), anim = H.buf('d', 26) };
     -- the window's pieces, from the game's own files (read-only)
     st.ffxi = game_dir();
     local sh = B.sheets;

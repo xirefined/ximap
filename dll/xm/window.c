@@ -25,6 +25,18 @@ static void anim_note(int a, const vtx_t *q) {
         m->dur = m->dur > 0 ? m->dur * 0.8f + dt * 0.2f : dt;
     m->cur = k; m->changed = now;
 }
+/* (for /xm status) animation a (0 the menu cursor, 1 the tracking arrow), as learned: out[0] frames seen (0..6), [1] a
+ * frame's time (ms; 0 not learned yet), [2..25] the frames' rectangles in the order the game shows them (texels on its
+ * 64x64 sheet: x0, y0, x1, y1). Returns how many it has (26) */
+EXPORT int xm_anim_read(int a, double *out, int n) {
+    double o[26] = { 0 };
+    if (a < 0 || a > 1) return 0;
+    const anim_t *m = &g_anim[a];
+    o[0] = m->n; o[1] = m->dur;
+    for (int i = 0; i < m->n; i++) for (int j = 0; j < 4; j++) o[2 + i * 4 + j] = m->r[i][j];
+    for (int i = 0; i < n && i < 26; i++) out[i] = o[i];
+    return 26;
+}
 /* the frame to show now (texels on the sheet) */
 static void anim_rect(int a, float r[4]) {
     const anim_t *m = &g_anim[a];
