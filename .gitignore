@@ -7,5 +7,6 @@ __pycache__/
 # this machine's settings (XM_ASHITA, XM_FFXI, XM_CAPTURES), and release packages
 local.env
 build/
-.claude/
+.claude/*
+!.claude/settings.json
 *.a
