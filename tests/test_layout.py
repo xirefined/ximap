@@ -294,6 +294,20 @@ def main():
             t = [thick(lambda d: (X + d, b)), thick(lambda d: (X + S + d, b)), thick(lambda d: (a, Y + d)), thick(lambda d: (a, Y + S + d))]
             check('the border with xihdui, %s: as thick left, right, top, bottom' % ' '.join(o), min(t) > 0.2 and max(t) - min(t) < 0.22, str(t))
 
+    def point_red():
+        # my point's arrowhead red with xihdui's pack, whichever way the pack holds it: in the tracking arrow's sheet, or
+        # (xihdui's Wide Scan frames made for their blue tint) in the extra that follows it, the point's own picture. Read
+        # from the primary when the pack has the extra, it came out a pale wash. XM_HDPACK: another pack to try (a work copy's)
+        pack = os.environ.get('XM_HDPACK') or os.path.join(H, 'xh_textures.bin')
+        if not os.path.exists(pack): return
+        L = run(dll, cap, ['x=400', 'y=150', 'size=95', 'pad=8', 'frame=0', 'zone=Test', 'empty=0,0,0', 'hdpack=' + pack], 'point')
+        if not L: check('my point with xihdui\'s pack: drawn', False); return
+        X, Y, S = L['map']; cx, cy = X + S / 2, Y + S / 2
+        best = max((pixel(L, cx + 4 + i * 0.25, cy + j * 0.25) for i in range(24) for j in range(-6, 7)), key=lambda q: q[2] - q[1])
+        m = re.search(r'HDREAD ([0-9a-f]+)', L['out']); extra = bool(m and int(m.group(1), 16) >> 30 & 1)
+        check('my point\'s arrowhead red with xihdui\'s pack (%s)' % ('its own picture, the extra' if extra else 'the sheet\'s cell'),
+              best[2] - best[1] > 80, 'reddest (b, g, r) %s' % (best,))
+
     def vignette_xihdui():
         # with xihdui and the window see-through, the vignette darkens the map only (0.31.0: xihdui took its square's top 12
         # texels higher, a dark band between the zone's name and the map): the replay with it against the one without, from
@@ -473,7 +487,7 @@ def main():
     groups([plain, title_room, pads, nobuttons, noline, text, zone, zone_pads, rectangle, side_pads, corners, frame, window_effect,
             effect_replace, xh_state, replace]
            + ([with_xihdui([HD], 'xihdui loaded first'), with_xihdui([HD, 'xihduiafter'], 'xihdui loaded after'),
-               with_xihdui([HD, 'xihduiafter', 'restack'], 'xihdui loaded after, ximap back above it'), xh_line, xh_first, empty_xihdui, border_even, vignette_xihdui] if hd else [])
+               with_xihdui([HD, 'xihduiafter', 'restack'], 'xihdui loaded after, ximap back above it'), xh_line, xh_first, empty_xihdui, border_even, vignette_xihdui, point_red] if hd else [])
            + [empty, empty_effect, empty_reload, onscreen, far_zoom, nobig, zoning, chat, zoomlag] + [churn(o, w) for o, w in (('churn=30', (6, 0)), ('churnstay=20', (26, 20)), ('churnproto=20', (6, 0)))]
            + ([each(d) for d in all_captures()[:30]] if len(sys.argv) <= 2 else []))
 

@@ -16,6 +16,11 @@ static const int SH_DP[DAT_SHEETS] = { DP_TITLE, DP_ROUND, DP_FONT, DP_CURSOR, D
  * rows or blocks). The marker sheets, the orbs, the tracking arrow and the days' balls (xihdui's "parts": the window's
  * bottom row is in the canvas, but xihdui's own swap did not reach it); the same layout, larger */
 static IDirect3DTexture8 *g_hdt[DAT_SHEETS];
+/* (the tracking arrow's sheet holds my point too, in its bottom-left cell, tinted red; the arrow's frames are tinted blue.
+ * xihdui's pack may follow the sheet's picture with an extra (text set 102), the same hash: the red point's own picture,
+ * the rest clear, for that cell's draws; the primary then holds frames made for the blue tint) */
+#define HD_EXTRA 102
+static IDirect3DTexture8 *g_hd_point;
 static IDirect3DTexture8 *g_elt[8];          /* the weather's icons (ours, from the DAT) */
 static char g_hdpack[MAX_PATH]; static int g_hd_read;
 static ULONGLONG g_hd_stamp[2];              /* (the pack's size and time written, as read: rebuilt, read again) */
@@ -34,7 +39,10 @@ EXPORT void xm_hd_pack(const char *path) {
     }
     snprintf(g_hdpack, sizeof g_hdpack, "%s", path ? path : ""); g_hd_read = 0;   /* (read at the next frame) */
 }
-static void hd_release(void) { for (int i = 0; i < DAT_SHEETS; i++) if (g_hdt[i]) { IDirect3DTexture8_Release(g_hdt[i]); g_hdt[i] = NULL; } }
+static void hd_release(void) {
+    for (int i = 0; i < DAT_SHEETS; i++) if (g_hdt[i]) { IDirect3DTexture8_Release(g_hdt[i]); g_hdt[i] = NULL; }
+    if (g_hd_point) { IDirect3DTexture8_Release(g_hd_point); g_hd_point = NULL; }
+}
 static void hd_load(void) {
     if (g_hd_read) return;
     g_hd_read = 1; hd_release(); hd_stamp(g_hd_stamp);
@@ -51,13 +59,17 @@ static void hd_load(void) {
         if (!b[0] || !b[1] || b[0] > 8192 || b[1] > 8192 || lv < 1 || lv > 14) break;
         long bytes = 0;
         for (int l = 0; l < lv; l++) { uint32_t lw = b[0] >> l ? b[0] >> l : 1, lh = b[1] >> l ? b[1] >> l : 1; bytes += dxt ? (long)(lw / 4) * (lh / 4) * 16 : (long)lw * lh * 4; }
-        int s = -1;
-        (void)kind;                              /* (an entry's faded copy or extra comes after it, the same texture's: the
-                                                    first is the one, as xihdui reads the pack; nothing in an entry says) */
+        int s = -1, point = 0;
+        /* (an entry's faded copy or extra comes after it, the same texture's: the first is the one, as xihdui reads the
+         * pack; only the tracking arrow's extra is kept too, as my point's picture) */
         for (unsigned k = 0; k < sizeof WANT / sizeof *WANT; k++) {
             int i = WANT[k]; const datpiece_t *p = &g_sheet_dat[i];
             DWORD fmt = DP_SIZE[SH_DP[i]].dxt == 1 ? 0x31545844u : 0x33545844u;
             if (p->blocks && !g_hdt[i] && p->hash == h && a[0] == (uint32_t)DP_SIZE[SH_DP[i]].w && a[1] == (uint32_t)DP_SIZE[SH_DP[i]].h && a[2] == fmt) s = i;
+        }
+        {
+            const int ai = T_ARROW - T_TITLE; const datpiece_t *p = &g_sheet_dat[ai];
+            if (s < 0 && kind == HD_EXTRA && g_hdt[ai] && !g_hd_point && p->blocks && p->hash == h) { s = ai; point = 1; }
         }
         if (s < 0) { if (fseek(f, bytes, SEEK_CUR)) break; continue; }
         IDirect3DTexture8 *t = NULL;
@@ -71,7 +83,7 @@ static void hd_load(void) {
             IDirect3DTexture8_UnlockRect(t, l);
         }
         if (!ok) { IDirect3DTexture8_Release(t); break; }
-        g_hdt[s] = t;
+        if (point) g_hd_point = t; else g_hdt[s] = t;
     }
     fclose(f);
 }
@@ -81,7 +93,9 @@ static IDirect3DBaseTexture8 *tex_hd(int ti) {
     return i >= 0 && i < DAT_SHEETS && g_hdt[i] ? (IDirect3DBaseTexture8 *)g_hdt[i] : g_t[ti];
 }
 /* (for the tests) how many of xihdui's HD pictures were read: bits by sheet */
-EXPORT int xm_hd_read(void) { int m = 0; for (int i = 0; i < DAT_SHEETS; i++) if (g_hdt[i]) m |= 1 << i; return m; }
+EXPORT int xm_hd_read(void) { int m = 0; for (int i = 0; i < DAT_SHEETS; i++) if (g_hdt[i]) m |= 1 << i; return m | (g_hd_point ? 1 << 30 : 0); }
+/* my point's picture: xihdui's extra for it if its pack has one, else the tracking arrow's sheet as drawn */
+static IDirect3DBaseTexture8 *tex_point(void) { return g_hd_point ? (IDirect3DBaseTexture8 *)g_hd_point : tex_hd(T_ARROW); }
 static int g_type;                           /* the window type drawn (0..7: types 1..8) */
 static int g_made;                           /* the textures are made (or were tried) */
 static uint32_t *g_bgpx[DAT_TYPES];          /* the eight backgrounds, decoded (A8R8G8B8) */

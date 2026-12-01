@@ -1,0 +1,1 @@
+- With xihdui, your arrow on ximap's own map is drawn from xihdui's own picture of it when xihdui's textures have one, so xihdui can draw the Wide Scan tracking arrow's frames for their blue without darkening your red arrow.

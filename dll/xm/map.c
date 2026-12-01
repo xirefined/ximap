@@ -269,7 +269,7 @@ static void draw_player(float X, float Y, float dx, float dy, float a, float len
     float cx = X + dx * 10.5f * k, cy = Y + dy * 10.5f * k;
     float q[4][2] = { { cx - rx * w - dx * h, cy - ry * w - dy * h }, { cx + rx * w - dx * h, cy + ry * w - dy * h },
                       { cx - rx * w + dx * h, cy - ry * w + dy * h }, { cx + rx * w + dx * h, cy + ry * w + dy * h } };
-    IDirect3DBaseTexture8 *at = tex_hd(T_ARROW);
+    IDirect3DBaseTexture8 *at = tex_point();   /* (xihdui's own picture of my point, if it has one: textures.c) */
     float ia = cell_inset(at, 20 / 64.0f, 2 * w);
     put_quad(at, q, 1 / 64.0f + ia, 41 / 64.0f + ia, 21 / 64.0f - ia, 1.0f - ia, ca | 0x803141);
     /* (the ball after the arrow: from its own picture, its margin drawn round it (see ballx); else from the sheet) */
