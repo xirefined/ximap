@@ -302,13 +302,15 @@ static volatile int g_gm_up, g_gm_failed, g_efr_drop;
 static SRWLOCK g_gm_lock = SRWLOCK_INIT;
 static struct { IDirect3DTexture8 *t; int l; size_t y; } g_gu;   /* (the texture being filled: its level, its row) */
 static LONGLONG g_pf_gu_max, g_pf_gu_last; static int g_pf_gu_n;   /* (since loaded: pictures put in, the longest frame of it, the last picture's) */
+static LONGLONG g_gu_ph[3], g_pf_gu_ph[3];   /* (this frame's, and the longest frame's: making the texture, copying, swapping it in) */
 static int gm_upload_(void);
 static void gm_upload(void) {
     if (!g_gm_up && !g_gu.t) { gm_upload_(); return; }
+    g_gu_ph[0] = g_gu_ph[1] = g_gu_ph[2] = 0;
     LONGLONG t0 = pf_now(); int done = gm_upload_(); LONGLONG d = pf_now() - t0;
     static LONGLONG worst;                       /* (this picture's longest frame) */
     if (d > worst) worst = d;
-    if (d > g_pf_gu_max) g_pf_gu_max = d;
+    if (d > g_pf_gu_max) { g_pf_gu_max = d; for (int i = 0; i < 3; i++) g_pf_gu_ph[i] = g_gu_ph[i]; }
     if (done) { g_pf_gu_n++; g_pf_gu_last = worst; worst = 0; }
 }
 /* 1 when a picture went in (all of it) this frame */
@@ -322,11 +324,13 @@ static int gm_upload_(void) {
         g_gm_up = 0;
         static const D3DFORMAT F[4] = { D3DFMT_A8R8G8B8, D3DFMT_DXT1, 0, D3DFMT_DXT3 };
         if (g_gmj.state != GMJ_DONE) goto out;
-        if (FAILED(IDirect3DDevice8_CreateTexture(g_dev, j->w, j->h, j->levels, 0, F[j->fmt], D3DPOOL_MANAGED, &g_gu.t))) {
-            g_gu.t = NULL; g_gm_failed = j->fid; goto out;   /* (the next ask says none, and lets go of it) */
-        }
+        LONGLONG c0 = pf_now();
+        HRESULT hr = IDirect3DDevice8_CreateTexture(g_dev, j->w, j->h, j->levels, 0, F[j->fmt], D3DPOOL_MANAGED, &g_gu.t);
+        g_gu_ph[0] = pf_now() - c0;
+        if (FAILED(hr)) { g_gu.t = NULL; g_gm_failed = j->fid; goto out; }   /* (the next ask says none, and lets go of it) */
         g_gu.l = 0; g_gu.y = 0;
     }
+    LONGLONG c1 = pf_now();
     for (size_t left = g_gu_budget; g_gu.l < j->levels && left > 0; ) {   /* (this frame's rows: as many as the budget takes) */
         int l = g_gu.l; D3DLOCKED_RECT lr;
         if (FAILED(IDirect3DTexture8_LockRect(g_gu.t, l, &lr, NULL, 0))) { g_gu.l++; g_gu.y = 0; continue; }
@@ -337,12 +341,13 @@ static int gm_upload_(void) {
         IDirect3DTexture8_UnlockRect(g_gu.t, l);
         if (g_gu.y >= j->rows[l]) { g_gu.l++; g_gu.y = 0; }
     }
+    LONGLONG c2 = pf_now(); g_gu_ph[1] = c2 - c1;
     if (g_gu.l >= j->levels) {                   /* (all of it in: drawn from now) */
         if (g_gm_tex) IDirect3DTexture8_Release(g_gm_tex);
         g_gm_tex = g_gu.t; g_gu.t = NULL; MemoryBarrier(); g_gm_tex_file = j->fid;
         if (g_efr.n) { states_release(&g_efr.r[0].st); g_efr.n = 0; }   /* (the frame's states again: its texture changed) */
         gm_job_wait();
-        done = 1;
+        done = 1; g_gu_ph[2] = pf_now() - c2;
     }
 out:
     ReleaseSRWLockExclusive(&g_gm_lock);

@@ -217,14 +217,15 @@ EXPORT void xm_test_effect(float n) { g_eff_n = n; g_eff_frozen = 1; }
 EXPORT void xm_prof(int on) { g_pf_total = g_pf_next = g_pf_ours = g_pf_mark = g_pf_max = g_pf_frames = g_pf_calls = 0; g_prof = on; }
 /* [0] frames, [1] our time a frame (microseconds, average), [2] the worst frame's, [3] drawing the window and map a
  * frame (of [1]), [4] calls through our hooks a frame; since loaded (profile or not): [5] the game's map's pictures made into
- * textures (each in one frame: gamemap.h's gm_upload), [6] the longest of them, [7] the last (microseconds) */
+ * textures (each over a few frames: gamemap.h's gm_upload), [6] the longest of those frames, [7] the last picture's longest
+ * (microseconds); [8] to [10] the longest frame's parts: making the texture, copying into it, swapping it in */
 EXPORT int xm_prof_read(double *out, int n) {
     LARGE_INTEGER f; QueryPerformanceFrequency(&f);
     double us = 1e6 / (double)f.QuadPart, fr = g_pf_frames > 0 ? (double)g_pf_frames : 1;
-    double o[8] = { (double)g_pf_frames, (g_pf_total - g_pf_next) * us / fr, g_pf_max * us, g_pf_ours * us / fr, g_pf_calls / fr,
-                    (double)g_pf_gu_n, g_pf_gu_max * us, g_pf_gu_last * us };
-    for (int i = 0; i < n && i < 8; i++) out[i] = o[i];
-    return 8;
+    double o[11] = { (double)g_pf_frames, (g_pf_total - g_pf_next) * us / fr, g_pf_max * us, g_pf_ours * us / fr, g_pf_calls / fr,
+                    (double)g_pf_gu_n, g_pf_gu_max * us, g_pf_gu_last * us, g_pf_gu_ph[0] * us, g_pf_gu_ph[1] * us, g_pf_gu_ph[2] * us };
+    for (int i = 0; i < n && i < 11; i++) out[i] = o[i];
+    return 11;
 }
 /* the window's own opacity (0..1: its background, frame and title; 0 none), apart from the map, buttons and text */
 EXPORT void xm_window_alpha(float a) { g_win_k = a < 0 ? 0 : a > 1 ? 1 : a; }

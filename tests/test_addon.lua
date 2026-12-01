@@ -119,7 +119,7 @@ ffi.load = function () return {
     xm_effect_info = function (o, n) o[0] = 50; o[1] = 1; o[2] = 1; o[3] = 1; o[4] = 1; if n > 5 then o[5] = 2; o[6] = 240; o[7] = 50; o[8] = 50; o[9] = 1234 end return 10 end,
     xm_xh_version = function (o, n) ffi.copy(o, '0.12.3'); return 6 end,
     xm_anim_read = function (a, o, n) o[0] = 6; o[1] = 66; for i = 2, 25 do o[i] = i end return 26 end,
-    xm_prof_read = function (o, n) o[0] = 600; o[1] = 800; o[2] = 1500; o[3] = 300; o[4] = 2700; if n >= 8 then o[5] = 3; o[6] = 40000; o[7] = 2500 end return 8 end,
+    xm_prof_read = function (o, n) o[0] = 600; o[1] = 800; o[2] = 1500; o[3] = 300; o[4] = 2700; if n >= 8 then o[5] = 3; o[6] = 40000; o[7] = 2500 end if n >= 11 then o[8] = 30000; o[9] = 9000; o[10] = 1000 end return 11 end,
     xm_effect = function (on, want) effect_sent = { on, want } end,
     xm_effect_step = function () return effect_step end,
     xm_replace = function (on, snap) cfg.replace = on; cfg.snap = snap end,
@@ -498,6 +498,7 @@ do                                               -- /xm perf: ten seconds measur
     print = rp
     check('/xm perf: the DLL\'s and the addon\'s time a frame said, the profile off again', prof_on == 0 and all:find('the DLL 800 us a frame', 1, true) ~= nil and all:find('the addon', 1, true) ~= nil)
     check("... and the longest frame making the game's map's picture into its texture", all:find('since loaded: 3, the longest 40.0 ms, the last 2.5 ms', 1, true) ~= nil)
+    check("... and that frame's parts", all:find('making the texture 30.0 ms, copying 9.0 ms, swapping it in 1.0 ms', 1, true) ~= nil)
 end
 events.command({ command = '/xm zone on', blocked = false }); events.d3d_present()
 check('/xm zone on: the zone\'s name sent', zone_sent == 'Mhaura')

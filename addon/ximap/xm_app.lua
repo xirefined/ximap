@@ -467,10 +467,10 @@ local function game_sound() return H.game_sound(); end
 
 local hidden = {};                               -- (the last time it went: since, why, how long, when it came back)
 -- (the DLL's profile read: [5] to [7], the game's map's pictures made into textures since loaded, each over a few frames:
--- the longest of those frames, and the last picture's longest)
+-- the longest of those frames, and the last picture's longest; [8] to [10] the longest frame's parts)
 local function uploads(o)
     if (o[5] <= 0) then return 'No map picture made into its texture yet.'; end
-    return ('The game\'s map\'s pictures made into textures since loaded: %d, the longest %.1f ms, the last %.1f ms (the longest frame of it; each goes in over a few frames).'):format(o[5], o[6] / 1000, o[7] / 1000);
+    return ('The game\'s map\'s pictures made into textures since loaded: %d, the longest %.1f ms, the last %.1f ms (the longest frame of it; each goes in over a few frames). The longest: making the texture %.1f ms, copying %.1f ms, swapping it in %.1f ms.'):format(o[5], o[6] / 1000, o[7] / 1000, o[8] / 1000, o[9] / 1000, o[10] / 1000);
 end
 local function status_lines()
     local out = {};
@@ -497,7 +497,7 @@ local function status_lines()
     elseif (st.empty) then
         out[#out + 1] = s.game_map == false and 'The game\'s own map: off.' or 'The game\'s own map: none here, or you do not hold it: the grid instead.';
     end
-    if (B.prof ~= nil) then lib.xm_prof_read(B.prof, 8); out[#out + 1] = uploads(B.prof); end
+    if (B.prof ~= nil) then lib.xm_prof_read(B.prof, 11); out[#out + 1] = uploads(B.prof); end
     out[#out + 1] = ('Window type %d (the one the game\'s windows are drawn in).'):format(st.type or 1);
     local mn = control.menu_name() or '';          -- (the game's window in front, by its name: what a rule would follow)
     out[#out + 1] = mn ~= '' and ('The game\'s window in front: %s.'):format(mn) or 'No game window in front.';
@@ -694,7 +694,7 @@ function app.load()
     H.start(lib);                                -- (the game's memory read through it)
     B = { status = H.buf('d', 16), placed = H.buf('d', 4), effect = H.buf('d', 10), gdip = H.buf('d', 3), xihdui = H.buf('c', 24),
           sound = H.buf('d', 7), gm = H.buf('d', 13), ed_uv = H.buf('f', 1024), ed_kind = H.buf('i', 512), trust_uv = H.buf('f', 34),
-          prof = H.buf('d', 8), sheets = H.buf('i', 1), anim = H.buf('d', 26) };
+          prof = H.buf('d', 11), sheets = H.buf('i', 1), anim = H.buf('d', 26) };
     -- the window's pieces, from the game's own files (read-only)
     st.ffxi = game_dir();
     local sh = B.sheets;
@@ -771,7 +771,7 @@ function app.present()
     local t0 = H.clock(); present(); local d = (H.clock() - t0) * 1e6;   -- (microseconds)
     perf.lua = perf.lua + d; perf.n = perf.n + 1; if (d > perf.max) then perf.max = d; end
     if (os.clock() - perf.t0 < 10) then return; end
-    local o = B.prof; lib.xm_prof_read(o, 8); lib.xm_prof(0);
+    local o = B.prof; lib.xm_prof_read(o, 11); lib.xm_prof(0);
     local us = 1;
     say(('Over %d frames: the DLL %.0f us a frame (worst %.0f; drawing the window and map %.0f), %.0f calls through its hooks a frame; the addon %.0f us a frame (worst %.0f).')
         :format(o[0], o[1], o[2], o[3], o[4], perf.lua * us / math.max(perf.n, 1), perf.max * us));
