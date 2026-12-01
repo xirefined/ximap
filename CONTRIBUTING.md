@@ -20,9 +20,11 @@ form there too.
 
 - **The addon** is Lua: edit it in Ashita's folder or copy it there, then `/addon reload ximap`.
 - **The DLL:** `bash dll/build.sh 0.0.0` on Linux or WSL (needs gcc-mingw-w64-i686). TECHNICAL.md says what else a full build takes.
-- **Tests:** `bash tests/run.sh` (LuaJIT). GitHub runs them and the DLL build on every pull request.
-- A pull request says what it fixes or does better and how it was checked, and adds its lines at the end of `## Unreleased` in
-  CHANGELOG.md (at the top; right after a release there is none, so add the heading). Releases are made by the maintainer now and then ([how](TECHNICAL.md#versions-and-releases)).
+- **Tests:** `bash tools/ci.sh` (LuaJIT, MinGW, Python: the Lua tests, the DLL build and the rest that needs no game).
+  GitHub runs it on every pull request.
+- A pull request says what it fixes or does better and how it was checked, and describes it in a small file of its own,
+  `changes/<name>.md` ([how](changes/README.md)). Leave CHANGELOG.md and the version alone: a release writes them, and
+  a pull request that touches either is refused. Releases are made by the maintainer now and then ([how](TECHNICAL.md#versions-and-releases)).
 - AI-written code is accepted if it is stated
   and has been run.
 

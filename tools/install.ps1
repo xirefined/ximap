@@ -1,12 +1,14 @@
 # Builds ximap (the DLL and the replay tool, in WSL with MinGW), runs its tests, and copies the addon into
 # Ashita's addons folder (a folder of its own: ashita\addons\ximap). Loading it is your step:
 #   /addon load ximap      (instead of minimapcontrol; before or after xihdui)
-#   .\tools\install.ps1 [-Ashita <ashita folder>] [-NoBuild]
+#   .\tools\install.ps1 [-Ashita <ashita folder>] [-NoBuild] [-Version 0.31.0.7]
 #   .\tools\install.ps1 -Windower <Windower folder>   Windower's build only (add -Ashita for both): Windower\addons\ximap,
 #                                                    the files windower\MANIFEST lists; //lua load ximap
+# The build's version is this checkout's (tools\xiver.py build: the release, or between releases the release and a
+# fourth number from git, never committed), or -Version's: it names the DLL and goes into the entries it installs.
 # The Ashita folder defaults to XM_ASHITA, from the environment or local.env (beside README.md; not committed). The
 # game's folder (for the DAT test) is XM_FFXI there, or else the SquareEnix\FINAL FANTASY XI beside Ashita's.
-param([string]$Ashita = $env:XM_ASHITA, [string]$Windower = '', [switch]$NoBuild)
+param([string]$Ashita = $env:XM_ASHITA, [string]$Windower = '', [switch]$NoBuild, [string]$Version = '')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $local = Join-Path $root 'local.env'
@@ -20,7 +22,14 @@ if (Test-Path $local) {                          # (KEY=value lines; the environ
 if (-not $Ashita) { $Ashita = $env:XM_ASHITA }
 if (-not $Ashita) { throw 'no Ashita folder: pass -Ashita <folder>, or set XM_ASHITA (in local.env or the environment)' }
 $env:XM_ASHITA = $Ashita                         # (for the tests: the captures they replay are under it)
-$version = (Select-String -Path "$root\addon\ximap\ximap.lua" -Pattern "addon.version\s*=\s*'([^']+)'").Matches[0].Groups[1].Value
+if (-not $Version) {                             # (this checkout's build: each test build's DLL has a name of its own)
+    $Version = "$(python -I "$root\tools\xiver.py" build)".Trim()
+    if ($LASTEXITCODE -or -not $Version) { throw 'tools\xiver.py build failed' }
+}
+function Set-Stamp([string]$entry) {             # (the installed entry's version: this build's, the repo's own untouched)
+    python -I "$root\tools\xiver.py" stamp $version $entry
+    if ($LASTEXITCODE) { throw "tools\xiver.py stamp failed on $entry" }
+}
 if (-not $NoBuild) {
     wsl -e bash -lc "cd '$(wsl -e wslpath -a ($root -replace '\\', '/'))/dll' && bash build.sh $version"
     if ($LASTEXITCODE) { throw 'build failed' }
@@ -68,6 +77,7 @@ if ($Windower -eq '' -or $PSBoundParameters.ContainsKey('Ashita')) {
     New-Item -ItemType Directory -Force -Path $dest | Out-Null
     Copy-Item "$root\addon\ximap\*.lua", "$root\addon\ximap\LICENSE-minimapcontrol.txt" $dest -Force
     Copy-Item "$root\dll\ximap-$version.dll" $dest -Force
+    Set-Stamp (Join-Path $dest 'ximap.lua')
     "ximap $version installed in $dest"
 }
 if ($Windower -ne '') {                          # (Windower's: the files windower\MANIFEST lists, its DLL by version)
@@ -76,5 +86,6 @@ if ($Windower -ne '') {                          # (Windower's: the files window
     foreach ($p in Get-Content "$root\windower\MANIFEST") {
         if ($p.Trim() -ne '') { Copy-Item (Join-Path $root ($p.Trim() -replace '\{ver\}', $version)) $dest -Force }
     }
+    Set-Stamp (Join-Path $dest 'ximap.lua')
     "ximap $version (Windower) installed in $dest"
 }

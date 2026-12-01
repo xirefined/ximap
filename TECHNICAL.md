@@ -263,26 +263,46 @@ The Ashita folder is needed either way (`-Ashita` or `XM_ASHITA`): the tests use
 
 ### Versions and releases
 
-Changes land on main one at a time, each tested; players get them in releases, made when the maintainer decides.
+Changes land on main one at a time, each tested; players get them in releases, made when the maintainer decides, on
+GitHub, from main.
 
-- **A release** is three numbers (0.31.0). **A build between releases** is the last release and a fourth number that
-  each change on main raises (0.30.14.1, 0.30.14.2), set in both loaders' entries (`addon.version`,
-  `_addon.version`). Every build's DLL has its own name, since a running game keeps a DLL of the same name loaded, and
-  the addon removes the other versions' and builds' DLLs from its folder when it loads. The update check compares the
-  numbers, so a build is never told a release is out unless a newer one is.
-- **Between releases**, each change adds its lines at the end of `## Unreleased`, at the top of CHANGELOG.md (after
-  a release there is none: the first change adds the heading above the last release's section):
-  what it does for a player; lines only contributors care about start `- For contributors:`.
-- **Making a release:** `bash tools/release.sh --release` (in WSL; `--minor`, `--major` or `--version X`) on a clean
-  main. It stops if `## Unreleased` is empty, renames it `## X (date)`, sets X in both entries, runs the Lua tests and
-  the build, commits `X: release` and tags `vX` locally. Publishing is the maintainer's: push main, then the tag on its
-  own (`git push origin vX`; GitHub starts no workflow when more than three tags are pushed at once).
-- **The GitHub release** comes from the pushed tag: `.github/workflows/release.yml` (the same in every xirefined repo)
-  runs on GitHub's Ubuntu runner, runs `tools/release.sh` (packing, below), checks every zip is version X's, writes
-  `SHA256SUMS.txt`, and creates the release "ximap X": its notes the `## X (date)` section of CHANGELOG.md and the
-  SHA-256s, the zips and `SHA256SUMS.txt` attached; a pre-release while the workflow's `PRERELEASE` is `'true'`.
+- **The version in the repo is always a release's** (0.31.0): the last one, until the next is made. Only a release
+  sets it, in both loaders' entries (`addon.version`, `_addon.version`); no change and no pull request touches them or
+  CHANGELOG.md.
+- **A build between releases** is the last release and a fourth number: how many commits along main's line the build
+  is from that release (0.31.0.7). It is worked out from git when you build (`python tools/xiver.py build`), never
+  committed: `tools/install.ps1` builds the DLL with it in its name (`-Version` to name it otherwise) and writes it into
+  the entries it installs. Every build's DLL has its own name, since a running game keeps a DLL of the same name
+  loaded, and the addon removes the other versions' and builds' DLLs from its folder when it loads. The update check
+  compares the numbers (0.31.0 < 0.31.0.7 < 0.31.1), so a build is never told a release is out unless a newer one is.
+- **Between releases**, each change says what it does for a player in a file of its own, `changes/<name>.md`
+  ([changes/README.md](changes/README.md)); lines only contributors care about start `- For contributors: `. Two
+  changes never touch the same file. `python tools/xiver.py pending` lists what the next release would hold.
+- **Checks:** `.github/workflows/checks.yml` runs on every push to main and every pull request: `tools/ci.sh` (what
+  needs no game: the DLL build, the Lua tests, the Python, nothing that must not be shared), `tools/xiver.py check`
+  (the version and the change files follow these rules) and, on a pull request, `tools/xiver.py pr` (it leaves the
+  version and CHANGELOG.md alone).
+- **Making a release:** on GitHub, Actions, **prepare release**, Run workflow on main: patch (0.31.0 to 0.31.1), minor
+  (0.32.0), major (1.0.0), or an exact version; "dry run" makes and tests it without pushing anything.
+  `.github/workflows/prepare-release.yml` gathers the change files into CHANGELOG.md as `## X (date)`, in the order
+  they came onto main, and deletes them, sets X in both entries (`tools/xiver.py release`), runs `tools/ci.sh` and
+  `tools/release.sh` on that, commits `X: release`, tags `vX`, and pushes both at once (nothing is pushed if main moved
+  on meanwhile: run it again). Pull main afterwards: the release commit is GitHub's. If main is protected so that
+  GitHub Actions may not push to it: a repository secret `RELEASE_TOKEN` (a token that may), or let GitHub Actions
+  bypass the rule.
+- **The GitHub release** follows: `.github/workflows/release.yml` packs the zips from the tag with `tools/release.sh`
+  on GitHub's Ubuntu runner, checks every zip is version X's, writes `SHA256SUMS.txt`, and creates the release
+  "ximap X": its notes the `## X (date)` section of CHANGELOG.md and the SHA-256s, the zips and `SHA256SUMS.txt`
+  attached; a pre-release while the workflow's `PRERELEASE` is `'true'`. A run that failed after the tag was pushed:
+  Actions, **release**, Run workflow with the tag (a tag already released is left alone).
+- **A fix for a released version** that can't wait: a branch from its tag, the fix and its `changes/` file, then
+  `python tools/xiver.py release X` there, a commit `X: release` and its tag `vX`, the tag pushed on its own
+  (`release.yml` publishes it), and the branch merged back into main.
 - **Packing:** `bash tools/release.sh` (in WSL) packs `build/release/ximap-<version>.zip` (Ashita) and
-  `ximap-<version>-windower.zip`. It refuses a build's version and lines left under `## Unreleased`.
+  `ximap-<version>-windower.zip`. It packs only a release as made (`tools/xiver.py packable`: nothing waiting in
+  `changes/`, the changelog's newest section the version's).
+- The three workflows and `tools/xiver.py` (with `tools/test_xiver.py`) are the same files in every xirefined repo:
+  changed in xihdui, copied by its `tools/suite.py sync`.
 
 ## Testing without the game
 
@@ -355,9 +375,12 @@ DLL's). Rebuild, and replay the capture with `type=<type>` to compare with the g
 | `addon\ximap\` | the addon: `ximap.lua` (Ashita's entry), `xm_app.lua` (the shared logic: settings, each frame, commands), `xm_host_ashita.lua` (Ashita's side), `xm_game.lua`, `xm_mem.lua`, `xm_bytes.lua`, `xm_cdef.lua` (the game, its memory, packets, the DLL's exports), `xm_gamemap.lua` (the game's own map), `xm_ui.lua` (settings window), `xm_control.lua` (when the map shows: minimapcontrol's rules), `xm_buttons.lua` (the zoom buttons: mouse and controller), `xm_track.lua` (the tracked target), `xm_plugin.lua` (the plugin's settings and commands) |
 | `windower\` | Windower's entry and side (`ximap\ximap.lua`, `ximap\xm_host_windower.lua`), and `MANIFEST` (its files) |
 | `tools\install.ps1` | build, run the tests, install |
-| `tools\release.sh` | the release step and the release zips ("Versions and releases") |
+| `tools\release.sh` | the release zips, from a release as made ("Versions and releases") |
+| `tools\ci.sh` | the checks that need no game (GitHub runs them) |
+| `tools\xiver.py`, `tools\test_xiver.py` | the version, the change files and the changelog (the suite's own); its tests |
+| `changes\` | the changelog's lines of the changes waiting for the next release |
 | `tools\wrappers.py` | the layout test once per Direct3D 8 players use |
-| `.github\workflows\` | `checks.yml` (each push and pull request), `release.yml` (the GitHub release from a pushed tag: the suite's own) |
+| `.github\workflows\` | `checks.yml` (each push and pull request), `prepare-release.yml` (a release made on GitHub), `release.yml` (its GitHub release): the suite's own |
 | `tools\typecol.py`, `tools\font0.py`, `tools\spw2wav.py` | made `typecol.h` and `font0.h`; a game sound to WAV |
 | `tests\run.sh` | the Lua tests and every Lua file's syntax |
 | `tests\test_addon.lua` | the addon under a stand-in Ashita |

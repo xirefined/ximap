@@ -13,18 +13,18 @@ An addon for [Ashita v4](https://www.ashitaxi.com/) and Windower 4: a minimap fo
 | `windower/` | Windower's entry (`windower/ximap/ximap.lua`, `xm_host_windower.lua`) and `MANIFEST`, the files its build gets |
 | `dll/` | C: `ximap.c` draws and hooks, in pieces (`dll/xm/*.c`, included by it in order: one unit); `dat.h` reads pieces from the game's files; `replay.c` plays a recorded frame offline; `buttons.h` draws the zoom buttons; `font0.h`, `letters.h` and `typecol.h` are measurements (numbers only); `xi_find.h` and `xi_chain.c` are the suite's shared code (from xihdui by its `tools/suite.py sync`) |
 | `tests/`, `tools/` | tests, installing, the release zip, the Direct3D 8 wrappers check |
-| `xireport.lua`, `xiupdate.lua`, `tests/test_xireport.lua`, `.github/workflows/release.yml` | shared by the seven, the same file in each: change them in xihdui, then run `python tools/suite.py sync` there |
+| `changes/` | one file per change waiting for the next release ([changes/README.md](changes/README.md)) |
+| `xireport.lua`, `xiupdate.lua`, `tests/test_xireport.lua`, `tools/xiver.py` (the version, the change files, the changelog) with `tools/test_xiver.py`, `.github/workflows/` (`checks.yml`, `prepare-release.yml`, `release.yml`) | shared by the seven, the same file in each: change them in xihdui, then run `python tools/suite.py sync` there |
 
 ## Making a change
 
 1. Work on a branch. Check `git status` first, and leave uncommitted work that is not yours alone.
 2. Follow the style of the code around it (comment density, names, idiom). Comments say why.
 3. Check it (below), and in the game where it can be seen. State what was checked and what could not be.
-4. Add the change's lines at the end of `## Unreleased` in `CHANGELOG.md`, adding the heading at its top when a
-   release has just renamed it (what it does for a player; `- For contributors:`
-   for lines only contributors care about) and raise the build number: the fourth number of `addon.version` in
-   `addon/ximap/ximap.lua` and `_addon.version` in `windower/ximap/ximap.lua` (0.30.14.1 to 0.30.14.2), both the same.
-   Releases are the maintainer's (`bash tools/release.sh --release`, TECHNICAL.md's "Versions and releases").
+4. Describe it in `changes/<name>.md`: lines starting `- `, as they will read in the changelog (what it does for a
+   player; `- For contributors: ` for lines only contributors care about). Never edit `CHANGELOG.md` or the version
+   (`addon.version`, `_addon.version`): a release writes them. A build's version (0.31.0.7) comes from git, never a
+   commit. Releases are the maintainer's, made on GitHub (TECHNICAL.md's "Versions and releases").
 
 ## Checks
 
@@ -33,12 +33,16 @@ An addon for [Ashita v4](https://www.ashitaxi.com/) and Windower 4: a minimap fo
 | Lua tests | `bash tests/run.sh` (needs luajit; WSL on Windows) | anyone |
 | The DLL compiles | `bash dll/build.sh 0.0.0` (needs gcc-mingw-w64-i686) | anyone |
 | The Python tools compile | `python3 -m compileall -q tools tests` | anyone |
+| All of the above, and nothing that must not be shared | `bash tools/ci.sh` | anyone |
+| The version, the change files waiting, this checkout's build | `python tools/xiver.py check` (`pending`, `build`) | anyone |
 | The layout tests: recorded `/xh capture` frames through `dll/replay.exe` (built by `dll/build.sh`) | `python tests\test_layout.py` (the captures under `XM_ASHITA`'s `addons\xihdui\captures`, or `XM_CAPTURES`) | anyone with the game |
 
-GitHub runs the checks marked anyone (`.github/workflows/checks.yml`), and refuses game files and built files.
+GitHub runs `tools/ci.sh` and `tools/xiver.py check` on every push and pull request (`.github/workflows/checks.yml`),
+refuses game files and built files, and refuses a pull request that sets a version or edits CHANGELOG.md.
 
 Installing: `tools\install.ps1` builds, runs every check above that the machine can (the DLL ones against the game's
-files too), then installs into Ashita; `-Windower <folder>` installs Windower's build (add `-Ashita` for both). It
+files too), then installs into Ashita, the DLL named with this checkout's build (`tools/xiver.py build`) and the
+installed entry stamped with it; `-Windower <folder>` installs Windower's build (add `-Ashita` for both). It
 always needs the Ashita folder (`-Ashita`, or `XM_ASHITA`): set it, and the game's folder `XM_FFXI` if it isn't beside
 Ashita's, in `local.env` beside README.md (not committed; TECHNICAL.md has the table).
 
