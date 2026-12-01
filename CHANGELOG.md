@@ -4,8 +4,6 @@
 
 - With xihdui and the window's opacity below full, the vignette no longer darkens a band above the map (between the zone's name and the map): xihdui took the top of its square higher.
 - The update check costs a frame almost nothing once it is done: whether the release it found is newer than yours is worked out once, when it is read or found, not every frame, and whether you are in game is asked only while there is something to say (about 2 microseconds less a frame, in each of the suite's addons).
-- On Windower, ximap no longer crashes the game at start-up when an addon loaded just after it hooks the same frame call (portfix): ximap's one-frame hook for work done on the game's drawing thread, once left under the other addon's, was put in a second time and the two called each other for ever. It now stays where it was left and does that work from there.
-- On Ashita, ximap hooks the game's graphics, makes its textures and lets them go on the thread that draws the game, as on Windower: Ashita loads and unloads addons on another thread while the game draws, which could crash it now and then at `/addon load`, `reload` or `unload ximap`. ximap now starts at the first frame after it is loaded (a `/xm` command typed in between runs just after), and its unload takes its hooks out at the next frame.
 
 ## 0.31.0 (2026-11-30)
 
@@ -17,6 +15,14 @@
 - For contributors: the docs checked against the code: every setting with its default in docs/commands.md, the settings window's Big map tab, the default map (the game's own) in TECHNICAL.md and ASSETS.md, the update steps and troubleshooting messages as the code says them, the bug form for Windower, AGENTS.md's checks and `local.env`.
 - `/xm status` and `/xm perf` also say how long making the game's map's pictures into textures took since ximap loaded (the longest and the last; once a zone, in one frame).
 - For contributors: `tools/release.sh --release` works on a Windows checkout too (run from WSL: its lines end \r\n).
+- On Windower, ximap no longer crashes the game at start-up when an addon loaded just after it hooks the same frame
+  call (portfix): ximap's one-frame hook for work done on the game's drawing thread, once left under the other
+  addon's, was put in a second time and the two called each other for ever. It now stays where it was left and does
+  that work from there.
+- On Ashita, ximap hooks the game's graphics, makes its textures and lets them go on the thread that draws the game, as
+  on Windower: Ashita loads and unloads addons on another thread while the game draws, which could crash it now and
+  then at `/addon load`, `reload` or `unload ximap`. ximap now starts at the first frame after it is loaded (a `/xm`
+  command typed in between runs just after), and its unload takes its hooks out at the next frame.
 
 ## 0.30.14 (2026-11-29)
 
