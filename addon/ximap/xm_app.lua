@@ -333,6 +333,19 @@ local function look_login() local ok, n = pcall(login_status); if (ok and n == 0
 -- (B.gm: the game's map's answers from the DLL)
 local GRID_FIT = { a = 1 / EMPTY_CELL, b = 0, c = -1 / EMPTY_CELL, d = 0 };   -- (the grid's: u = x / it, v = -y / it)
 local function has_key(id) return game.key_item(id) == true; end
+-- my facing, steadied: the game's own value jumps for a single frame as you start turning the other way (100 to 170
+-- degrees, back the next frame: logged on the test server, 4 times in 700 frames of turning left and right), and the arrow
+-- flipped with it. A jump of more than about 70 degrees is shown only once the next frame agrees (a real about-face
+-- shows a frame late)
+local JUMP = 1.2;
+local function angle_diff(a, b) return (a - b + math.pi) % (2 * math.pi) - math.pi; end
+local function steady_heading(st_, h)
+    if (st_.shown == nil or math.abs(angle_diff(h, st_.shown)) <= JUMP) then st_.shown, st_.pending = h, nil; return h; end
+    if (st_.pending ~= nil and math.abs(angle_diff(h, st_.pending)) <= JUMP) then st_.shown, st_.pending = h, nil; return h; end
+    st_.pending = h;
+    return st_.shown;
+end
+local heading_st = {};
 local function empty_update()
     local want = s.on and not logged_out() and not arriving() and not st.map and (zone or 0) ~= 0 and os.clock() - zoned_at > 3;
     if (not want) then nomap_since = nil; else nomap_since = nomap_since or os.clock(); end
@@ -345,7 +358,7 @@ local function empty_update()
     local x, y, h = 0, 0, 0;
     if (st.empty) then                           -- (me on it: my place and facing)
         local me = game.me();
-        if (me ~= nil) then x, y = game.pos(me); h = game.heading(me); end
+        if (me ~= nil) then x, y = game.pos(me); h = game.heading(me); if (h ~= nil) then h = steady_heading(heading_st, h); end end
     end
     lib.xm_empty(st.empty and 1 or 0, x or 0, y or 0, h or 0, s.turn == 'me' and 1 or 0);
     lib.xm_empty_alpha((s.opacity and s.opacity.map) or 1, (s.opacity and s.opacity.arrow) or 1);   -- (the map opacity: the plugin applies it to its map, ximap to its own)
@@ -950,5 +963,6 @@ end
 
 -- (for the tests: every setting's name, its range, the defaults)
 app._names, app._range, app._defaults = setting_names, range_of, defaults;
+app._steady_heading = steady_heading;
 
 return app;

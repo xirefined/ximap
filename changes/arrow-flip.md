@@ -1,0 +1,1 @@
+- Your arrow on ximap's own map no longer flips the other way for a frame as you turn back and forth: the game's facing jumps for a single frame when you start turning the other way, and a jump that large is now shown only once the next frame agrees.

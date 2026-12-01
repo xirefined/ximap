@@ -782,6 +782,19 @@ do
 end
 check('the status read with its room given', status_room == 16)
 check('unloaded', true)
+do   -- my facing steadied: the game's one-frame jumps (logged in game) not shown, a real about-face a frame late
+    local f, st_ = package.loaded['xm_app']._steady_heading, {}
+    local log = { -2.498, -2.498, 0.865, -2.770, -2.80 }    -- (frames 64-67 of the log: a 167-degree spike for one frame)
+    local out = {}
+    for i, h in ipairs(log) do out[i] = f(st_, h) end
+    check('heading: a one-frame jump not shown', out[3] == -2.498 and out[4] == -2.770)
+    local t = {}
+    for _, h in ipairs({ 0.0, 0.1, 3.1, 3.12, 3.13 }) do t[#t + 1] = f(st_, h) end
+    check('heading: an about-face shown once the next frame agrees', t[3] == 0.1 and t[4] == 3.12)
+    local w = {}
+    for _, h in ipairs({ 3.1, -3.1, 3.0 }) do w[#w + 1] = f(st_, h) end
+    check('heading: across +-pi it is a small turn, shown at once', w[2] == -3.1 and w[3] == 3.0)
+end
 do   -- the settings that were the plugin's, ximap's own now (no plugin needed): the zoom, its step, the dots
     local function cmd(c) said = ''; events.command({ command = c, blocked = false }); return said end
     cmd('/xm zoomstep 0.25')
