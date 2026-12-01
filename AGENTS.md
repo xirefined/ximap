@@ -21,6 +21,14 @@ An addon for [Ashita v4](https://www.ashitaxi.com/) and Windower 4: a minimap fo
 1. Work on a branch. Check `git status` first, and leave uncommitted work that is not yours alone.
 2. Follow the style of the code around it (comment density, names, idiom). Comments say why.
 3. Check it (below), and in the game where it can be seen. State what was checked and what could not be.
+   - **Facts about the game come from the game, never a guess:** frame orders and times, which cell or texture a draw
+     uses, tints, offsets, what a value does while you turn or zone. Read them from it (`/xm status`, a capture through
+     `dll/replay.exe`, a log of the value each frame on the test server) before building on them, and say where each
+     came from. Not measurable yet? Say so and measure first; don't ship a guess as a fact.
+   - **A picture or video of a fix is of the build that has it:** `/xm status` says the build running and when it
+     loaded. Reload after installing, and check that before asking anyone to look.
+   - **A sheet or cell another addon also draws** (xihdui's HD pictures of the game's sheets) is checked with both:
+     `test_layout.py` takes `XM_HDPACK=<xh_textures.bin>` to try a pack before it is installed.
 4. Describe it in `changes/<name>.md`: lines starting `- `, as they will read in the changelog (what it does for a
    player; `- For contributors: ` for lines only contributors care about). Never edit `CHANGELOG.md` or the version
    (`addon.version`, `_addon.version`): a release writes them. A build's version (0.31.0.7) comes from git, never a
@@ -42,7 +50,9 @@ refuses game files and built files, and refuses a pull request that sets a versi
 
 Installing: `tools\install.ps1` builds, runs every check above that the machine can (the DLL ones against the game's
 files too), then installs into Ashita, the DLL named with this checkout's build (`tools/xiver.py build`) and the
-installed entry stamped with it; `-Windower <folder>` installs Windower's build (add `-Ashita` for both). It
+installed entry stamped with it; `-Windower <folder>` installs Windower's build (add `-Ashita` for both; with
+`XM_WINDOWER` set, a plain run installs both). Install both loaders from one run, never two: the version comes from
+git, and a commit in between names the second run's files with another. It
 always needs the Ashita folder (`-Ashita`, or `XM_ASHITA`): set it, and the game's folder `XM_FFXI` if it isn't beside
 Ashita's, in `local.env` beside README.md (not committed; TECHNICAL.md has the table).
 

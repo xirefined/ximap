@@ -474,6 +474,8 @@ end
 local function status_lines()
     local out = {};
     if (lib == nil) then return { 'ximap is not running.' }; end
+    -- (the build running, and since when: a screenshot or video checked against a change is of the build that has it)
+    out[#out + 1] = ('ximap %s running, loaded at %s.'):format(H.version, st.loaded_at or '?');
     if (not s.on) then out[#out + 1] = use_plugin() and 'Off: the Minimap plugin draws its map itself.' or 'Off: no map.'; end
     if (not use_plugin()) then
         out[#out + 1] = plugin.loaded() and "ximap draws the game's own maps (those you hold); the Minimap plugin is loaded, not used (/xm set map_source plugin: its map)."
@@ -707,6 +709,7 @@ function app.load()
     trip, trip_at = 'in', os.clock() - 22;       -- (loaded while a zone is: the compass waited for here too, 8 seconds at most)
     zone = game.zone();                          -- (its zoom sent with the first frame)
     if (H.minimapcontrol_loaded()) then warn('minimapcontrol is loaded too: both would hide and show the map. Unload it (/addon unload minimapcontrol); ximap does what it did.'); end
+    st.loaded_at = os.date('%H:%M:%S');
     say(('ximap %s is on. Type %s for its settings.'):format(H.version, H.cmd));
 end
 

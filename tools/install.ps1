@@ -4,11 +4,14 @@
 #   .\tools\install.ps1 [-Ashita <ashita folder>] [-NoBuild] [-Version 0.31.0.7]
 #   .\tools\install.ps1 -Windower <Windower folder>   Windower's build only (add -Ashita for both): Windower\addons\ximap,
 #                                                    the files windower\MANIFEST lists; //lua load ximap
+# With XM_WINDOWER set (local.env), a plain install does both, in one run with one build and one version (two runs, the
+# second -NoBuild, named the second's files with a version a commit in between had moved on: 2026-12-01); -AshitaOnly
+# for Ashita's alone.
 # The build's version is this checkout's (tools\xiver.py build: the release, or between releases the release and a
 # fourth number from git, never committed), or -Version's: it names the DLL and goes into the entries it installs.
 # The Ashita folder defaults to XM_ASHITA, from the environment or local.env (beside README.md; not committed). The
 # game's folder (for the DAT test) is XM_FFXI there, or else the SquareEnix\FINAL FANTASY XI beside Ashita's.
-param([string]$Ashita = $env:XM_ASHITA, [string]$Windower = '', [switch]$NoBuild, [string]$Version = '')
+param([string]$Ashita = $env:XM_ASHITA, [string]$Windower = '', [switch]$NoBuild, [string]$Version = '', [switch]$AshitaOnly)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $local = Join-Path $root 'local.env'
@@ -20,6 +23,8 @@ if (Test-Path $local) {                          # (KEY=value lines; the environ
     }
 }
 if (-not $Ashita) { $Ashita = $env:XM_ASHITA }
+$both = $false                                   # (XM_WINDOWER and no -Windower: both loaders, from this one run)
+if ($Windower -eq '' -and $env:XM_WINDOWER -and -not $AshitaOnly) { $Windower = $env:XM_WINDOWER; $both = $true }
 if (-not $Ashita) { throw 'no Ashita folder: pass -Ashita <folder>, or set XM_ASHITA (in local.env or the environment)' }
 $env:XM_ASHITA = $Ashita                         # (for the tests: the captures they replay are under it)
 if (-not $Version) {                             # (this checkout's build: each test build's DLL has a name of its own)
@@ -72,7 +77,7 @@ try {
     }
 } finally { Pop-Location }
 $cfg = Join-Path $Ashita 'config\addons'
-if ($Windower -eq '' -or $PSBoundParameters.ContainsKey('Ashita')) {
+if ($Windower -eq '' -or $both -or $PSBoundParameters.ContainsKey('Ashita')) {
     $dest = Join-Path $Ashita 'addons\ximap'
     New-Item -ItemType Directory -Force -Path $dest | Out-Null
     Copy-Item "$root\addon\ximap\*.lua", "$root\addon\ximap\LICENSE-minimapcontrol.txt" $dest -Force

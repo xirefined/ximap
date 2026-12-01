@@ -301,6 +301,24 @@ FFXiMain by pattern):
   half). The key item it needs is checked as the game's map screen does.
 - **Its zoom:** 100 yalms across the map at zoom 1, as the plugin's (measured in zones of different scale).
 
+### The game's sheets ximap draws, and xihdui's pictures of them
+
+ximap draws pieces of the game's 64x64 sheets on the screen, from xihdui's HD picture of the sheet when its pack has
+one (`textures.c`: `tex_hd`). A cell drawn for two things, in two tints, has to look right in both, in xihdui's picture
+too: check a new pack with `XM_HDPACK=<xh_textures.bin> python tests\test_layout.py` before it is installed.
+
+| Sheet | Cell (texels: x0,y0-x1,y1) | Drawn for | Tint |
+|---|---|---|---|
+| The tracking arrow's (maparrow) | 1,41-21,64 | your arrow (`map.c` `draw_player`); from xihdui's extra picture of it (text set 102, after the sheet's) when there is one | `803141` |
+| The tracking arrow's | six frames, in the game's order: 1,9-21,32; 22,9-42,32; 43,9-63,32; 1,41-21,64; 22,41-42,64; 43,41-63,64, about 100 ms each | the Wide Scan arrow (`pins.c` `draw_track`) | `c02080f0` (`track_color`) |
+| The markers' | 32,16-48,32 | your ball (`marks.c` `ballx`, made into a picture of its own) | `808080` |
+| The menu cursor's | six frames, in the game's order: 0,22-32,42; 0,43-32,63; 32,1-64,21; 32,22-64,42; 32,43-64,63; 0,1-32,21, about 65 ms each | the target's cursor (`pins.c`) | `808080` |
+| The three orbs' (red, green, blue) | each whole | the dots (`marks.c` `orbx`); the party's: a grey copy, in the party's colour | white (the party's: its colour) |
+| The days' balls | 16-texel cells, 4 a row | the day's orb under the map | `61808080` |
+
+The cell 1,41-21,64 is both: the game's Wide Scan arrow shows it as its fourth frame in blue, and your arrow in red.
+The frame orders and times were read from the game (`/xm status`, the menu open and Wide Scan tracking, 2026-12-01).
+
 ### The two loaders
 
 The logic is `addon\ximap\xm_app.lua`, plain Lua 5.1 (Windower's): no ffi, struct or Ashita. Each loader gives it
@@ -333,10 +351,13 @@ Settings for your machine go in `local.env` beside this README (not committed), 
 | `XM_ASHITA` | The Ashita folder (a Windows path): where `install.ps1` copies the addon, and whose `addons\xihdui\captures` the layout tests replay |
 | `XM_FFXI` | The game's folder (where `ROM` is), for the DAT test and the replay tool; else the `SquareEnix\FINAL FANTASY XI` beside Ashita's |
 | `XM_CAPTURES` | The captures to replay, if not under `XM_ASHITA` |
+| `XM_WINDOWER` | The Windower folder: `install.ps1` then installs Windower's build too, from the same run (`-AshitaOnly`: Ashita's alone) |
 
 `powershell -File tools\install.ps1 -Windower <Windower folder>` installs Windower's build (the files
 `windower\MANIFEST` lists) in `Windower\addons\ximap`; add `-Ashita <folder>` for both. Then `//lua load ximap`.
-The Ashita folder is needed either way (`-Ashita` or `XM_ASHITA`): the tests use it.
+The Ashita folder is needed either way (`-Ashita` or `XM_ASHITA`): the tests use it. Install both from one run (or set
+`XM_WINDOWER`), not two: the build's version comes from git, and a commit between two runs names the second's files
+with another.
 
 ### Versions and releases
 

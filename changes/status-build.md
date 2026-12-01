@@ -1,0 +1,2 @@
+- `/xm status` starts with the build running and when it loaded.
+- For contributors: with `XM_WINDOWER` in `local.env`, `tools\install.ps1` installs both loaders from one run (`-AshitaOnly` for Ashita's alone).
