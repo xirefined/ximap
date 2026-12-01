@@ -142,6 +142,21 @@ FFXIDB draws range rings and a line to your target, which ximap doesn't.
 Ashita, the settings and `mappoints.dat` are kept apart, in `config\addons\ximap`: delete that folder too for a clean
 removal (on Windower they are in `addons\ximap\data`, deleted with the rest).
 
+## Build it yourself
+
+In Linux or WSL (Ubuntu: `sudo apt install gcc-mingw-w64-i686 luajit python3`), from a clone at a release tag (main
+carries a build number between releases, and the packer refuses it):
+
+```bash
+git checkout v<version>
+bash tools/release.sh       # builds the DLL, packs build/release/ximap-<version>.zip and ximap-<version>-windower.zip
+```
+
+`bash tests/run.sh` runs the Lua tests, which need no game. The rest are Windows programs that
+`powershell -File tools\install.ps1` runs before it installs; some read the installed game's files or replay xihdui's
+captures, found through `local.env` (`XM_ASHITA`, `XM_FFXI`). GitHub builds each release's zips the same way from
+its tag (`.github/workflows/release.yml`). More: [TECHNICAL.md](TECHNICAL.md#build-install-and-release-from-source).
+
 ## Contributing
 
 Reports, ideas and fixes are welcome: see CONTRIBUTING.md in the [repository](https://github.com/xirefined/ximap/blob/main/CONTRIBUTING.md).
