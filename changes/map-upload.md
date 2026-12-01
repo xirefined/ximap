@@ -1,0 +1,2 @@
+- A zone's map picture goes into its texture over a few frames (512 KB a frame) instead of all in one, when the map first shows after a zone-in (that frame was held up to 15 ms); it is drawn once all of it is in. The picture is no longer let go of while a frame copies from it.
+- For contributors: `tests/test_gmupload.c` (run by `tools/install.ps1` with the game's files) puts pictures in on a real Direct3D 8 device, at a small budget and the default, and checks every level byte for byte.

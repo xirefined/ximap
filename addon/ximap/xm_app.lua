@@ -466,10 +466,11 @@ replace_snap = function () return motion() ~= 'fade'; end
 local function game_sound() return H.game_sound(); end
 
 local hidden = {};                               -- (the last time it went: since, why, how long, when it came back)
--- (the DLL's profile read: [5] to [7], the game's map's pictures made into textures since loaded, each in one frame)
+-- (the DLL's profile read: [5] to [7], the game's map's pictures made into textures since loaded, each over a few frames:
+-- the longest of those frames, and the last picture's longest)
 local function uploads(o)
     if (o[5] <= 0) then return 'No map picture made into its texture yet.'; end
-    return ('The game\'s map\'s pictures made into textures since loaded: %d, the longest %.1f ms, the last %.1f ms (each in one frame).'):format(o[5], o[6] / 1000, o[7] / 1000);
+    return ('The game\'s map\'s pictures made into textures since loaded: %d, the longest %.1f ms, the last %.1f ms (the longest frame of it; each goes in over a few frames).'):format(o[5], o[6] / 1000, o[7] / 1000);
 end
 local function status_lines()
     local out = {};
