@@ -3,6 +3,83 @@
 How ximap works, what each feature does in detail, and how to build, test and release it. For what it is and how to
 install and use it, see the [README](README.md).
 
+## Map
+
+### Contents
+
+- [How it works](#how-it-works): how the DLL hooks the game's drawing, and on which thread.
+- [Each feature in detail](#each-feature-in-detail): every feature, the game's own map, and the two loaders.
+- [Build, install and release from source](#build-install-and-release-from-source): the install script, versions and
+  releases.
+- [Testing without the game](#testing-without-the-game): the replay tool, the tests, and each Direct3D 8.
+
+### Codemap
+
+| Path | What |
+|---|---|
+| `dll\ximap.c`, `dll\xm\*.c` | the DLL. It hooks the device, holds the plugin's draws, and draws the window, the map, the compass's line (or the window in the compass's place) and the Window Effect in the canvas. `ximap.c` includes its pieces in order, as one unit (settings, textures, window, map, marks, pins, compass, text, empty, hooks, chain, install) |
+| `dll\xi_find.h`, `dll\xi_chain.c` | the suite's shared code (from xihdui, by its `tools/suite.py sync`): the game's code and device found by pattern; the hook chain the suite's DLLs share |
+| `dll\gdiphook.h` | the Minimap plugin's GDI+ map bitmaps written straight to memory |
+| `dll\dat.h` | reading the window pieces and sheets from the game's DAT files |
+| `dll\buttons.h` | the zoom buttons and the controller's cursor on them |
+| `dll\soundwatch.h` | the buttons' sounds: the game's click seen and copied, its volume followed |
+| `dll\typecol.h` | each window type's colours and blending (numbers, made by `tools\typecol.py`) |
+| `dll\font0.h`, `dll\letters.h` | where each menu-font glyph and title letter is on the game's sheets (numbers) |
+| `dll\replay.c`, `dll\build.sh` | the capture replay tool; the build |
+| `dll\gamemap.h`, `dll\memread.h`, `dll\gameconfig.h` | the game's own map; the game's memory and options read for the addon |
+| `dll\windower\` | Windower's build: the Lua module and its `LuaCore.dll` import list |
+| `dll\render_call.h` | Windower's calls into the DLL made at the next frame, on the thread that draws |
+| `addon\ximap\xiupdate.lua`, `xireport.lua` | the update check (Ashita) and `/xm report`; the same files in every mod of the suite (changed in xihdui) |
+| `addon\ximap\` | the addon. `ximap.lua` is Ashita's entry and `xm_app.lua` the shared logic (settings, each frame, commands). `xm_host_ashita.lua` is Ashita's side. `xm_game.lua`, `xm_mem.lua`, `xm_bytes.lua` and `xm_cdef.lua` reach the game, its memory, packets and the DLL's exports. `xm_gamemap.lua` is the game's own map and `xm_ui.lua` the settings window. `xm_control.lua` decides when the map shows (minimapcontrol's rules). `xm_buttons.lua` runs the zoom buttons (mouse and controller), `xm_track.lua` the tracked target, and `xm_plugin.lua` the plugin's settings and commands |
+| `addon\ximap\xm_commands.lua` | every command, for both loaders |
+| `windower\` | Windower's entry and side (`ximap\ximap.lua`, `ximap\xm_host_windower.lua`), and `MANIFEST` (its files) |
+| `tools\install.ps1` | build, run the tests, install |
+| `tools\release.sh` | the release zips, from a release as made ("Versions and releases") |
+| `tools\ci.sh` | the checks that need no game (GitHub runs them) |
+| `tools\xiver.py`, `tools\test_xiver.py` | the version, the change files and the changelog (the suite's own); its tests |
+| `changes\` | the changelog's lines of the changes waiting for the next release |
+| `tools\wrappers.py` | the layout test once per Direct3D 8 players use |
+| `.github\workflows\` | `checks.yml` (each push and pull request), `prepare-release.yml` (a release made on GitHub) and `release.yml` (its GitHub release); the suite's own |
+| `tools\typecol.py`, `tools\font0.py`, `tools\spw2wav.py` | made `typecol.h` and `font0.h`; a game sound to WAV |
+| `tests\run.sh` | the Lua tests and every Lua file's syntax |
+| `tests\test_addon.lua` | the addon under a stand-in Ashita |
+| `tests\test_xireport.lua` | the shared report |
+| `tests\test_dat.c` | the DAT reader against the game's files |
+| `tests\test_layout.py` | the window's layout and drawing on in-game captures |
+| `tests\test_gdip.c`, `tests\test_render_call.c`, `tests\test_wmodule.lua` | the plugin's map through GDI+; Windower's render-thread calls under another addon's hook; the Lua side of the Windower module test |
+| `tests\test_gamemap.c`, `test_native.lua`, `test_wmodule.c`, `test_windower.lua`, `lua51_check.lua` | the game's map pictures; the exports' declarations; Windower's build in its Lua; its entry; plain Lua 5.1 |
+| `docs\commands.md` | every command and setting |
+| `ASSETS.md` | where every picture and sound comes from |
+| `addon\ximap\LICENSE-minimapcontrol.txt` | minimapcontrol's licence (its rules and menu names are used) |
+
+### Invariants
+
+**Invariant:** hooks go in and come out, and textures are made and let go of, only on the thread that draws. Ashita
+runs an addon's load, unload and commands on the thread the command came on. So on Ashita ximap starts at its first
+`d3d_present`, and hands its unload to the DLL (`xm_uninstall_later`). Windower runs all of an addon's Lua on a thread
+of its own. So there `dll\windower\lua_module.c` makes `xm_install`, `xm_uninstall` and `xm_dat_load` at the next
+frame (`dll\render_call.h`).
+
+**Invariant:** the game's code is found by its bytes, never at a fixed address. Every lookup goes through `xi_find`
+(`dll\xi_find.h`), in the DLL or through `xm_mem_find` from the Lua. A pattern that is missing, or found twice, leaves
+its feature off.
+
+**Invariant:** the game's files are only read. The DLL opens them read-only (`dll\dat.h`, `dll\gamemap.h`). It writes
+only to paths the addon gives it, in the addon's folder or its config folder.
+
+**Invariant:** the files Windower gets are plain Lua 5.1, with nothing of Ashita's. The shared logic (`xm_app.lua`)
+uses no ffi, no `struct` and no Ashita calls. Each loader's host gives it what only that loader can.
+`windower\MANIFEST` lists the files, and `tests\lua51_check.lua` checks them.
+
+**Invariant:** every build's DLL has its own name (`ximap-<version>.dll`, `ximap-<version>-windower.dll`). A running
+game keeps a DLL of the same name loaded, so a reused name would run the old code. `tools\install.ps1` names it from
+`tools\xiver.py build`, and the addon removes the other versions' DLLs when it loads.
+
+**Invariant:** the suite's shared files are changed only in xihdui. Its `tools/suite.py sync` copies them here. They
+are `dll\xi_find.h`, `dll\xi_chain.c`, `addon\ximap\xiupdate.lua`, `addon\ximap\xireport.lua`,
+`tests\lua51_check.lua`, `tests\test_xireport.lua`, `tools\xiver.py`, `tools\test_xiver.py` and the three
+workflows.
+
 ## How it works
 
 The game draws its whole interface into a small render target (its menu canvas, 1010x568, for example): first a copy of the
@@ -355,38 +432,3 @@ python tools\typecol.py <type>=<folder>\window.bin
 
 writes that type's colours into `dll\typecol.h` (only numbers; it refuses a type whose geometry differs from the
 DLL's). Rebuild, and replay the capture with `type=<type>` to compare with the game's own window.
-
-## Layout
-
-| Path | What |
-|---|---|
-| `dll\ximap.c`, `dll\xm\*.c` | the DLL: the device hooks, holding the plugin's draws, drawing the window and the map in the canvas, the compass (its line, replacing it), the Window Effect; `ximap.c` includes its pieces in order (settings, textures, window, map, marks, pins, compass, text, empty, hooks, chain, install): one unit |
-| `dll\xi_find.h`, `dll\xi_chain.c` | the suite's shared code (from xihdui, by its `tools/suite.py sync`): the game's code and device found by pattern; the hook chain the suite's DLLs share |
-| `dll\gdiphook.h` | the Minimap plugin's GDI+ map bitmaps written straight to memory |
-| `dll\dat.h` | reading the window pieces and sheets from the game's DAT files |
-| `dll\buttons.h` | the zoom buttons and the controller's cursor on them |
-| `dll\soundwatch.h` | the buttons' sounds: the game's click seen and copied, its volume followed |
-| `dll\typecol.h` | each window type's colours and blending (numbers, made by `tools\typecol.py`) |
-| `dll\font0.h`, `dll\letters.h` | where each menu-font glyph and title letter is on the game's sheets (numbers) |
-| `dll\replay.c`, `dll\build.sh` | the capture replay tool; the build |
-| `dll\gamemap.h`, `dll\memread.h`, `dll\gameconfig.h` | the game's own map; the game's memory and options read for the addon |
-| `dll\windower\` | Windower's build: the Lua module and its `LuaCore.dll` import list |
-| `addon\ximap\xiupdate.lua`, `xireport.lua` | the update check (Ashita) and `/xm report`; the same files in every mod of the suite (changed in xihdui) |
-| `addon\ximap\` | the addon: `ximap.lua` (Ashita's entry), `xm_app.lua` (the shared logic: settings, each frame, commands), `xm_host_ashita.lua` (Ashita's side), `xm_game.lua`, `xm_mem.lua`, `xm_bytes.lua`, `xm_cdef.lua` (the game, its memory, packets, the DLL's exports), `xm_gamemap.lua` (the game's own map), `xm_ui.lua` (settings window), `xm_control.lua` (when the map shows: minimapcontrol's rules), `xm_buttons.lua` (the zoom buttons: mouse and controller), `xm_track.lua` (the tracked target), `xm_plugin.lua` (the plugin's settings and commands) |
-| `windower\` | Windower's entry and side (`ximap\ximap.lua`, `ximap\xm_host_windower.lua`), and `MANIFEST` (its files) |
-| `tools\install.ps1` | build, run the tests, install |
-| `tools\release.sh` | the release zips, from a release as made ("Versions and releases") |
-| `tools\ci.sh` | the checks that need no game (GitHub runs them) |
-| `tools\xiver.py`, `tools\test_xiver.py` | the version, the change files and the changelog (the suite's own); its tests |
-| `changes\` | the changelog's lines of the changes waiting for the next release |
-| `tools\wrappers.py` | the layout test once per Direct3D 8 players use |
-| `.github\workflows\` | `checks.yml` (each push and pull request), `prepare-release.yml` (a release made on GitHub), `release.yml` (its GitHub release): the suite's own |
-| `tools\typecol.py`, `tools\font0.py`, `tools\spw2wav.py` | made `typecol.h` and `font0.h`; a game sound to WAV |
-| `tests\run.sh` | the Lua tests and every Lua file's syntax |
-| `tests\test_addon.lua` | the addon under a stand-in Ashita |
-| `tests\test_xireport.lua` | the shared report |
-| `tests\test_dat.c` | the DAT reader against the game's files |
-| `tests\test_layout.py` | the window's layout and drawing on in-game captures |
-| `tests\test_gamemap.c`, `test_native.lua`, `test_wmodule.c`, `test_windower.lua`, `lua51_check.lua` | the game's map pictures; the exports' declarations; Windower's build in its Lua; its entry; plain Lua 5.1 |
-| `ASSETS.md` | where every picture and sound comes from |
-| `addon\ximap\LICENSE-minimapcontrol.txt` | minimapcontrol's licence (its rules and menu names are used) |
