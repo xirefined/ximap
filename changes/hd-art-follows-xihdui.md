@@ -1,0 +1,2 @@
+- With xihdui off, or its HD art off, ximap's map shows the game's own arrow, ball, orbs and markers, as the game does; xihdui's HD pictures only while xihdui draws its own.
+- For contributors: `tests\test_layout.py --only <group>` runs just those checks (xihdui's install runs `--only point_red` against a new pack).

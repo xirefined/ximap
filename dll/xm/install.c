@@ -140,7 +140,7 @@ static void xh_state(void) {
         xh_state_t c; memcpy(&c, (const void *)g_hs, sizeof c);
         MemoryBarrier();
         uint32_t s1 = *(const volatile uint32_t *)(g_hs + 8);
-        if (s0 == s1 && !(s0 & 1) && c.abi == 1 && c.size >= sizeof c) { g_hsc = c; g_hs_ok = 1; }
+        if (s0 == s1 && !(s0 & 1) && c.abi == 1 && c.size >= XH_STATE_V1) { if (c.size < sizeof c) c.hdart = 1; g_hsc = c; g_hs_ok = 1; }   /* (no hdart: live alone says) */
     }
 }
 static int g_eff_game_n = -1;                 /* (the game's length as read: -1 not found) */

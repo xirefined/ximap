@@ -125,9 +125,19 @@ def find_capture(dll):
                 if L and L['windows'] > 0 and L['compass']: return d
     return None
 
+# --only <group>[,<group>...]: those groups alone (their function's names: point_red, hd_art_gate, ...), as xihdui's
+# install runs point_red against a new pack; skipped (0, said why) where there is no DLL, capture or xihdui to try
+ONLY = None
+if '--only' in sys.argv:
+    i = sys.argv.index('--only')
+    if i + 1 >= len(sys.argv): print('usage: test_layout.py [dll [capture]] --only <group>[,<group>...]'); sys.exit(2)
+    ONLY = set(sys.argv[i + 1].split(',')); del sys.argv[i:i + 2]
+
 def main():
     dll = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else newest_dll()
-    if not dll: print('no DLL built (dll\\ximap-<version>.dll): build first'); return 1
+    if not dll:
+        print('no DLL built (dll\\ximap-<version>.dll): build first' + (': skipped' if ONLY else ''))
+        return 0 if ONLY else 1
     cap = sys.argv[2] if len(sys.argv) > 2 else find_capture(dll)
     if not cap: print('no capture with the map in it: skipped'); return 0
     print('dll', os.path.basename(dll), 'capture', cap)
@@ -299,14 +309,34 @@ def main():
         # (xihdui's Wide Scan frames made for their blue tint) in the extra that follows it, the point's own picture. Read
         # from the primary when the pack has the extra, it came out a pale wash. XM_HDPACK: another pack to try (a work copy's)
         pack = os.environ.get('XM_HDPACK') or os.path.join(H, 'xh_textures.bin')
-        if not os.path.exists(pack): return
-        L = run(dll, cap, ['x=400', 'y=150', 'size=95', 'pad=8', 'frame=0', 'zone=Test', 'empty=0,0,0', 'hdpack=' + pack], 'point')
+        if not os.path.exists(pack): say('skipped: no xihdui pack at %s' % pack); return
+        L = run(dll, cap, ['x=400', 'y=150', 'size=95', 'pad=8', 'frame=0', 'zone=Test', 'empty=0,0,0', 'hdpack=' + pack, 'xihduistate=50,4,1'], 'point')
         if not L: check('my point with xihdui\'s pack: drawn', False); return
         X, Y, S = L['map']; cx, cy = X + S / 2, Y + S / 2
         best = max((pixel(L, cx + 4 + i * 0.25, cy + j * 0.25) for i in range(24) for j in range(-6, 7)), key=lambda q: q[2] - q[1])
         m = re.search(r'HDREAD ([0-9a-f]+)', L['out']); extra = bool(m and int(m.group(1), 16) >> 30 & 1)
         check('my point\'s arrowhead red with xihdui\'s pack (%s)' % ('its own picture, the extra' if extra else 'the sheet\'s cell'),
               best[2] - best[1] > 80, 'reddest (b, g, r) %s' % (best,))
+
+    def hd_art_gate():
+        # xihdui's pictures are its art: drawn only while xihdui is live with its HD art on (its state's hdart, at 52; an
+        # older xihdui's block, without it, by live alone). Off, or no xihdui at all, the game's own: as with no pack
+        pack = os.environ.get('XM_HDPACK') or os.path.join(H, 'xh_textures.bin')
+        if not os.path.exists(pack): say('skipped: no xihdui pack at %s' % pack); return
+        o = ['x=400', 'y=150', 'size=95', 'pad=8', 'frame=0', 'zone=Test', 'empty=0,0,0']
+        # (each against the same without the pack: a live xihdui changes more of the window than its pictures)
+        cases = (('none', []), ('live', ['xihduistate=50,4,0']), ('off', ['hdpack=' + pack, 'xihduistate=50,4,0']),
+                 ('gone', ['hdpack=' + pack]), ('on', ['hdpack=' + pack, 'xihduistate=50,4,1']), ('old', ['hdpack=' + pack, 'xihduistate=50,4']))
+        with ThreadPoolExecutor(max_workers=len(cases)) as ex:
+            runs = dict(zip([n for n, _ in cases], ex.map(lambda c: run(dll, cap, o + c[1], 'gate_' + c[0]), cases)))
+        if not all(runs.values()): check('xihdui\'s art switched: drawn', False, [n for n, v in runs.items() if not v]); return
+        X, Y, S = runs['none']['map']
+        pts = [(X + S / 2 + i * 0.5, Y + S / 2 + j * 0.5) for i in range(-14, 15) for j in range(-14, 15)]   # (my ball and arrow)
+        px = {n: [pixel(L, *p) for p in pts] for n, L in runs.items()}
+        check("xihdui's HD art off: the game's own pictures, as with no pack", px['off'] == px['live'])
+        check("no xihdui running: the game's own pictures, though its pack is there", px['gone'] == px['none'])
+        check("xihdui's HD art on: its pictures", px['on'] != px['none'])
+        check("an older xihdui (no hdart in its state), live: its pictures", px['old'] == px['on'])
 
     def vignette_xihdui():
         # with xihdui and the window see-through, the vignette darkens the map only (0.31.0: xihdui took its square's top 12
@@ -484,12 +514,16 @@ def main():
                   L['windows'] > 0 and near(L['win'][0], 15.5, 0.01), str(L['win']))
         return g
 
-    groups([plain, title_room, pads, nobuttons, noline, text, zone, zone_pads, rectangle, side_pads, corners, frame, window_effect,
-            effect_replace, xh_state, replace]
-           + ([with_xihdui([HD], 'xihdui loaded first'), with_xihdui([HD, 'xihduiafter'], 'xihdui loaded after'),
-               with_xihdui([HD, 'xihduiafter', 'restack'], 'xihdui loaded after, ximap back above it'), xh_line, xh_first, empty_xihdui, border_even, vignette_xihdui, point_red] if hd else [])
-           + [empty, empty_effect, empty_reload, onscreen, far_zoom, nobig, zoning, chat, zoomlag] + [churn(o, w) for o, w in (('churn=30', (6, 0)), ('churnstay=20', (26, 20)), ('churnproto=20', (6, 0)))]
-           + ([each(d) for d in all_captures()[:30]] if len(sys.argv) <= 2 else []))
+    todo = ([plain, title_room, pads, nobuttons, noline, text, zone, zone_pads, rectangle, side_pads, corners, frame, window_effect,
+             effect_replace, xh_state, replace]
+            + ([with_xihdui([HD], 'xihdui loaded first'), with_xihdui([HD, 'xihduiafter'], 'xihdui loaded after'),
+                with_xihdui([HD, 'xihduiafter', 'restack'], 'xihdui loaded after, ximap back above it'), xh_line, xh_first, empty_xihdui, border_even, vignette_xihdui, point_red, hd_art_gate] if hd else [])
+            + [empty, empty_effect, empty_reload, onscreen, far_zoom, nobig, zoning, chat, zoomlag] + [churn(o, w) for o, w in (('churn=30', (6, 0)), ('churnstay=20', (26, 20)), ('churnproto=20', (6, 0)))]
+            + ([each(d) for d in all_captures()[:30]] if len(sys.argv) <= 2 and not ONLY else []))
+    if ONLY:
+        todo = [g for g in todo if g.__name__ in ONLY]
+        if not todo: print('none of %s to run here (no xihdui beside the captures, or no such group): skipped' % ','.join(sorted(ONLY))); return 0 if fails == 0 else 1
+    groups(todo)
 
     print('all passed' if fails == 0 else '%d failed' % fails)
     return 1 if fails else 0

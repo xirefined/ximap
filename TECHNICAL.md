@@ -304,7 +304,8 @@ FFXiMain by pattern):
 ### The game's sheets ximap draws, and xihdui's pictures of them
 
 ximap draws pieces of the game's 64x64 sheets on the screen, from xihdui's HD picture of the sheet when its pack has
-one (`textures.c`: `tex_hd`). A cell drawn for two things, in two tints, has to look right in both, in xihdui's picture
+one and xihdui is live with its HD art on (its shared state's `hdart`; an older xihdui's state without it, live alone);
+otherwise the game's own (`textures.c`: `tex_hd`, `hd_on`). A cell drawn for two things, in two tints, has to look right in both, in xihdui's picture
 too: check a new pack with `XM_HDPACK=<xh_textures.bin> python tests\test_layout.py` before it is installed.
 
 | Sheet | Cell (texels: x0,y0-x1,y1) | Drawn for | Tint |
@@ -434,6 +435,9 @@ stand-in Ashita; `tests\test_dat.exe <dll> <the game's folder>` checks the piece
 `python tests\test_layout.py [dll] [capture.txt]` plays xihdui's in-game captures (the newest with the map and the
 compass in it) through `replay.exe` with different options and checks the window's layout and drawing: the padding,
 the rows, the text size, the zone's name, round corners, the window's opacity, docking in the compass's place.
+`--only <group>[,<group>...]` runs only those groups (their functions' names), after the few checks they share:
+xihdui's install runs `XM_HDPACK=<its new pack> python tests\test_layout.py --only point_red` before it installs a
+pack. It exits 0 when they pass, 1 on a failure, and 0 with a message when there is no DLL, capture or xihdui to try.
 `tests\test_gamemap.exe <the game's folder>` reads and decodes the game's map pictures; `tests\test_native.lua`
 checks the exports' declarations against the C; `tests\test_wmodule.exe <Windower folder> <dll>` runs Windower's
 build in Windower's own Lua (its `LuaCore.dll`); `tests\test_windower.lua` runs Windower's entry on stand-ins for

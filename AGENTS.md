@@ -28,7 +28,8 @@ An addon for [Ashita v4](https://www.ashitaxi.com/) and Windower 4: a minimap fo
    - **A picture or video of a fix is of the build that has it:** `/xm status` says the build running and when it
      loaded. Reload after installing, and check that before asking anyone to look.
    - **A sheet or cell another addon also draws** (xihdui's HD pictures of the game's sheets) is checked with both:
-     `test_layout.py` takes `XM_HDPACK=<xh_textures.bin>` to try a pack before it is installed.
+     `test_layout.py` takes `XM_HDPACK=<xh_textures.bin>` to try a pack before it is installed, and `--only point_red`
+     (or any group's name) to run just that.
 4. Describe it in `changes/<name>.md`: lines starting `- `, as they will read in the changelog (what it does for a
    player; `- For contributors: ` for lines only contributors care about). Never edit `CHANGELOG.md` or the version
    (`addon.version`, `_addon.version`): a release writes them. A build's version (0.31.0.7) comes from git, never a

@@ -20,7 +20,9 @@ static int g_eff_on, g_eff_want = 1, g_eff_frozen; static float g_eff_n = 25; st
 static const volatile int *g_eff_np; static const uint8_t *g_eff_site; static int g_eff_N = 25, g_eff_timed;
 static float g_eff_rate = 240;               /* (steps a second, timed) */
 /* xihdui's state, as xihdui shares it ("Local\xh_state_<pid>", read only; a seqlock: seq odd while it writes) */
-typedef struct { uint32_t abi, size, seq, live, frame; float winspeed; int32_t wfx_xihdui, wfx_n, wfx_steps_per_tick; char version[16]; } xh_state_t;
+/* (hdart, at 52: 1 while xihdui is live with its HD art on; a block of 52 bytes, an older xihdui's, has none) */
+typedef struct { uint32_t abi, size, seq, live, frame; float winspeed; int32_t wfx_xihdui, wfx_n, wfx_steps_per_tick; char version[16]; uint32_t hdart; } xh_state_t;
+#define XH_STATE_V1 52                       /* (the block's size before hdart) */
 static const volatile uint8_t *g_hs; static xh_state_t g_hsc; static int g_hs_ok;   /* (the block; its last good copy; that copy is) */
 static void effect_source(void);
 

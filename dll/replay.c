@@ -19,7 +19,8 @@
  * the state: forcemap (the plugin's draws opaque), squaremask, hover=<0|1>, press=<0|1>, cursor=<0|1>,
  *            label=<text>,<orb> (_ for spaces), name=<text>, track=<du>,<dv>, target=<du>,<dv>[,<size>], replace, compass=<x>,<y>,
  * timing:    bench=<n> (the frame played n times), prof (ximap's own time a frame, from the third)
- * xihdui:      xihduistate=<n>,<steps a tick> (xihdui's shared state, live and timing the Window Effect)
+ * xihdui:      xihduistate=<n>,<steps a tick>[,<hdart>] (xihdui's shared state, live and timing the Window Effect;
+ *              with hdart, the block as xihdui's with that field: 1 its HD art on, 0 off)
  *            marks=<dots' size>,<outline>,<arrow's size>, moon=<0..100>,<waxing>, bigview=<x>,<y>,<size>,<zoom ratio>,<opacity> (bigturn: with the camera), effect=<step>,<opening> (the Window Effect held at a step), zone=<text> (the zone's name above the map), zonepad=, zonewrap,
  *            letters=<0 none|1 all|2 north>,<size> (the compass's letters on the map's edge)
  *            empty=<x>,<y>,<facing>[,turn] (the plugin's map not drawn, as where you have not found it: ximap's empty
@@ -347,11 +348,11 @@ int main(int argc, char **argv) {
 
     if (xh_after && install_xihdui(dev, argc, argv)) return 2;
     /* "xihduistate=<n>,<steps a tick>": xihdui's shared state as xihdui 0.12.3 makes it, live and timing the Window Effect */
-    for (int a = 4; a < argc; a++) { int hn, hs; if (sscanf(argv[a], "xihduistate=%d,%d", &hn, &hs) == 2) {
+    for (int a = 4; a < argc; a++) { int hn, hs, ha = -1; if (sscanf(argv[a], "xihduistate=%d,%d,%d", &hn, &hs, &ha) >= 2) {
         char nm[64]; snprintf(nm, sizeof nm, "Local\\xh_state_%lu", (unsigned long)GetCurrentProcessId());
         HANDLE h = CreateFileMappingA(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0, 4096, nm);
         uint32_t *b = h ? MapViewOfFile(h, FILE_MAP_WRITE, 0, 0, 4096) : NULL;
-        if (b) { b[0] = 1; b[1] = 52; b[2] = 2; b[3] = 1; b[4] = 1; float k = 1; memcpy(&b[5], &k, 4); b[6] = hs > 0; b[7] = hn; b[8] = hs; memcpy(&b[9], "test", 5); }
+        if (b) { b[0] = 1; b[1] = 52; b[2] = 2; b[3] = 1; b[4] = 1; float k = 1; memcpy(&b[5], &k, 4); b[6] = hs > 0; b[7] = hn; b[8] = hs; memcpy(&b[9], "test", 5); if (ha >= 0) { b[1] = 56; b[13] = ha; } }
     } }
     /* "restack": as if xihdui had been above a while, so ximap goes above it again at the first frame's end */
     for (int a = 4; a < argc; a++) if (!strcmp(argv[a], "restack") && strcmp(argv[3], "-")) {

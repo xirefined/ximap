@@ -87,15 +87,19 @@ static void hd_load(void) {
     }
     fclose(f);
 }
-/* a sheet's picture to draw on the screen: xihdui's HD one if its pack has it, else ours (T_ index) */
+/* xihdui's pictures are its art: drawn only while it is live and its HD art is on (its shared state, read each frame:
+ * xh_state); off, unloaded or not there, the game's own. The pack stays read, so either way is at once (2026-12-01:
+ * with xihdui off, the map still showed its HD arrow, orbs and markers, read from its pack on disk) */
+static int hd_on(void) { return g_hs_ok && g_hsc.live && g_hsc.hdart; }
+/* a sheet's picture to draw on the screen: xihdui's HD one if its pack has it and its art is on, else ours (T_ index) */
 static IDirect3DBaseTexture8 *tex_hd(int ti) {
     int i = ti - T_TITLE;
-    return i >= 0 && i < DAT_SHEETS && g_hdt[i] ? (IDirect3DBaseTexture8 *)g_hdt[i] : g_t[ti];
+    return hd_on() && i >= 0 && i < DAT_SHEETS && g_hdt[i] ? (IDirect3DBaseTexture8 *)g_hdt[i] : g_t[ti];
 }
 /* (for the tests) how many of xihdui's HD pictures were read: bits by sheet */
 EXPORT int xm_hd_read(void) { int m = 0; for (int i = 0; i < DAT_SHEETS; i++) if (g_hdt[i]) m |= 1 << i; return m | (g_hd_point ? 1 << 30 : 0); }
 /* my point's picture: xihdui's extra for it if its pack has one, else the tracking arrow's sheet as drawn */
-static IDirect3DBaseTexture8 *tex_point(void) { return g_hd_point ? (IDirect3DBaseTexture8 *)g_hd_point : tex_hd(T_ARROW); }
+static IDirect3DBaseTexture8 *tex_point(void) { return hd_on() && g_hd_point ? (IDirect3DBaseTexture8 *)g_hd_point : tex_hd(T_ARROW); }
 static int g_type;                           /* the window type drawn (0..7: types 1..8) */
 static int g_made;                           /* the textures are made (or were tried) */
 static uint32_t *g_bgpx[DAT_TYPES];          /* the eight backgrounds, decoded (A8R8G8B8) */
