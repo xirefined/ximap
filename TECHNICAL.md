@@ -369,8 +369,8 @@ GitHub, from main.
 - **The version in the repo is always a release's** (0.31.0): the last one, until the next is made. Only a release
   sets it, in both loaders' entries (`addon.version`, `_addon.version`); no change and no pull request touches them or
   CHANGELOG.md.
-- **A build between releases** is the last release and a fourth number: how many commits along main's line the build
-  is from that release (0.31.0.7). It is worked out from git when you build (`python tools/xiver.py build`), never
+- **A build between releases** is the last release and a fourth number: how many commits it has since that release,
+  merged branches' too (0.31.0.7). It is worked out from git when you build (`python tools/xiver.py build`), never
   committed: `tools/install.ps1` builds the DLL with it in its name (`-Version` to name it otherwise) and writes it into
   the entries it installs. Every build's DLL has its own name, since a running game keeps a DLL of the same name
   loaded, and the addon removes the other versions' and builds' DLLs from its folder when it loads. The update check
