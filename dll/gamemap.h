@@ -294,9 +294,10 @@ static void gm_job_wait(void) {               /* (our thread done with, its leve
 /* the picture made (off the game's thread) put into its texture, and the frame's states let go when the picture or
  * its showing changed: on the thread that draws (gm_upload, from the drawing), as the addon's Lua may run on another
  * (Windower's) and the device is not made for two. A picture goes in over a few frames, g_gu_budget bytes a frame (a
- * 2048-texel DXT3 picture and its levels, 5.6 MB in one frame, held a frame 15 ms after a zone-in); the texture is
- * drawn once all of it is in. g_gm_lock keeps the picture's data from being let go (xm_gm_load, another picture asked,
- * on Windower's Lua thread) while a frame copies from it */
+ * 2048-texel DXT3 picture and its levels, 5.6 MB in one frame, held a frame 15 ms after a zone-in), after a frame that
+ * only makes its texture (7.6 ms for West Ronfaure's, about 1.4 MB, on the test server: /xm status); it is drawn once
+ * all of it is in. g_gm_lock keeps the picture's data from being let go (xm_gm_load, another picture asked, on
+ * Windower's Lua thread) while a frame copies from it */
 static size_t g_gu_budget = 512 << 10;        /* (bytes a frame; tests set it smaller: xm_test_gm_upload) */
 static volatile int g_gm_up, g_gm_failed, g_efr_drop;
 static SRWLOCK g_gm_lock = SRWLOCK_INIT;
@@ -329,6 +330,7 @@ static int gm_upload_(void) {
         g_gu_ph[0] = pf_now() - c0;
         if (FAILED(hr)) { g_gu.t = NULL; g_gm_failed = j->fid; goto out; }   /* (the next ask says none, and lets go of it) */
         g_gu.l = 0; g_gu.y = 0;
+        goto out;                                /* (making it is the costly part: copying starts next frame) */
     }
     LONGLONG c1 = pf_now();
     for (size_t left = g_gu_budget; g_gu.l < j->levels && left > 0; ) {   /* (this frame's rows: as many as the budget takes) */
