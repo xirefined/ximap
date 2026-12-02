@@ -33,6 +33,7 @@ version
 - Tested with the game's own graphics (Direct3D 8) and with the replacements players use for it: DXVK, d3d8to9 and
   dgVoodoo2.
 - Windows. Linux and Wine: untested.
+- The English game client. The Japanese client isn't tested.
 - Like every addon that changes the game, it's outside Square Enix's terms of service: use it at your own risk.
   Private servers have their own rules for addons, so check yours first.
 

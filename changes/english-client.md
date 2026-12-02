@@ -1,0 +1,1 @@
+- The README's Requirements say ximap is tested on the English game client, not the Japanese one.
