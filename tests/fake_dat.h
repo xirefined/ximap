@@ -5,12 +5,12 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* a DXT picture's blocks, made up but each block its own (c0 above c1: four colours), DXT3's alpha the game's half */
-static uint8_t *fake_blocks(int w, int h, int dxt, size_t *n) {
+/* a DXT picture's blocks, made up from seed but each block its own (c0 above c1: four colours), DXT3's alpha the game's half */
+static uint8_t *fake_blocks(int w, int h, int dxt, uint32_t seed, size_t *n) {
     size_t bs = dxt == 1 ? 8 : 16, nb = (size_t)(w / 4) * (h / 4);
     uint8_t *b = malloc(nb * bs);
     if (!b) return NULL;
-    uint32_t r = 12345;
+    uint32_t r = seed;
     for (size_t i = 0; i < nb; i++) {
         uint8_t *q = b + i * bs;
         if (dxt == 3) { memset(q, 0x88, 8); q += 8; }

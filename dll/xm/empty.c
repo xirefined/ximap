@@ -60,17 +60,21 @@ static int grid_make(void) {
  * pixels), the mask over it 0..1, the map texture's place: my place in cells, EMP_CELLS / the zoom across, turned
  * so that my facing is up if the map turns with me (u east, v south); NULL: no place for it yet */
 static const frame_t *empty_frame(void) {
-    gm_upload();                                 /* (the game's map's picture, made into its texture here: gamemap.h) */
     if (g_lsize <= 0 || !g_cw || !g_bbw || !g_dev) return NULL;
     if (!g_gtex && !grid_make()) return NULL;
     frame_t *f = &g_efr; rec_t *r = &f->r[0];
+    /* (the game's map's picture the addon's place is for, of the two kept (gamemap.h: put in at each Present); else the
+     * grid. Its states made again when that changes: they hold the texture they were made with) */
+    IDirect3DTexture8 *gt = g_gm_on ? gm_pick() : NULL;
+    g_gm_drawn = gt != NULL;
+    if (f->n && r->st.tex[0] != (IDirect3DBaseTexture8 *)(gt ? gt : g_gtex)) { states_release(&r->st); f->n = 0; }
     if (f->n == 0) {                             /* (its states once: drawn as the plugin's map is, one texture) */
         IDirect3DDevice8 *d = g_dev;
         g_self++;
         states_t keep; states_get(&keep);
         ui_states(0);
-        IDirect3DDevice8_SetTexture(d, 0, (IDirect3DBaseTexture8 *)(g_gm_on ? g_gm_tex : g_gtex)); IDirect3DDevice8_SetTexture(d, 1, NULL);
-        DWORD ad = g_gm_on ? D3DTADDRESS_CLAMP : D3DTADDRESS_WRAP;   /* (the game's map: its edge, not repeated) */
+        IDirect3DDevice8_SetTexture(d, 0, (IDirect3DBaseTexture8 *)(gt ? gt : g_gtex)); IDirect3DDevice8_SetTexture(d, 1, NULL);
+        DWORD ad = gt ? D3DTADDRESS_CLAMP : D3DTADDRESS_WRAP;   /* (the game's map: its edge, not repeated) */
         IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_ADDRESSU, ad);
         IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_ADDRESSV, ad);
         IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_COLOROP, D3DTOP_MODULATE);
@@ -92,7 +96,7 @@ static const frame_t *empty_frame(void) {
     float sx = g_bbw / (float)g_cw, sy = g_bbh / (float)g_ch, S = fmaxf(g_lsize, g_lheight);
     float x0 = g_lx * sx, y0 = g_ly * sy, w = S * sx, h = S * sy;
     float hs = 0.5f * EMP_CELLS / (g_zp > 0.01f ? g_zp : 1), cu = g_emp[0] / EMP_CELL, cv = -g_emp[1] / EMP_CELL;
-    if (g_gm_on) { hs *= EMP_CELL * g_gm_k; cu = g_gm_uv[0]; cv = g_gm_uv[1]; }   /* (the game's map: the same yalms across, in its texels) */
+    if (gt) { hs *= EMP_CELL * g_gm_k; cu = g_gm_uv[0]; cv = g_gm_uv[1]; }   /* (the game's map: the same yalms across, in its texels) */
     float ph = g_emp[3] != 0 ? g_emp[2] + 1.5707963f : 0, c = cosf(ph), s = sinf(ph);
     uint32_t emp_c = (uint32_t)(g_emp_alpha * 255 + 0.5f) << 24 | 0xffffffu;   /* (its opacity: the map opacity set) */
     mvtx_t *v = (mvtx_t *)f->v;

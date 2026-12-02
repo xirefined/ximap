@@ -48,8 +48,12 @@ static frame_t g_efr; static int g_empty; static float g_emp_dir[2] = { 0, -1 };
 /* ximap's own map drawn whatever the plugin draws (the plugin's held draws unused): the addon's map_source, 'game' */
 static int g_own;
 EXPORT void xm_own(int on) { g_own = on; }
-/* the game's own map drawn in the empty map's place (gamemap.h): its picture, on, my place on it (0..1), a yalm in it */
-static IDirect3DTexture8 *g_gm_tex; static int g_gm_on; static float g_gm_uv[2], g_gm_k;
+/* the game's own map drawn in the empty map's place (gamemap.h): the two pictures kept (each its texture, its file, the
+ * overlays' generation it was read in, the frame it was last drawn), on, the picture the addon's place is for, my place
+ * on it (0..1), a yalm in it; drawn this frame (the picture found in a slot) */
+typedef struct { IDirect3DTexture8 *t; volatile int fid, gen; unsigned used; } gm_slot_t;
+static gm_slot_t g_gm_s[2]; static int g_gm_on, g_gm_pic, g_gm_drawn; static float g_gm_uv[2], g_gm_k;
+static IDirect3DTexture8 *gm_pick(void);
 /* the empty map's own opacity and my arrow's on it (the map and arrow opacity settings: the plugin applies them to its own) */
 static float g_emp_alpha = 1, g_emp_arrow = 1;
 static void gm_release(void); static void gm_upload(void);

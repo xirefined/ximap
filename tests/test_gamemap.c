@@ -49,7 +49,7 @@ int main(int argc, char **argv) {
     /* (the texture's levels as our thread makes them: DXT kept DXT, opaque, every level down to 1 by 1; the levels
      * below, encoded again, near the picture averaged) */
     gm_job_t j; memset(&j, 0, sizeof j);
-    if (gm_path(0x14C0, j.path, sizeof j.path) && gm_build(&j)) {
+    if (gm_path(0x14C0, j.path, sizeof j.path) && gm_build(&j) == 1) {
         int opaque = 1;
         for (size_t i = 0; i < j.pitch[0] * j.rows[0]; i += 16) for (int k = 0; k < 8; k++) if (j.data[i + k] != 0xFF) opaque = 0;
         int ok = j.fmt == 3 && j.levels == 10 && j.pitch[0] == 128 * 16 && j.rows[0] == 128 && j.rows[9] == 1 && opaque;
@@ -80,7 +80,7 @@ int main(int argc, char **argv) {
     {
         char dir[MAX_PATH], p[MAX_PATH]; GetTempPathA(sizeof dir, dir); strncat(dir, "xm_test_gamemap", sizeof dir - strlen(dir) - 1);
         CreateDirectoryA(dir, NULL);
-        size_t n; uint8_t *bl = fake_blocks(8, 8, 1, &n);
+        size_t n; uint8_t *bl = fake_blocks(8, 8, 1, 12345, &n);
         /* (block 0 in 3-colour mode: c0 (blue) below c1 (white); its texels 0 to 3: index 0, 1, 2 (the middle) and 3 (the hole)) */
         uint16_t c0 = 0x001F, c1 = 0xFFFF; uint32_t bits = 0 | 1 << 2 | 2 << 4 | 3 << 6;
         memcpy(bl, &c0, 2); memcpy(bl + 2, &c1, 2); memcpy(bl + 4, &bits, 4);
@@ -91,7 +91,7 @@ int main(int argc, char **argv) {
         int ok = px && w == 8 && h == 8 && px[0] == 0xFF0000FFu && px[1] == 0xFFFFFFFFu && px[2] == (0xFF000000u | mix(0xFF, 0xFFFFFF, 1, 1, 2)) && px[3] == 0xFF000000u;
         free(px); free(d);
         gm_job_t j; memset(&j, 0, sizeof j); snprintf(j.path, sizeof j.path, "%s", p);
-        int built = made && gm_build(&j), hole = 0;
+        int built = made && gm_build(&j) == 1, hole = 0;
         if (built) {
             uint16_t a0, a1; uint32_t bb; memcpy(&a0, j.data, 2); memcpy(&a1, j.data + 2, 2); memcpy(&bb, j.data + 4, 4);
             for (int k = 0; k < 16; k++) hole |= a0 <= a1 && ((bb >> (2 * k)) & 3) == 3;

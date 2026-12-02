@@ -96,6 +96,10 @@ static HRESULT hk_Present_(int inst, IDirect3DDevice8 *self, const RECT *a, cons
         LONGLONG o = g_pf_total - g_pf_next; if (o - g_pf_mark > g_pf_max) g_pf_max = o - g_pf_mark; g_pf_mark = o; g_pf_frames++;
     }
     restack();
+    /* (the game's map's picture put into its texture here, a part a frame (gamemap.h): every frame, drawn or not, so one
+     * put in while the map is hidden (the battle's commands over the compass, an event, the loading screen) is not left
+     * half in, holding its data and every picture after it) */
+    gm_upload();
     {                                            /* (the Window Effect's step: toward open or closed, as the game's windows go) */
         LARGE_INTEGER now, qf; QueryPerformanceCounter(&now); QueryPerformanceFrequency(&qf);
         float dt = g_eff_t ? fminf((float)(now.QuadPart - g_eff_t) / (float)qf.QuadPart, 0.1f) : 0; g_eff_t = now.QuadPart;

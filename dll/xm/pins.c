@@ -487,7 +487,7 @@ static void draw_after(void) {
         draw_points(&g_hr.m, &b);
         g_dot_k = kd; g_dot_ol = ko; g_arrow_k = ka; g_pts_k = kp;
         draw_track(&g_hr.m, &b, 0); draw_track(&g_hr.m, &b, 1); draw_target(&g_hr.m, &b, 0); draw_target(&g_hr.m, &b, 1);
-        if (g_big.grid && (g_hr.f != &g_efr || g_gm_on)) draw_grid(&g_hr.m, &b);   /* (the grid alone: no squares to name; the game's map: its own, its texture its picture) */
+        if (g_big.grid && (g_hr.f != &g_efr || g_gm_drawn)) draw_grid(&g_hr.m, &b);   /* (the grid alone: no squares to name; the game's map: its own, its texture its picture) */
         g_map_alpha = -1; g_marks_alpha = 1;
     }
     g_okx = g_oky = 1; g_alpha = a;

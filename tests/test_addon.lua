@@ -46,7 +46,7 @@ local party = { GetMemberTargetIndex = function (_, i) return (trust_test and i 
 local plugin_loaded = true
 keys_held = {}
 -- (when gm_test is on: the game's own map here: map 0 of zone 249, scale 50, offsets 100, -200, its key item 0x181)
-gm_sent, gm_loads = nil, 0
+gm_sent, gm_loads, gm_answer = nil, 0, {}   -- (gm_answer[file]: xm_gm_load's answer for it; gm_file, gm_zone, gm_mapno: the map the DLL says you are on)
 game_sound_on = 1
 effect_step = 0                                   -- (the DLL's Window Effect step: 0 closed)
 AshitaCore = {
@@ -139,12 +139,12 @@ ffi.load = function () return {
     xm_empty = function (on, x, y, h, turn) empty_sent = { on, x, y, h, turn } end,
     xm_gm_player = function (o, n)
         if not gm_test then o[0] = 0; return 0 end
-        local v = { [0] = 1, 5, 0, 249, 50, 100, -200, 5313, 0x181, 0, 0, player_x, player_y }
+        local v = { [0] = 1, 5, gm_mapno or 0, gm_zone or 249, 50, 100, -200, gm_file or 5313, 0x181, 0, 0, player_x, player_y }
         for i = 0, n - 1 do o[i] = v[i] or 0 end
         return 1
     end,
-    xm_gm_load = function (ffxi, fid) gm_loads = gm_loads + 1; return fid == 5313 and 1 or 0 end,
-    xm_gm = function (on, u, v, k) gm_sent = { on, u, v, k } end,
+    xm_gm_load = function (ffxi, fid) gm_loads = gm_loads + 1; if gm_answer[fid] ~= nil then return gm_answer[fid] end return fid == 5313 and 1 or 0 end,
+    xm_gm = function (on, u, v, k, fid) gm_sent = { on, u, v, k, fid } end,
     xm_zoom_c = function () return 0.25 end,
     xm_empty_alpha = function (a, arrow) empty_alpha = a; empty_arrow = arrow end,
     xm_gm_overlays = function (l) overlays_sent = l end,
@@ -663,6 +663,28 @@ do   -- no map from the plugin (a zone whose map you have not found): the empty 
           and math.abs(gm_sent[2] - (k * player_x + (0.5 - 100) / 512)) < 1e-6 and math.abs(gm_sent[3] - (-k * player_y + (-0.5 + 200) / 512)) < 1e-6
           and math.abs(gm_sent[4] - k) < 1e-9 and math.abs(ex.a - k) < 1e-9 and math.abs(ex.c + k) < 1e-9)
     check('... its picture asked for each frame but loaded by the DLL once (it keeps it)', gm_loads >= 1)
+    local function status_text() local all = ''; local rp = print; print = function (m) all = all .. tostring(m) .. '\n' end
+        events.command({ command = '/xm status', blocked = false }); print = rp; return all end
+    -- (another floor: its picture being made; the floor before it kept meanwhile, you placed on it by its own fit)
+    gm_file, gm_mapno, gm_answer[5314] = 5314, 1, 0; tick()
+    check("another floor, its picture being made: the last floor's kept (not the grid), you on it by its fit", empty_sent[1] == 1 and gm_sent[1] == 1 and gm_sent[5] == 5313
+          and math.abs(gm_sent[2] - (k * player_x + (0.5 - 100) / 512)) < 1e-6)
+    check('... /xm status says it is being read', status_text():find('is being read', 1, true) ~= nil)
+    gm_answer[5314] = 1; tick()
+    check('... once made: drawn', gm_sent[1] == 1 and gm_sent[5] == 5314)
+    -- (a picture that could not be read now: the grid, said in /xm status, asked again only after 10 seconds)
+    gm_file, gm_answer[5315] = 5315, -2; tick()
+    local asked = gm_loads; tick(); tick()
+    check("a picture that could not be read now: the grid, not asked again at once", gm_sent[1] == 0 and gm_loads == asked)
+    check('... /xm status names it', status_text():find('could not be read now (file 5315', 1, true) ~= nil)
+    gm_file, gm_answer[5316] = 5316, -1; tick()
+    check('... one not a picture ximap reads: named too', status_text():find('file 5316 is not a picture', 1, true) ~= nil)
+    -- (another zone's picture being made, none of that zone kept: no window yet, rather than the grid)
+    gm_file, gm_zone, gm_answer[5320] = 5320, 250, 0; tick()
+    check("another zone's picture being made: no window till it is in (not the grid)", empty_sent[1] == 0)
+    gm_answer[5320] = 1; tick()
+    check('... in: the window, its map', empty_sent[1] == 1 and gm_sent[1] == 1 and gm_sent[5] == 5320)
+    gm_file, gm_zone, gm_mapno = nil, nil, nil
     events.command({ command = '/xm turn north', blocked = false }); tick()
     gm_test = false; keys_held = {}; tick()
     check("... no map of the game's here: the grid again", gm_sent[1] == 0 and package.loaded['xm_track'].exact.a == 1 / 20)

@@ -45,7 +45,7 @@ install and use it, see the [README](README.md).
 | `tests\test_addon.lua` | the addon under a stand-in Ashita |
 | `tests\test_xireport.lua` | the shared report |
 | `tests\test_dat.c` | the DAT reader against the game's files |
-| `tests\test_gmupload.c` | the game's map's picture put into its texture over frames, on a real Direct3D 8 device, byte for byte |
+| `tests\test_gmupload.c` | the game's map's picture put into its texture over frames, on a real Direct3D 8 device, byte for byte: the game's pictures, and pictures it makes (a 2048-texel overlay's, asked from another thread, switched mid-upload, let go of mid-upload, files missing or not pictures) |
 | `tests\test_layout.py` | the window's layout and drawing on in-game captures |
 | `tests\test_gdip.c`, `tests\test_render_call.c`, `tests\test_wmodule.lua` | the plugin's map through GDI+; Windower's render-thread calls under another addon's hook; the Lua side of the Windower module test |
 | `tests\test_gamemap.c`, `test_native.lua`, `test_wmodule.c`, `test_windower.lua`, `lua51_check.lua` | the game's map pictures; the exports' declarations; Windower's build in its Lua; its entry; plain Lua 5.1 |
@@ -301,7 +301,19 @@ FFXiMain by pattern):
   read nothing past a chunk cut short). XIPivot's overlays are read first (Ashita's `pivot.ini`, Windower's `addons\XIPivot\data\settings.xml`), so
   Remapster's 2048-pixel maps.
   A thread of ours reads and decodes it and makes every level; DXT stays DXT, made opaque (its alpha is the game's
-  half; a DXT1 block of three colours and a hole is made again without the hole). The key item it needs is checked as the game's map screen does.
+  half; a DXT1 block of three colours and a hole is made again without the hole).
+- **Putting it in:** at every Present (`hk_Present`, drawn or not), on the thread that draws: a frame makes its
+  texture, then 512 KB a frame are copied in; it is drawn once all of it is in. One the addon no longer asks for is
+  dropped. The addon asks for the picture as soon as you are in a zone (`xm_gm_load`), before the window shows, so it
+  is in by then; while a picture is still being made the window waits (3 seconds at most, then the grid), or keeps the
+  last picture drawn of the same zone (another floor's), you placed on it by its own fit. `xm_gm` names the picture its
+  place is for, and the DLL draws only that one.
+- **Two pictures kept:** the one drawn and the one before it (`g_gm_s`), so going back and forth over a floor's edge
+  reads nothing again. The cost: up to 5.6 MB more (a second 2048-texel Remapster picture with its levels; 350 KB for
+  the game's 512-texel ones), in system memory and the video card's.
+- **When it cannot be read:** `xm_gm_load` answers -1 for none (no such picture, or not one ximap reads: not asked again
+  until the overlays change) and -2 for not now (the file locked, or the memory or its texture not had: asked again
+  every 10 seconds). `/xm status` names the file. The key item it needs is checked as the game's map screen does.
 - **Its zoom:** 100 yalms across the map at zoom 1, as the plugin's (measured in zones of different scale).
 
 ### The game's sheets ximap draws, and xihdui's pictures of them

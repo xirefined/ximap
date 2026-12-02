@@ -98,15 +98,16 @@ EXPORT int xm_gm_player(double *out, int n) {
 }
 
 /* --- the picture */
-static int g_gm_tex_file;                    /* (g_gm_tex, g_gm_on, g_gm_uv, g_gm_k: with the empty map's, ximap.c) */
-/* (the game's folder: dat.h's g_dat_from, the one xm_dat_load read the window's pieces from) */
+/* (the pictures kept, g_gm_s, and g_gm_on, g_gm_uv, g_gm_k: with the empty map's, settings.c; the game's folder: dat.h's
+ * g_dat_from, the one xm_dat_load read the window's pieces from) */
+static volatile int g_gm_gen = 1;          /* (the overlays' generation: a picture read under others is not used) */
 static char g_gm_over[4096];                 /* folders laid over it, as ROM...: each ends in a 0, the list in another */
 /* the folders laid over the game's (Pivot's overlays: their ROM folders as the game's), first first; separated by '|' */
 EXPORT void xm_gm_overlays(const char *list) {
     memset(g_gm_over, 0, sizeof g_gm_over);
     snprintf(g_gm_over, sizeof g_gm_over - 1, "%s", list ? list : "");
     for (char *c = g_gm_over; *c; c++) if (*c == '|') *c = 0;
-    g_gm_tex_file = -1;                          /* (the picture read again, from where it is now) */
+    InterlockedIncrement((volatile LONG *)&g_gm_gen);   /* (the pictures read again, from where they are now) */
 }
 /* the file's path: the game's tables say which ROM folder and file (the main ones, else ROM2..ROM9's own) */
 static int gm_path(int fid, char *out, int n) {
@@ -139,7 +140,8 @@ static int gm_path(int fid, char *out, int n) {
     return 0;
 }
 /* the DAT's first picture (dat.h's chunks) as 32-bit ARGB, opaque (w by h, top row first; malloc'd), and *im its
- * chunk's (where its DXT blocks are: gm_build keeps them); NULL when it is not one read here, or the file is cut short */
+ * chunk's (where its DXT blocks are: gm_build keeps them); NULL when it is not one read here, or the file is cut short
+ * (*w -1: the memory for it not had) */
 static uint32_t *gm_decode(const uint8_t *d, size_t len, int *w, int *h, datimg_t *im) {
     size_t o = 0; datchunk_t c; datimg_t m;
     while (dat_next(d, len, &o, &c)) {
@@ -147,7 +149,7 @@ static uint32_t *gm_decode(const uint8_t *d, size_t len, int *w, int *h, datimg_
         if (!dat_image(&c, &m) || m.h <= 0 || m.w > 2048 || m.h > 2048 || (m.dxt && ((m.w | m.h) & 3))) return NULL;
         int W = m.w, H = m.h;
         uint32_t *px = malloc((size_t)W * H * 4);
-        if (!px) return NULL;
+        if (!px) { *w = -1; return NULL; }
         if (m.dxt) {                             /* (textures.c's decoder: DXT1's 3-colour blocks too) */
             dxt_decode(m.data, W, H, m.dxt, px);
             /* (opaque, as the plugin draws it: DXT3's alpha is the game's half, 0x80 its full; a DXT1 hole black) */
@@ -171,7 +173,8 @@ static uint32_t *gm_decode(const uint8_t *d, size_t len, int *w, int *h, datimg_
  * top level, made opaque (DXT3's alpha is the game's half, 0x80 its full), the levels below averaged and encoded
  * again (simply: each block's colours between its darkest and brightest, enough for a map seen smaller). An 8-bit one
  * is 32-bit. */
-typedef struct { int fid; char path[MAX_PATH]; volatile LONG state; int w, h, fmt, levels; uint8_t *data; size_t off[16], pitch[16], rows[16]; } gm_job_t;
+/* (why: a failure's answer, as xm_gm_load's; gen: the overlays' generation it was read under) */
+typedef struct { int fid, gen, why; char path[MAX_PATH]; volatile LONG state; int w, h, fmt, levels; uint8_t *data; size_t off[16], pitch[16], rows[16]; } gm_job_t;
 enum { GMJ_IDLE, GMJ_RUN, GMJ_DONE, GMJ_FAIL };
 static gm_job_t g_gmj; static HANDLE g_gmj_th;
 /* a 4x4 block of the ARGB level px (W by H; a level under 4 repeats its edge) encoded DXT1-style into out (8 bytes) */
@@ -200,18 +203,20 @@ static void gm_block(const uint32_t *px, int W, int H, int bx, int by, uint8_t *
     }
     memcpy(out, &c0, 2); memcpy(out + 2, &c1, 2); memcpy(out + 4, &bits, 4);
 }
-/* the job's levels made (on our thread; also called straight by the tests): 1 made, 0 not */
+/* the job's levels made (on our thread; also called straight by the tests): 1 made, 0 not a picture read here, -2 not
+ * now (the file not opened or read: locked while an updater writes it, say; or the memory not had) */
 static int gm_build(gm_job_t *j) {
-    FILE *f = fopen(j->path, "rb"); if (!f) return 0;
+    FILE *f = fopen(j->path, "rb"); if (!f) return -2;
     fseek(f, 0, SEEK_END); long len = ftell(f); fseek(f, 0, SEEK_SET);
     uint8_t *d = len > 0 && len < (64 << 20) ? malloc(len) : NULL;
     int ok = d && fread(d, 1, len, f) == (size_t)len;
     fclose(f);
+    if (!ok) { free(d); return len > 0 && len < (64 << 20) ? -2 : 0; }
     int w = 0, h = 0; datimg_t im;
-    uint32_t *px = ok ? gm_decode(d, len, &w, &h, &im) : NULL;
+    uint32_t *px = gm_decode(d, len, &w, &h, &im);
     /* (the picture's own blocks, where it is DXT: the image chunk as gm_decode found it) */
     const uint8_t *blk = px && im.dxt ? im.data : NULL; int fmt = px ? im.dxt : 0;
-    if (!px || (w & (w - 1)) || (h & (h - 1)) || w < 4 || h < 4) { free(d); free(px); return 0; }
+    if (!px || (w & (w - 1)) || (h & (h - 1)) || w < 4 || h < 4) { free(d); free(px); return w < 0 ? -2 : 0; }
     int bs = fmt == 3 ? 16 : 8, levels = 0;
     size_t total = 0;
     for (int W = w, H = h; ; W = W > 1 ? W / 2 : 1, H = H > 1 ? H / 2 : 1) {
@@ -223,7 +228,7 @@ static int gm_build(gm_job_t *j) {
         if ((W == 1 && H == 1) || levels == 16) break;
     }
     uint8_t *out = malloc(total);
-    if (!out) { free(d); free(px); return 0; }
+    if (!out) { free(d); free(px); return -2; }
     for (int l = 0, W = w, H = h, PW = w, PH = h; l < levels; l++, PW = W, PH = H, W = W > 1 ? W / 2 : 1, H = H > 1 ? H / 2 : 1) {
         if (l > 0) {                             /* (each level the one above (PW by PH) averaged, 2x2) */
             for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
@@ -258,29 +263,48 @@ static int gm_build(gm_job_t *j) {
 }
 static DWORD WINAPI gm_thread(void *arg) {
     gm_job_t *j = arg;
-    InterlockedExchange(&j->state, gm_build(j) ? GMJ_DONE : GMJ_FAIL);
+    int r = gm_build(j);
+    j->why = r == 0 ? -1 : -2;
+    InterlockedExchange(&j->state, r == 1 ? GMJ_DONE : GMJ_FAIL);
     return 0;
 }
 static void gm_job_wait(void) {               /* (our thread done with, its levels freed) */
     if (g_gmj_th) { WaitForSingleObject(g_gmj_th, INFINITE); CloseHandle(g_gmj_th); g_gmj_th = NULL; }
     free(g_gmj.data); g_gmj.data = NULL; g_gmj.state = GMJ_IDLE; g_gmj.fid = 0;
 }
-/* the picture made (off the game's thread) put into its texture, and the frame's states let go when the picture or
- * its showing changed: on the thread that draws (gm_upload, from the drawing), as the addon's Lua may run on another
- * (Windower's) and the device is not made for two. A picture goes in over a few frames, g_gu_budget bytes a frame (a
- * 2048-texel DXT3 picture and its levels, 5.6 MB in one frame, held a frame 15 ms after a zone-in), after a frame that
- * only makes its texture (7.6 ms for West Ronfaure's, about 1.4 MB, on the test server: /xm status); it is drawn once
- * all of it is in. g_gm_lock keeps the picture's data from being let go (xm_gm_load, another picture asked, on
- * Windower's Lua thread) while a frame copies from it */
-static size_t g_gu_budget = 512 << 10;        /* (bytes a frame; tests set it smaller: xm_test_gm_upload) */
-static volatile int g_gm_up, g_gm_failed, g_efr_drop;
+/* the picture made (off the game's thread) put into its texture: on the thread that draws, at each Present (gm_upload,
+ * hk_Present; drawn or not), as the addon's Lua may run on another (Windower's) and the device is not made for two. A
+ * picture goes in over a few frames, g_gu_budget bytes a frame (a 2048-texel DXT3 picture and its levels, 5.6 MB in one
+ * frame, held a frame 15 ms after a zone-in), after a frame that only makes its texture (7.6 ms for West Ronfaure's,
+ * about 1.4 MB, on the test server: /xm status); it is drawn once all of it is in. One the addon no longer asks for
+ * (another asked meanwhile: a floor crossed, a zone left) is dropped, not finished first.
+ * Two pictures are kept (g_gm_s): the one drawn and the one before it, so walking back and forth over a floor's edge,
+ * or a zone's and back, reads and puts in nothing again. The cost: a second texture, up to 5.6 MB (a 2048-texel
+ * Remapster picture with its levels; 512-texel ones 350 KB), in system memory and in the video card's (managed).
+ * g_gm_lock keeps the picture's data from being let go (xm_gm_load, another picture asked, on Windower's Lua thread)
+ * while a frame copies from it */
+static size_t g_gu_budget = 512 << 10;        /* (bytes a frame; tests set it smaller: xm_test_gm_setup) */
+static volatile int g_gm_want;                /* (the picture the addon asked for last) */
+static volatile int g_gm_failed, g_gm_failed_why;   /* (a picture whose texture could not be made: said once, at its next ask) */
 static SRWLOCK g_gm_lock = SRWLOCK_INIT;
 static struct { IDirect3DTexture8 *t; int l; size_t y; } g_gu;   /* (the texture being filled: its level, its row) */
 static LONGLONG g_pf_gu_max, g_pf_gu_last; static int g_pf_gu_n;   /* (since loaded: pictures put in, the longest frame of it, the last picture's) */
 static LONGLONG g_gu_ph[3], g_pf_gu_ph[3];   /* (this frame's, and the longest frame's: making the texture, copying, swapping it in) */
+/* the slot holding picture fid (read under the overlays now), or -1 */
+static int gm_slot(int fid) {
+    for (int i = 0; i < 2; i++) if (g_gm_s[i].t && g_gm_s[i].fid == fid && g_gm_s[i].gen == g_gm_gen) return i;
+    return -1;
+}
+/* the texture of the picture the addon's place is for (xm_gm), or NULL: on the thread that draws */
+static IDirect3DTexture8 *gm_pick(void) {
+    int i = gm_slot(g_gm_pic);
+    if (i < 0) return NULL;
+    g_gm_s[i].used = g_presents;
+    return g_gm_s[i].t;
+}
 static int gm_upload_(void);
 static void gm_upload(void) {
-    if (!g_gm_up && !g_gu.t) { gm_upload_(); return; }
+    if (!g_gu.t && g_gmj.state != GMJ_DONE) return;   /* (nothing to put in) */
     g_gu_ph[0] = g_gu_ph[1] = g_gu_ph[2] = 0;
     LONGLONG t0 = pf_now(); int done = gm_upload_(); LONGLONG d = pf_now() - t0;
     static LONGLONG worst;                       /* (this picture's longest frame) */
@@ -290,19 +314,24 @@ static void gm_upload(void) {
 }
 /* 1 when a picture went in (all of it) this frame */
 static int gm_upload_(void) {
-    if (g_efr_drop) { g_efr_drop = 0; if (g_efr.n) { states_release(&g_efr.r[0].st); g_efr.n = 0; } }
-    if (!g_gm_up && !g_gu.t) return 0;
     AcquireSRWLockExclusive(&g_gm_lock);
     int done = 0;
     gm_job_t *j = &g_gmj;
+    if (j->state == GMJ_DONE && (j->fid != g_gm_want || j->gen != g_gm_gen)) {   /* (no longer asked for: dropped) */
+        if (g_gu.t) { IDirect3DTexture8_Release(g_gu.t); g_gu.t = NULL; }
+        gm_job_wait();
+        goto out;
+    }
     if (!g_gu.t) {                               /* (a picture made: its texture) */
-        g_gm_up = 0;
         static const D3DFORMAT F[4] = { D3DFMT_A8R8G8B8, D3DFMT_DXT1, 0, D3DFMT_DXT3 };
-        if (g_gmj.state != GMJ_DONE) goto out;
+        if (j->state != GMJ_DONE || !g_dev) goto out;
         LONGLONG c0 = pf_now();
         HRESULT hr = IDirect3DDevice8_CreateTexture(g_dev, j->w, j->h, j->levels, 0, F[j->fmt], D3DPOOL_MANAGED, &g_gu.t);
         g_gu_ph[0] = pf_now() - c0;
-        if (FAILED(hr)) { g_gu.t = NULL; g_gm_failed = j->fid; goto out; }   /* (the next ask says none, and lets go of it) */
+        if (FAILED(hr)) {                        /* (the next ask says so, and tries again later: memory may come back) */
+            g_gu.t = NULL; g_gm_failed_why = -2; g_gm_failed = j->fid; gm_job_wait();
+            goto out;
+        }
         g_gu.l = 0; g_gu.y = 0;
         goto out;                                /* (making it is the costly part: copying starts next frame) */
     }
@@ -319,9 +348,14 @@ static int gm_upload_(void) {
     }
     LONGLONG c2 = pf_now(); g_gu_ph[1] = c2 - c1;
     if (g_gu.l >= j->levels) {                   /* (all of it in: drawn from now) */
-        if (g_gm_tex) IDirect3DTexture8_Release(g_gm_tex);
-        g_gm_tex = g_gu.t; g_gu.t = NULL; MemoryBarrier(); g_gm_tex_file = j->fid;
-        if (g_efr.n) { states_release(&g_efr.r[0].st); g_efr.n = 0; }   /* (the frame's states again: its texture changed) */
+        /* (into an empty slot, else one read under other overlays, else the one drawn less lately: the picture drawn
+         * till now stays, kept for coming back to it) */
+        int k = !g_gm_s[0].t ? 0 : !g_gm_s[1].t ? 1 : g_gm_s[0].gen != g_gm_gen ? 0 : g_gm_s[1].gen != g_gm_gen ? 1
+              : (int)(g_presents - g_gm_s[0].used) < (int)(g_presents - g_gm_s[1].used) ? 1 : 0;
+        gm_slot_t *s = &g_gm_s[k];
+        s->fid = 0; MemoryBarrier();             /* (no answer from it while it changes: xm_gm_load may ask meanwhile) */
+        if (s->t) IDirect3DTexture8_Release(s->t);   /* (the frame's states hold their own, if they drew it) */
+        s->t = g_gu.t; g_gu.t = NULL; s->gen = j->gen; s->used = g_presents; MemoryBarrier(); s->fid = j->fid;
         gm_job_wait();
         done = 1; g_gu_ph[2] = pf_now() - c2;
     }
@@ -329,66 +363,77 @@ out:
     ReleaseSRWLockExclusive(&g_gm_lock);
     return done;
 }
-/* the picture of file fid (ffxi: the game's folder) as the texture drawn, kept until another's asked: 1 ready, 0 being
- * made (ask again next frame), -1 none (no such file, or not a picture read here) */
+/* the picture of file fid (ffxi: the game's folder, before xm_dat_load has it) as a texture to draw: 1 ready (kept, with
+ * the one before it, until others are asked), 0 being made (ask again next frame), -1 none (no such picture, or not one
+ * read here), -2 not now (the file could not be read, or memory or its texture not had: ask again later). Asking is
+ * also what keeps it wanted: a picture no longer asked for is dropped as it goes in */
 static int xm_gm_load_(int fid);
 EXPORT int xm_gm_load(const char *ffxi, int fid) {
     if (ffxi && !g_dat_from[0]) snprintf(g_dat_from, sizeof g_dat_from, "%s", ffxi);   /* (only before xm_dat_load: the tests) */
-    if (fid == g_gm_tex_file && g_gm_tex) return 1;
+    g_gm_want = fid;
+    if (gm_slot(fid) >= 0) return 1;
     if (!g_dev) return 0;
     if (!TryAcquireSRWLockExclusive(&g_gm_lock)) return 0;   /* (a frame copying from the picture: ask again next frame) */
-    int r = g_gu.t ? 0 : xm_gm_load_(fid);        /* (one going in: it goes in first) */
+    int r = g_gu.t ? 0 : xm_gm_load_(fid);        /* (one going in: dropped at the next frame if not this one) */
     ReleaseSRWLockExclusive(&g_gm_lock);
     return r;
 }
 static int xm_gm_load_(int fid) {
+    if (g_gm_failed && g_gm_failed != fid) g_gm_failed = 0;   /* (another asked: that one's failure forgotten) */
+    if (g_gm_failed == fid) { g_gm_failed = 0; return g_gm_failed_why; }
     if (g_gmj.state == GMJ_RUN) return 0;        /* (one at a time: another asked meanwhile waits for it) */
-    if (g_gmj.fid == fid && g_gmj.state == GMJ_FAIL) { gm_job_wait(); return -1; }
-    if (g_gm_failed == fid) { g_gm_failed = 0; gm_job_wait(); return -1; }
-    if (g_gmj.fid == fid && g_gmj.state == GMJ_DONE) { g_gm_up = 1; return 0; }   /* (made into the texture as it is drawn: gm_upload) */
+    if (g_gmj.fid == fid && g_gmj.state == GMJ_FAIL) { int why = g_gmj.why; gm_job_wait(); return why; }
+    if (g_gmj.fid == fid && g_gmj.gen == g_gm_gen && g_gmj.state == GMJ_DONE) return 0;   /* (put in at the next frames: gm_upload) */
     gm_job_wait();                               /* (one made for another picture, not wanted now) */
     if (!gm_path(fid, g_gmj.path, sizeof g_gmj.path)) return -1;
-    g_gmj.fid = fid; g_gmj.state = GMJ_RUN;
+    g_gmj.fid = fid; g_gmj.gen = g_gm_gen; g_gmj.state = GMJ_RUN;
     g_gmj_th = CreateThread(NULL, 0, gm_thread, &g_gmj, 0, NULL);
-    if (!g_gmj_th) { g_gmj.state = gm_build(&g_gmj) ? GMJ_DONE : GMJ_FAIL; }   /* (no thread: made here) */
+    if (!g_gmj_th) gm_thread(&g_gmj);            /* (no thread: made here) */
     return 0;
 }
 /* drawn in place of the empty map's grid: on, the player's place on it (u, v: 0..1 of the picture), its texels a yalm
- * over the picture's width (k = 0.2 scale / 512) */
-EXPORT void xm_gm(int on, float u, float v, float k) {
-    if ((on && g_gm_tex) != g_gm_on && g_efr.n) g_efr_drop = 1;   /* (let go of as it is drawn: gm_upload) */
-    g_gm_on = on && g_gm_tex; g_gm_uv[0] = u; g_gm_uv[1] = v; g_gm_k = k;
+ * over the picture's width (k = 0.2 scale / 512), fid the picture that place is on (one of the two kept: drawn only if
+ * it is there, else the grid) */
+EXPORT void xm_gm(int on, float u, float v, float k, int fid) {
+    g_gm_uv[0] = u; g_gm_uv[1] = v; g_gm_k = k; g_gm_pic = fid; MemoryBarrier(); g_gm_on = on;
 }
-/* (for tests/test_gmupload.c) picture fid read from ffxi and put in, budget bytes a frame, on device dev: 1 when every
- * level of the texture holds the picture's bytes, *frames the frames it took; 0 a mismatch, -1 no picture */
-EXPORT int xm_test_gm_upload(void *dev, const char *ffxi, int fid, int budget, int *frames) {
-    g_dev = dev; g_gu_budget = budget > 0 ? (size_t)budget : 1; *frames = 0;
-    int r;
-    for (int i = 0; (r = xm_gm_load(ffxi, fid)) == 0 && g_gmj.state == GMJ_RUN && i < 3000; i++) Sleep(2);
-    if (r < 0 || g_gmj.state != GMJ_DONE) return -1;
-    gm_job_t *j = &g_gmj;
-    size_t n = j->off[j->levels - 1] + j->rows[j->levels - 1] * j->pitch[j->levels - 1];
-    uint8_t *want = malloc(n); if (!want) return -1;
-    memcpy(want, j->data, n);
-    int lv = j->levels, rows[16], pitch[16]; size_t off[16];
-    for (int l = 0; l < lv && l < 16; l++) { rows[l] = (int)j->rows[l]; pitch[l] = (int)j->pitch[l]; off[l] = j->off[l]; }
-    while (xm_gm_load(ffxi, fid) != 1 && *frames < 100000) { gm_upload(); (*frames)++; }
-    int ok = g_gm_tex != NULL;
-    for (int l = 0; ok && l < lv && l < 16; l++) {
+/* --- for tests/test_gmupload.c: the drawing thread's side, as each Present does it */
+/* the device, the game's folder and the budget (bytes a frame) */
+EXPORT void xm_test_gm_setup(void *dev, const char *ffxi, int budget) {
+    g_dev = dev; snprintf(g_dat_from, sizeof g_dat_from, "%s", ffxi ? ffxi : ""); g_gu_budget = budget > 0 ? (size_t)budget : 512 << 10;
+}
+/* a frame: 1 when a picture went in (all of it) */
+EXPORT int xm_test_gm_frame(void) {
+    int before = g_pf_gu_n; gm_upload(); g_presents++;
+    return g_pf_gu_n != before;
+}
+/* picture fid as kept: 1 when a slot holds it and every level of its texture holds the bytes the picture's levels are
+ * made of (made again here), *w its width; 0 a mismatch; -1 not kept */
+EXPORT int xm_test_gm_check(int fid, int *w) {
+    int k = gm_slot(fid);
+    if (k < 0) return -1;
+    gm_job_t *j = calloc(1, sizeof *j);
+    if (!j || !gm_path(fid, j->path, sizeof j->path) || gm_build(j) != 1) { free(j); return 0; }
+    IDirect3DTexture8 *t = g_gm_s[k].t;
+    int ok = (int)IDirect3DTexture8_GetLevelCount(t) == j->levels;
+    for (int l = 0; ok && l < j->levels; l++) {
         D3DLOCKED_RECT lr;
-        if (FAILED(IDirect3DTexture8_LockRect(g_gm_tex, l, &lr, NULL, D3DLOCK_READONLY))) { ok = 0; break; }
-        for (int y = 0; y < rows[l]; y++) if (memcmp((uint8_t *)lr.pBits + y * lr.Pitch, want + off[l] + (size_t)y * pitch[l], pitch[l])) { ok = 0; break; }
-        IDirect3DTexture8_UnlockRect(g_gm_tex, l);
+        if (FAILED(IDirect3DTexture8_LockRect(t, l, &lr, NULL, D3DLOCK_READONLY))) { ok = 0; break; }
+        for (size_t y = 0; y < j->rows[l]; y++) if (memcmp((uint8_t *)lr.pBits + y * lr.Pitch, j->data + j->off[l] + y * j->pitch[l], j->pitch[l])) { ok = 0; break; }
+        IDirect3DTexture8_UnlockRect(t, l);
     }
-    free(want); g_gu_budget = 512 << 10;
-    gm_release(); g_dev = NULL;
+    if (w) *w = j->w;
+    free(j->data); free(j);
     return ok;
 }
+/* everything let go of, as an uninstall does (mid-upload too) */
+EXPORT void xm_test_gm_release(void) { gm_release(); g_gm_want = 0; g_gu_budget = 512 << 10; }
 static void gm_release(void) {
     AcquireSRWLockExclusive(&g_gm_lock);
     if (g_gu.t) { IDirect3DTexture8_Release(g_gu.t); g_gu.t = NULL; }
     gm_job_wait();
+    for (int i = 0; i < 2; i++) { g_gm_s[i].fid = 0; if (g_gm_s[i].t) { IDirect3DTexture8_Release(g_gm_s[i].t); g_gm_s[i].t = NULL; } }
+    g_gm_failed = 0;
     ReleaseSRWLockExclusive(&g_gm_lock);
-    if (g_gm_tex) { IDirect3DTexture8_Release(g_gm_tex); g_gm_tex = NULL; g_gm_tex_file = 0; }
     g_gm_on = 0;
 }

@@ -83,7 +83,7 @@ cdef.text = [[
     void xm_empty_alpha(float a, float arrow);
     int xm_gm_player(double* out, int n);
     int xm_gm_load(const char* ffxi, int fid);
-    void xm_gm(int on, float u, float v, float k);
+    void xm_gm(int on, float u, float v, float k, int fid);
     void xm_gm_overlays(const char* list);
     float xm_zoom_c(void);
     unsigned xm_mem_find(const char* pat, int off);

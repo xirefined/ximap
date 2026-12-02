@@ -66,13 +66,15 @@ try {
     if ($LASTEXITCODE) { throw 'GDI+ test failed (tests\test_gdip.exe)' }
     $ffxi = if ($env:XM_FFXI) { $env:XM_FFXI } else { Join-Path (Split-Path $Ashita -Parent) 'SquareEnix\FINAL FANTASY XI' }
     $env:XM_FFXI = $ffxi                         # (replay.exe reads the game's files from it)
+    # (map pictures into their textures over frames, on a device: pictures it makes, and the game's when it is there)
+    if (Test-Path "$ffxi\ROM") { & .\test_gmupload.exe "$root\dll\ximap-$version.dll" $ffxi | Out-Null }
+    else { & .\test_gmupload.exe "$root\dll\ximap-$version.dll" | Out-Null }
+    if ($LASTEXITCODE) { throw 'map upload test failed (tests\test_gmupload.exe)' }
     if (Test-Path "$ffxi\ROM") {
         & .\test_dat.exe "$root\dll\ximap-$version.dll" $ffxi | Out-Null
         if ($LASTEXITCODE) { throw 'DAT test failed (tests\test_dat.exe)' }
         & .\test_gamemap.exe $ffxi | Out-Null       # (the game's own map pictures: found and decoded)
         if ($LASTEXITCODE) { throw 'game map test failed (tests\test_gamemap.exe)' }
-        & .\test_gmupload.exe "$root\dll\ximap-$version.dll" $ffxi | Out-Null   # (a picture into its texture over frames, on a device)
-        if ($LASTEXITCODE) { throw 'map upload test failed (tests\test_gmupload.exe)' }
         # (the window's layout and drawing, on xihdui's in-game captures with the map in them; skipped when there are none)
         python test_layout.py "$root\dll\ximap-$version.dll" | Out-Null
         if ($LASTEXITCODE) { throw 'layout test failed (python tests\test_layout.py)' }

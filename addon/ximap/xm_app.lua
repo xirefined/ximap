@@ -346,13 +346,20 @@ local function steady_heading(st_, h)
     return st_.shown;
 end
 local heading_st = {};
+local LOAD_WAIT = 3;                             -- (seconds the window waits for the game's map's picture, then the grid)
 local function empty_update()
-    local want = s.on and not logged_out() and not arriving() and not st.map and (zone or 0) ~= 0 and os.clock() - zoned_at > 3;
+    local here = s.on and not logged_out() and not arriving() and not st.map and (zone or 0) ~= 0;
+    local want = here and os.clock() - zoned_at > 3;
     if (not want) then nomap_since = nil; else nomap_since = nomap_since or os.clock(); end
     st.empty = want and os.clock() - nomap_since > 0.5;
-    -- (the game's own map, if it has one here and you hold it: its fit; else the grid's)
-    local g = st.empty and s.game_map ~= false and gamemap.update(lib, B.gm, st.ffxi, has_key) or nil;
-    if (g ~= nil) then lib.xm_gm(1, g.u, g.v, g.k); else lib.xm_gm(0, 0, 0, 0); end
+    -- (the game's own map, if it has one here and you hold it: its fit; else the grid's. Asked as soon as you are in the
+    -- zone, before the window shows (the picture read meanwhile); used once it shows. While this zone's picture is
+    -- being made: another floor's of it, kept, or no window yet (not the grid), for LOAD_WAIT seconds at most)
+    local g = here and s.game_map ~= false and gamemap.update(lib, B.gm, st.ffxi, has_key) or nil;
+    if (not here or s.game_map == false) then gamemap.cur, gamemap.state, gamemap.failed = nil, 'none', nil; end
+    if (st.empty and g == nil and gamemap.state == 'loading' and os.clock() - (gamemap.loading_since or 0) < LOAD_WAIT) then st.empty = false; end
+    if (not st.empty) then g = nil; end
+    if (g ~= nil) then lib.xm_gm(1, g.u, g.v, g.k, g.file); else lib.xm_gm(0, 0, 0, 0, 0); end
     track.exact = g and g.fit or st.empty and GRID_FIT or nil;
     if (st.empty) then empty_dots(); end
     local x, y, h = 0, 0, 0;
@@ -495,7 +502,14 @@ local function status_lines()
         out[#out + 1] = ('The game\'s own map drawn: zone %d map %d (scale %d, offsets %d, %d; file %d), you at %d, %d (%s).'):format(
             g.zone, g.map, g.scale, g.offx, g.offy, g.file, g.px, g.py, gamemap.square(g.px, g.py) or '?');
     elseif (st.empty) then
-        out[#out + 1] = s.game_map == false and 'The game\'s own map: off.' or 'The game\'s own map: none here, or you do not hold it: the grid instead.';
+        local f = gamemap.failed;
+        out[#out + 1] = s.game_map == false and 'The game\'s own map: off.'
+            or (f ~= nil and f.why == -2) and ('The game\'s map for this zone could not be read now (file %d: the file locked, or the memory for it not had): the grid instead, and it is tried again every 10 seconds.'):format(f.file)
+            or f ~= nil and ('The game\'s map for this zone could not be read: file %d is not a picture ximap reads (or not there): the grid instead.'):format(f.file)
+            or 'The game\'s own map: none here, or you do not hold it: the grid instead.';
+    end
+    if (st.empty and gamemap.state == 'loading') then
+        out[#out + 1] = ('The game\'s map\'s picture for where you are is being read (%.1f s).'):format(os.clock() - (gamemap.loading_since or os.clock()));
     end
     if (B.prof ~= nil) then lib.xm_prof_read(B.prof, 11); out[#out + 1] = uploads(B.prof); end
     out[#out + 1] = ('Window type %d (the one the game\'s windows are drawn in).'):format(st.type or 1);
@@ -840,7 +854,7 @@ present = function ()
     if (os.clock() - (overlays_at or 0) > 10) then
         overlays_at = os.clock();
         local o = H.overlays();
-        if (o ~= overlays_sent) then overlays_sent = o; lib.xm_gm_overlays(o); end
+        if (o ~= overlays_sent) then overlays_sent = o; lib.xm_gm_overlays(o); gamemap.forget(); end   -- (every picture read again from where it is now)
     end
     lib.xm_compass(s.compass and (s.compass_north and 2 or 1) or 0, s.compass_size or 1, s.track_size or 1);
     lib.xm_text_size(s.text_size or 1);
