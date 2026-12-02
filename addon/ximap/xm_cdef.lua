@@ -76,7 +76,7 @@ cdef.text = [[
     int xm_points_state(void);
     void xm_points_alpha(float a);
     void xm_points_debug(double* out);
-    int xm_map_follow(uintptr_t obj, int map);
+    int xm_map_follow(uintptr_t obj, int map, uintptr_t at);
     int xm_map_point(double* out, int n);
     void xm_empty(int on, float x, float y, float heading, int turn);
     void xm_empty_dots(int n, const float* uv, const int* kind, float am, float an, float ap);

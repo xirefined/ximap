@@ -1,0 +1,1 @@
+- Windower: ximap calls the game's own code (where you are on its map, its Window Effect option) and keeps your marker on the game's map screen only on the game's thread, at each frame, no longer from Windower's addon thread while the game runs; zoning or logging out with the map up, or with the map screen open, can no longer catch the game midway.

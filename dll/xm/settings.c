@@ -57,6 +57,7 @@ static IDirect3DTexture8 *gm_pick(void);
 /* the empty map's own opacity and my arrow's on it (the map and arrow opacity settings: the plugin applies them to its own) */
 static float g_emp_alpha = 1, g_emp_arrow = 1;
 static void gm_release(void); static void gm_upload(void);
+static void game_present(void);             /* (the game's code asked at each Present: install.c) */
 /* the entities on it, as the addon finds them (the plugin draws none): each one's map point (u, v, as the empty map's
  * texture) and kind (0 monster, 1 NPC, 2 player, 3 trust); each of the first three kinds' colour's alpha (0: not
  * shown; the trusts': xm_trusts) */

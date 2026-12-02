@@ -74,8 +74,12 @@ static int gm_key(const uint8_t *e) {
 
 /* The player's map, as the game's compass has it: out[0] 1 found (0: not, or not in a zone with maps), [1] the record,
  * [2] the map's number, [3] the zone, [4] the scale, [5], [6] the offsets, [7] the picture's file, [8] the key item
- * (0 none), [9], [10] the player's map pixel, [11], [12] the player's place (yalms: x east, y north). n: out's size. */
-EXPORT int xm_gm_player(double *out, int n) {
+ * (0 none), [9], [10] the player's map pixel, [11], [12] the player's place (yalms: x east, y north). n: out's size.
+ * It calls the game's code (the player's actor, the zone's map regions): on the game's thread only, gm_player. On
+ * Ashita the addon asks on it (its d3d_present); Windower's Lua runs on a thread of its own, alongside the game's, so
+ * there each Present asks the game (gm_present, while the addon has asked in the last second) and the addon reads that
+ * answer, at most a frame old. */
+static int gm_player(double *out, int n) {
     for (int i = 0; i < n; i++) out[i] = 0;
     gm_find();
     if (!g_gm_found || n < 13) return 0;
@@ -96,6 +100,29 @@ EXPORT int xm_gm_player(double *out, int n) {
     out[9] = px; out[10] = py; out[11] = pos[0]; out[12] = pos[2];
     return 1;
 }
+#ifdef XM_WINDOWER
+static double g_gmp[13]; static int g_gmp_r; static SRWLOCK g_gmp_lock = SRWLOCK_INIT; static volatile DWORD g_gmp_asked;
+EXPORT int xm_gm_player(double *out, int n) {
+    g_gmp_asked = GetTickCount() | 1;
+    for (int i = 0; i < n; i++) out[i] = 0;
+    if (n < 13) return 0;
+    AcquireSRWLockShared(&g_gmp_lock);
+    int r = g_gmp_r;
+    for (int i = 0; i < 13; i++) out[i] = g_gmp[i];
+    ReleaseSRWLockShared(&g_gmp_lock);
+    return r;
+}
+static void gm_present(void) {
+    if (!g_gmp_asked || GetTickCount() - g_gmp_asked > 1000) return;
+    double o[13]; int r = gm_player(o, 13);
+    AcquireSRWLockExclusive(&g_gmp_lock);
+    memcpy(g_gmp, o, sizeof o); g_gmp_r = r;
+    ReleaseSRWLockExclusive(&g_gmp_lock);
+}
+#else
+EXPORT int xm_gm_player(double *out, int n) { return gm_player(out, n); }
+static void gm_present(void) {}
+#endif
 
 /* --- the picture */
 /* (the pictures kept, g_gm_s, and g_gm_on, g_gm_uv, g_gm_k: with the empty map's, settings.c; the game's folder: dat.h's

@@ -14,6 +14,7 @@
  *   buf(kind, n)     n elements of kind d (double), f (float), i (int32), u (uint32), c (char), q (int64, as double)
  *   str(buf)         a char buffer's text, to its first 0
  *   device()         the game's Direct3D 8 device (light userdata; nil before it is made) */
+#define XM_WINDOWER 1                     /* (the addon's calls on a thread of its own: the game asked at each Present) */
 #include "../ximap.c"                     /* (one unit: the exports bound below are this DLL's own; game_find) */
 #include <stddef.h>
 
@@ -121,10 +122,12 @@ static int buf_str(lua_State *L) {
  * game crashed a few frames later). The few exports that make, fill or let go of the device's things, or hook it
  * (install, uninstall, reading the game's files into textures: ON_RENDER), are run at the next Present, the caller
  * waiting; a hook of Present of our own runs them (out of the slot again first, while still on top, so an install
- * puts our hooks where they belong). The rest only set or read what the DLL keeps, and the per-frame ones that touch
- * the device (the game's map's picture, its states) leave that to the drawing itself (gamemap.h). If the game draws
- * no frame in 300 ms the call is made here: nothing is drawing then (Windower holds the game while it loads or unloads
- * an addon; the game closing). */
+ * puts our hooks where they belong). The rest only set or read what the DLL keeps, or read the game's memory: the
+ * per-frame ones that touch the device (the game's map's picture, its states) leave that to the drawing (gamemap.h:
+ * at each Present), and those that call the game's code or write its memory (xm_gm_player, xm_game_config,
+ * xm_map_follow: XM_WINDOWER) leave it to each Present too, the addon reading the last answer or leaving an ask. If the
+ * game draws no frame in 300 ms the call is made here: nothing is drawing then (Windower holds the game while it loads
+ * or unloads an addon; the game closing). */
 static const char *const ON_RENDER[] = { "xm_install", "xm_uninstall", "xm_dat_load" };
 /* (boot_present and render_call: ../render_call.h, included by ximap.c) */
 

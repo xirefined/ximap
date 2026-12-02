@@ -93,16 +93,20 @@ static const uint8_t *game_find(const char *pat) { return xi_find((uint8_t *)Get
  * <the actors>; call <the player's actor>; ...; and 0x48 on, the call to the player's map position) gives the calls;
  * the map position goes into the marker (+0x67A, +0x67C: map units, for the map +0xFC), the facing into +0x688 (from
  * the actor's vtable 0x1C0, its +4). Nothing else of the map screen's is touched (its cursor, its view). obj: the
- * map object (the addon's, from its global); want: the map the addon knows is the player's (the one the screen showed
- * as it opened from the menu, in this zone): nothing done unless the screen shows that one, and it is a sane index;
- * 1 when done. */
+ * map object (the addon's, from its global at: nothing done unless the global still holds it); want: the map the addon
+ * knows is the player's (the one the screen showed as it opened from the menu, in this zone): nothing done unless the
+ * screen shows that one, and it is a sane index; 1 when done.
+ * It writes the screen's memory and calls the game's code, so on the game's thread only: on Ashita the addon asks on it;
+ * on Windower (its Lua on a thread of its own, alongside the game's) the ask is kept, and the next Present does it
+ * (mf_present), the global looked at again then: the screen may have closed since (1 there: asked). */
 typedef void *(__fastcall *thiscall0_t)(void *self, void *edx);
 typedef void (__cdecl *mappos_t)(int map, int16_t *x, int16_t *y);
 static const uint8_t *g_mf_site; static int g_mf_looked;
-EXPORT int xm_map_follow(uintptr_t obj, int want) {
+static int map_follow(uintptr_t obj, int want, uintptr_t at) {
     if (!g_mf_looked) { g_mf_looked = 1; g_mf_site = game_find("B9 ?? ?? ?? ?? E8 ?? ?? ?? ?? 85 C0 66 C7 86 74 06 00 00 9F 00"); }
     const uint8_t *s = g_mf_site;
-    if (!s || !obj || s[0x48] != 0xE8) return 0;
+    if (!s || !obj || !at || s[0x48] != 0xE8) return 0;
+    if (IsBadReadPtr((const void *)at, 4) || *(const uintptr_t *)at != obj) return 0;   /* (the screen closed, or another) */
     uint8_t *o = (uint8_t *)obj;
     int map; memcpy(&map, o + 0xFC, 4);
     if (map < 0 || map > 0xFFFF || map != want) return 0;
@@ -118,6 +122,28 @@ EXPORT int xm_map_follow(uintptr_t obj, int want) {
     }
     return 1;
 }
+#ifdef XM_WINDOWER
+static struct { uintptr_t obj, at; int want; volatile LONG asked; } g_mf;
+static SRWLOCK g_mf_lock = SRWLOCK_INIT;
+EXPORT int xm_map_follow(uintptr_t obj, int want, uintptr_t at) {
+    AcquireSRWLockExclusive(&g_mf_lock);
+    g_mf.obj = obj; g_mf.want = want; g_mf.at = at; g_mf.asked = 1;
+    ReleaseSRWLockExclusive(&g_mf_lock);
+    return 1;
+}
+static void mf_present(void) {
+    if (!g_mf.asked) return;
+    AcquireSRWLockExclusive(&g_mf_lock);
+    uintptr_t obj = g_mf.obj, at = g_mf.at; int want = g_mf.want; g_mf.asked = 0;
+    ReleaseSRWLockExclusive(&g_mf_lock);
+    map_follow(obj, want, at);
+}
+#else
+EXPORT int xm_map_follow(uintptr_t obj, int want, uintptr_t at) { return map_follow(obj, want, at); }
+static void mf_present(void) {}
+#endif
+/* the game's code asked at each Present, on the game's thread (Windower's: see each) */
+static void game_present(void) { gm_present(); gc_present(); mf_present(); }
 /* N, as last read: 0 with the game's option off */
 EXPORT int xm_effect_length(void) { return g_eff_N; }
 /* xihdui's state read (g_hs_ok: a whole, current copy in g_hsc); the block opened when xihdui has made it */

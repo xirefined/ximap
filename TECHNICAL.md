@@ -60,7 +60,13 @@ install and use it, see the [README](README.md).
 runs an addon's load, unload and commands on the thread the command came on. So on Ashita ximap starts at its first
 `d3d_present`, and hands its unload to the DLL (`xm_uninstall_later`). Windower runs all of an addon's Lua on a thread
 of its own. So there `dll\windower\lua_module.c` makes `xm_install`, `xm_uninstall` and `xm_dat_load` at the next
-frame (`dll\render_call.h`).
+frame (`dll\render_call.h`), and the map's picture is put into its texture at each Present (`gm_upload`).
+
+**Invariant:** the game's code is called, and its memory written, only on the game's thread. On Ashita the addon asks
+from `d3d_present`, on it. Windower's build (`XM_WINDOWER`) does it at each Present (`game_present`): `xm_gm_player`
+answers what the last Present found (asked there while the addon has asked in the last second), `xm_game_config` the
+value last read (each id asked, once a second), and `xm_map_follow` leaves an ask that the next Present carries out,
+once its map object's global still holds it. Reading the game's memory (`xm_mem_read`) is done from either thread.
 
 **Invariant:** the game's code is found by its bytes, never at a fixed address. Every lookup goes through `xi_find`
 (`dll\xi_find.h`), in the DLL or through `xm_mem_find` from the Lua. A pattern that is missing, or found twice, leaves
@@ -139,7 +145,8 @@ under it and its letters, each a texel into the one before.
 
 The game's own map screen keeps your marker where you were when it opened: the game sets it only then. With "Live
 position on the game's map" (`/xm`, Map; `/xm follow on | off`; on by default), while that screen is open the DLL
-sets it each frame as the game does (`xm_map_follow`): the code that sets it is found once (`B9 ?? ?? ?? ?? E8 ?? ??
+sets it each frame as the game does (`xm_map_follow`; Windower: at the next Present, on the game's thread, if the map
+object's global still holds it): the code that sets it is found once (`B9 ?? ?? ?? ?? E8 ?? ??
 ?? ?? 85 C0 66 C7 86 74 06 00 00 9F 00`: the actors' object, the call for the player's actor; 0x48 on, the call for the
 player's map position), the map position written into the marker (+0x67A, +0x67C of the map object, for its map at
 +0xFC) and the facing into +0x688 (the actor's vtable 0x1C0, its +4). Nothing else of the screen's (its cursor, its

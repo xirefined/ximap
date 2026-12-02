@@ -146,7 +146,7 @@ function track.map_follow(lib, zone, menu, was)
         follow.ok = w:match('cnqframe') == nil and w:match('region') == nil;
     end
     if (not follow.ok or follow.zone ~= zone or follow.map ~= map) then return; end
-    lib.xm_map_follow(obj, map);
+    lib.xm_map_follow(obj, map, mp_pts.g);              -- (the global: the DLL checks it still holds obj)
 end
 track._follow = follow   -- (for the test)
 track.unload = function () end
