@@ -1,0 +1,3 @@
+- Windower: ximap no longer hooks the game's graphics or makes its textures from Windower's own thread when a frame is slow. Before, a call that waited more than 0.3 seconds for a frame was made there anyway, beside the game's drawing. Now it is always made on the thread that draws; if the game draws no frame for 5 seconds the command is not done and ximap says so.
+- Windower: ximap starts at the first frame after it is loaded, and unhooks at the next frame when unloaded, as on Ashita.
+- For contributors: `dll/render_call.h` and `tests/test_render_call.c` are the suite's shared copies (xihdui's `tools/suite.py sync`); the test now also covers a call taken just as its time ran out, no frame at all, the DLL's own Present hook and two callers at once.

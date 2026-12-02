@@ -28,7 +28,7 @@ install and use it, see the [README](README.md).
 | `dll\replay.c`, `dll\build.sh` | the capture replay tool; the build |
 | `dll\gamemap.h`, `dll\memread.h`, `dll\gameconfig.h` | the game's own map; the game's memory and options read for the addon |
 | `dll\windower\` | Windower's build: the Lua module and its `LuaCore.dll` import list |
-| `dll\render_call.h` | Windower's calls into the DLL made at the next frame, on the thread that draws |
+| `dll\render_call.h` | calls into the DLL made at the next frame, on the thread that draws (the suite's shared copy: change it in xihdui) |
 | `addon\ximap\xiupdate.lua`, `xireport.lua` | the update check (Ashita) and `/xm report`; the same files in every mod of the suite (changed in xihdui) |
 | `addon\ximap\` | the addon. `ximap.lua` is Ashita's entry and `xm_app.lua` the shared logic (settings, each frame, commands). `xm_host_ashita.lua` is Ashita's side. `xm_game.lua`, `xm_mem.lua`, `xm_bytes.lua` and `xm_cdef.lua` reach the game, its memory, packets and the DLL's exports. `xm_gamemap.lua` is the game's own map and `xm_ui.lua` the settings window. `xm_control.lua` decides when the map shows (minimapcontrol's rules). `xm_buttons.lua` runs the zoom buttons (mouse and controller), `xm_track.lua` the tracked target, and `xm_plugin.lua` the plugin's settings and commands |
 | `addon\ximap\xm_commands.lua` | every command, for both loaders |
@@ -47,7 +47,7 @@ install and use it, see the [README](README.md).
 | `tests\test_dat.c` | the DAT reader against the game's files |
 | `tests\test_gmupload.c` | the game's map's picture put into its texture over frames, on a real Direct3D 8 device, byte for byte |
 | `tests\test_layout.py` | the window's layout and drawing on in-game captures |
-| `tests\test_gdip.c`, `tests\test_render_call.c`, `tests\test_wmodule.lua` | the plugin's map through GDI+; Windower's render-thread calls under another addon's hook; the Lua side of the Windower module test |
+| `tests\test_gdip.c`, `tests\test_render_call.c`, `tests\test_wmodule.lua` | the plugin's map through GDI+; the render-thread calls under another addon's hook, with no frame, and taken as their time ran out (the suite's shared test); the Lua side of the Windower module test |
 | `tests\test_gamemap.c`, `test_native.lua`, `test_wmodule.c`, `test_windower.lua`, `lua51_check.lua` | the game's map pictures; the exports' declarations; Windower's build in its Lua; its entry; plain Lua 5.1 |
 | `docs\commands.md` | every command and setting |
 | `ASSETS.md` | where every picture and sound comes from |
@@ -59,7 +59,9 @@ install and use it, see the [README](README.md).
 runs an addon's load, unload and commands on the thread the command came on. So on Ashita ximap starts at its first
 `d3d_present`, and hands its unload to the DLL (`xm_uninstall_later`). Windower runs all of an addon's Lua on a thread
 of its own. So there `dll\windower\lua_module.c` makes `xm_install`, `xm_uninstall` and `xm_dat_load` at the next
-frame (`dll\render_call.h`).
+frame (`dll\render_call.h`), and never on Windower's thread: with no frame in 5 seconds the call is not made, and the
+entry (`windower\ximap\ximap.lua`) says so. ximap starts there too at the first frame after its load event, and
+unloads through `xm_uninstall_later` as on Ashita.
 
 **Invariant:** the game's code is found by its bytes, never at a fixed address. Every lookup goes through `xi_find`
 (`dll\xi_find.h`), in the DLL or through `xm_mem_find` from the Lua. A pattern that is missing, or found twice, leaves
@@ -122,10 +124,13 @@ Direct3D 8 device, on Ashita and on Windower alike (the same DLL; each loader's 
    not matter.
    The hooks go in and come out, and the textures are made and let go, on the thread that draws (`dll/render_call.h`):
    the loaders run an addon's Lua elsewhere (Windower all of it; Ashita its load, unload and commands). On Windower the
-   module makes those calls at the next frame and waits for it. On Ashita ximap starts at the first frame after its
-   load (a `/xm` command before then is kept and run just after), and its unload hands the hooks' removal to the DLL
-   (`xm_uninstall_later`), made at the next frame with no one waiting: Ashita's frame runs the addon's `d3d_present`
-   on the Lua a waiting thread would hold. The Present hook that makes these calls is put in only while it is in no
+   module makes those calls at the next frame and waits for it, 5 seconds at most: a call no frame came for is not
+   made (a Lua error "no frame"; the entry says the command was not done, or the start to reload). On both loaders
+   ximap starts at the first frame after its load (on Ashita a `/xm` command before then is kept and run just after),
+   and its unload hands the hooks' removal to the DLL (`xm_uninstall_later`), made at the next frame with no one
+   waiting: Ashita's frame runs the addon's `d3d_present` on the Lua a waiting thread would hold, and Windower may hold
+   the game while it unloads an addon. Should that hand-off fail, ximap says so and stays hooked rather than unhook
+   beside the game's drawing. The Present hook that makes these calls is put in only while it is in no
    chain: left under another addon's hook, it stays there and works from there (put in twice, it called round the
    chain for ever: 0.31.0.3).
 
