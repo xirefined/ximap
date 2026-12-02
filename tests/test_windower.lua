@@ -64,11 +64,16 @@ local answers = {
     xm_placed = function (o) o[0], o[1], o[2], o[3] = 10, 10, 95, 95; return 4 end,   -- (the map's place: canvas units)
     xm_map_point = function (o) o[0], o[1], o[2], o[3] = 1, 0.5, 0.5, 0; return 4 end,   -- (a map drawn: the tracking runs)
 }
+local waiting, frames_held = false, 2           -- (the install's frame: two frames from now)
 local module = {
     bind = function (name, sig)
         assert(type(sig) == 'string' and sig:match('^[vifu][ifsbp]*$'), name .. ': ' .. tostring(sig))
-        return function (...) calls[name] = { ... }; local f = answers[name]; if f then return f(...) end if sig:sub(1, 1) ~= 'v' then return 0 end end
+        return function (...)
+            -- (the install waits for its frame, as the module's does: the start suspended until collect answers)
+            if name == 'xm_install' then waiting = true; coroutine.yield() end
+            calls[name] = { ... }; local f = answers[name]; if f then return f(...) end if sig:sub(1, 1) ~= 'v' then return 0 end end
     end,
+    collect = function () if not waiting or frames_held > 0 then frames_held = frames_held - 1; return false end waiting = false; return true end,
     buf = function (kind, n) local t = { kind = kind }; for i = 0, n - 1 do t[i] = 0 end return t end,
     str = function (b) local t = {} for i = 0, 255 do if b[i] == nil or b[i] == 0 then break end t[#t + 1] = string.char(b[i] % 256) end return table.concat(t) end,
     device = function () return 'device' end,
@@ -91,8 +96,12 @@ end
 events.load()
 check('nothing made in the load event (Windower may hold the game then)', installed == nil)
 events.prerender()
-check('loaded: the DLL installed on the game\'s device (from the module) at the first frame', installed == 'device')
-check('... and said so with Windower\'s command', (chat[#chat] or ''):find('//xm', 1, true) ~= nil, chat[#chat])
+events['addon command']('zoom', '2')            -- (a command while the start waits on its call)
+events.prerender()
+check('the start waits on its call: nothing waits here, the command kept', installed == nil and waiting)
+events.prerender(); events.prerender()
+check('loaded: the DLL installed on the game\'s device (from the module) once its frame came', installed == 'device')
+check('... and said so with Windower\'s command, then the command kept made', (chat[#chat - 1] or ''):find('//xm', 1, true) ~= nil and (chat[#chat] or ''):find('zoom', 1, true) ~= nil, chat[#chat - 1])
 local ov = calls.xm_gm_overlays and calls.xm_gm_overlays[1] or ''
 check("XIPivot's overlays for the DLL: the character's own list (Remapster first, then XI-View), under its data\\DATs",
       ov:find('XIPivot\\data\\DATs\\remapster|', 1, true) ~= nil and ov:find('DATs\\XI-View', 1, true) ~= nil, ov)
