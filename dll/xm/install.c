@@ -13,6 +13,9 @@ EXPORT int xm_unwind(void) { return g_vtbl && !g_active ? unwind() : 0; }
 static void uninstall_run(void *ctx);
 static rc_job_t g_unload_job = RC_JOB(uninstall_run, NULL);   /* (xm_uninstall_later's: below) */
 EXPORT int xm_settle(void) { return render_settle(&g_unload_job); }
+/* how many fresh boot hooks render_call.h has put in since the game started: each one a call whose hook was cut out of
+ * the chain, or buried under a hook that stopped calling down (for /xm status: seen in game, not guessed) */
+EXPORT int xm_render_fresh(void) { return render_fresh(); }
 /* the other ximap DLLs still loaded (older versions, pinned): each asked to
  * take its hops out */
 static void unwind_others(void) {

@@ -512,6 +512,10 @@ local function status_lines()
         out[#out + 1] = ('The game\'s map\'s picture for where you are is being read (%.1f s).'):format(os.clock() - (gamemap.loading_since or os.clock()));
     end
     if (B.prof ~= nil) then lib.xm_prof_read(B.prof, 11); out[#out + 1] = uploads(B.prof); end
+    local okf, fresh = pcall(function () return lib.xm_render_fresh(); end);
+    if (okf and fresh ~= nil and fresh > 0) then
+        out[#out + 1] = ('Calls made on the drawing thread: %d needed a fresh hook (one was cut out of the chain, or another hook stopped passing frames on).'):format(fresh);
+    end
     out[#out + 1] = ('Window type %d (the one the game\'s windows are drawn in).'):format(st.type or 1);
     local mn = control.menu_name() or '';          -- (the game's window in front, by its name: what a rule would follow)
     out[#out + 1] = mn ~= '' and ('The game\'s window in front: %s.'):format(mn) or 'No game window in front.';

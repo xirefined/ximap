@@ -119,6 +119,7 @@ ffi.load = function () return {
     xm_effect_info = function (o, n) o[0] = 50; o[1] = 1; o[2] = 1; o[3] = 1; o[4] = 1; if n > 5 then o[5] = 2; o[6] = 240; o[7] = 50; o[8] = 50; o[9] = 1234 end return 10 end,
     xm_xh_version = function (o, n) ffi.copy(o, '0.12.3'); return 6 end,
     xm_anim_read = function (a, o, n) o[0] = 6; o[1] = 66; for i = 2, 25 do o[i] = i end return 26 end,
+    xm_render_fresh = function () return 2 end,
     xm_prof_read = function (o, n) o[0] = 600; o[1] = 800; o[2] = 1500; o[3] = 300; o[4] = 2700; if n >= 8 then o[5] = 3; o[6] = 40000; o[7] = 2500 end if n >= 11 then o[8] = 30000; o[9] = 9000; o[10] = 1000 end return 11 end,
     xm_effect = function (on, want) effect_sent = { on, want } end,
     xm_effect_step = function () return effect_step end,
@@ -670,6 +671,7 @@ do   -- no map from the plugin (a zone whose map you have not found): the empty 
     check("another floor, its picture being made: the last floor's kept (not the grid), you on it by its fit", empty_sent[1] == 1 and gm_sent[1] == 1 and gm_sent[5] == 5313
           and math.abs(gm_sent[2] - (k * player_x + (0.5 - 100) / 512)) < 1e-6)
     check('... /xm status says it is being read', status_text():find('is being read', 1, true) ~= nil)
+    check('... and the calls that needed a fresh hook on the drawing thread', status_text():find('Calls made on the drawing thread: 2 needed a fresh hook', 1, true) ~= nil)
     gm_answer[5314] = 1; tick()
     check('... once made: drawn', gm_sent[1] == 1 and gm_sent[5] == 5314)
     -- (a picture that could not be read now: the grid, said in /xm status, asked again only after 10 seconds)
