@@ -129,10 +129,8 @@ local function fighting(me)
     local ids = {};
     for i = 0, 17 do local m = game.party(i); if (m ~= nil and m.active) then ids[m.id] = true; end end
     for i = 1, 0x3FF do                                  -- (monsters: the first part of the entity list)
-        if (game.kind(i) == 'monster' and game.hpp(i) > 0) then
-            local c = game.claim(i);
-            if (c ~= nil and c ~= 0 and ids[c]) then claim.was = true; return true; end
-        end
+        local kind, hpp, c = game.mob(i);              -- (one lookup each: Windower's builds a table for it)
+        if (kind == 'monster' and hpp > 0 and c ~= nil and c ~= 0 and ids[c]) then claim.was = true; return true; end
     end
     return false;
 end

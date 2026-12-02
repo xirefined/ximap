@@ -348,6 +348,10 @@ The logic is `addon\ximap\xm_app.lua`, plain Lua 5.1 (Windower's): no ffi, struc
 what only it can (`app.init(host)`): Ashita's `xm_host_ashita.lua`, Windower's `windower\ximap\xm_host_windower.lua`
 (events, settings, messages, paths, the DLL). The game is asked through `xm_game.lua`, its memory read through the
 DLL (`xm_mem_find`, `xm_mem_read`; Windower's addons cannot read it), packets with `xm_bytes.lua`.
+Windower's host keeps each answer of its API for the frame (`host.frame()` at each prerender): `get_party`,
+`get_player`, `get_info` and each `get_mob_by_index` build tables of Lua, and the logic asks the same ones many times a
+frame (`xm_game.lua`'s `mob(i)` gives a monster's kind, HP and claim from one lookup). Its `/xm perf` times with the
+module's `clock()` (QueryPerformanceCounter; Windower's `os.clock` is a millisecond's grain).
 
 The DLL's exports are declared once, in `xm_cdef.lua`: Ashita's ffi reads the text; on Windower the DLL is a Lua C
 module (`ximap-<version>-windower.dll`, `dll\windower\lua_module.c`, linked against Windower's `LuaCore.dll` through

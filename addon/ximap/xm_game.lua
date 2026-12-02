@@ -11,6 +11,7 @@
 *   name(i)           its name ('' none)
 *   status(i)         its status (1: engaged)
 *   hpp(i), claim(i)  its HP percent, the server id that claimed it (0 none)
+*   mob(i)            kind(i), hpp(i), claim(i) at once (a loader that has them in one lookup gives its own)
 *   party(k)          party slot k (0 me, 1..17 the alliance): { active, zone, index, id, name } or nil
 *   zone()            the zone the player is in (0 none)
 *   buffs()           the player's status effects: a list of ids
@@ -36,5 +37,6 @@ game.login = function () return 0; end
 game.typing = function () return false; end
 game.zone_name = function () return ''; end
 game.npc_names = none;
+game.mob = function (i) return game.kind(i), game.hpp(i), game.claim(i); end
 
 return game;

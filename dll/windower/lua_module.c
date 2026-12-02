@@ -13,7 +13,8 @@
  *                    float, s a string, b a buffer (or nil), p a pointer (light userdata, a number or a buffer)
  *   buf(kind, n)     n elements of kind d (double), f (float), i (int32), u (uint32), c (char), q (int64, as double)
  *   str(buf)         a char buffer's text, to its first 0
- *   device()         the game's Direct3D 8 device (light userdata; nil before it is made) */
+ *   device()         the game's Direct3D 8 device (light userdata; nil before it is made)
+ *   clock()          seconds, from QueryPerformanceCounter (Windower's os.clock is a millisecond's grain) */
 #define XM_WINDOWER 1                     /* (the addon's calls on a thread of its own: the game asked at each Present) */
 #include "../ximap.c"                     /* (one unit: the exports bound below are this DLL's own; game_find) */
 #include <stddef.h>
@@ -184,6 +185,11 @@ static int nat_bind(lua_State *L) {
     lua_pushcclosure(L, nat_call, 3);
     return 1;
 }
+static int qclock(lua_State *L) {
+    LARGE_INTEGER t, f; QueryPerformanceCounter(&t); QueryPerformanceFrequency(&f);
+    lua_pushnumber(L, (double)t.QuadPart / (double)f.QuadPart);
+    return 1;
+}
 static int device(lua_State *L) {
     void *d = game_device();
     if (d) lua_pushlightuserdata(L, d); else lua_pushnil(L);
@@ -195,7 +201,7 @@ __declspec(dllexport) int luaopen_ximap(lua_State *L) {
     lua_pushcclosure(L, buf_index, 0); lua_setfield(L, -2, "__index");
     lua_pushcclosure(L, buf_newindex, 0); lua_setfield(L, -2, "__newindex");
     lua_pushcclosure(L, buf_len, 0); lua_setfield(L, -2, "__len");
-    static const luaL_Reg f[] = { { "bind", nat_bind }, { "buf", buf_new }, { "str", buf_str }, { "device", device }, { NULL, NULL } };
+    static const luaL_Reg f[] = { { "bind", nat_bind }, { "buf", buf_new }, { "str", buf_str }, { "device", device }, { "clock", qclock }, { NULL, NULL } };
     luaL_register(L, "ximap_native", f);
     return 1;
 }

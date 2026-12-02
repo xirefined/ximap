@@ -1,0 +1,2 @@
+- Windower: ximap asks Windower for the party, the player and the zone once a frame instead of dozens of times, and for each monster once when it checks whether your party is fighting: less work and less garbage every frame, most in crowded zones.
+- Windower: `//xm perf` measures with a fine clock (it was a millisecond's grain).

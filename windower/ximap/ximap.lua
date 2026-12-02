@@ -29,7 +29,7 @@ windower.register_event('unload', function () app.unload(); end);
 windower.register_event('login', function () H.character_changed(); end);
 windower.register_event('incoming chunk', function (id, original) app.packet_in({ id = id, size = #original, data = original }); end);
 windower.register_event('outgoing chunk', function (id, original) app.packet_out({ id = id, size = #original, data = original }); end);
-windower.register_event('prerender', function () app.beginscene(); app.present(); end);
+windower.register_event('prerender', function () host.frame(); app.beginscene(); app.present(); end);   -- (host.frame: the API's answers kept for this frame)
 
 -- the mouse: Windower's kinds as the window's messages the shared code reads (0 move, 1 left down, 2 left up, 10 the
 -- wheel), its place in screen pixels (Windower gives its interface's units: the window over its UI scale); true: it was

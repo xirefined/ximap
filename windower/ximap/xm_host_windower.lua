@@ -15,9 +15,26 @@ local host = {};
 local N = nil;                                   -- (the DLL's module: bind, buf, str, device)
 
 
--- --- the game, from Windower's API
-local function mob(i) return i and windower.ffxi.get_mob_by_index(i) or nil; end
-game.me = function () local p = windower.ffxi.get_player(); return p and p.index or nil; end
+-- --- the game, from Windower's API. Each call builds a table of Lua (get_party: 18 slots and their mobs), and the shared
+-- logic asks the same things many times a frame (the party 35 times, the player 5, the monsters' list 4 times a second):
+-- each answer kept for the frame (host.frame(), at each prerender), so the API is asked once a frame
+local frame = 0;
+local kept_v, kept_f = {}, {};                   -- (by name: the answer, the frame it is of)
+local function kept(name, get)
+    if (kept_f[name] ~= frame) then kept_v[name] = get(); kept_f[name] = frame; end
+    return kept_v[name];
+end
+local function player() return kept('player', windower.ffxi.get_player); end
+local function party() return kept('party', windower.ffxi.get_party); end
+local function info() return kept('info', windower.ffxi.get_info); end
+local mob_v, mob_f = {}, {};                     -- (the mobs by index: the same, false for none)
+local function mob(i)
+    if (i == nil) then return nil; end
+    if (mob_f[i] ~= frame) then mob_v[i] = windower.ffxi.get_mob_by_index(i) or false; mob_f[i] = frame; end
+    return mob_v[i] or nil;
+end
+function host.frame() frame = frame + 1; end
+game.me = function () local p = player(); return p and p.index or nil; end
 game.target = function () local t = windower.ffxi.get_mob_by_target('t'); return t and t.index or nil; end
 game.pos = function (i) local m = mob(i); if (m == nil) then return nil; end return m.x, m.y, m.z; end
 game.heading = function (i) local m = mob(i); return m and m.heading or nil; end
@@ -31,16 +48,22 @@ game.name = function (i) local m = mob(i); return m and m.name or ''; end
 game.status = function (i) local m = mob(i); return m and m.status or 0; end
 game.hpp = function (i) local m = mob(i); return m and m.hpp or 0; end
 game.claim = function (i) local m = mob(i); return m and m.claim_id or 0; end
+game.mob = function (i)
+    local m = mob(i);
+    if (m == nil) then return nil, 0, 0; end
+    local t = m.spawn_type;
+    return t ~= nil and (bit.band(t, 0x10) ~= 0 and 'monster' or bit.band(t, 0x01) ~= 0 and 'player' or 'npc') or nil, m.hpp or 0, m.claim_id or 0;
+end
 -- (the party: p0..p5, the alliance a10..a15, a20..a25, as slots 0..17)
 local SLOTS = { 'p0', 'p1', 'p2', 'p3', 'p4', 'p5', 'a10', 'a11', 'a12', 'a13', 'a14', 'a15', 'a20', 'a21', 'a22', 'a23', 'a24', 'a25' };
 game.party = function (k)
-    local p = windower.ffxi.get_party();
+    local p = party();
     local m = p and p[SLOTS[k + 1]];
     if (m == nil) then return nil; end
     return { active = true, zone = m.zone, index = m.mob and m.mob.index or 0, id = m.mob and m.mob.id or 0, name = m.name };
 end
-game.zone = function () local i = windower.ffxi.get_info(); return i and i.zone or 0; end
-game.buffs = function () local p = windower.ffxi.get_player(); return p and p.buffs or {}; end
+game.zone = function () local i = info(); return i and i.zone or 0; end
+game.buffs = function () local p = player(); return p and p.buffs or {}; end
 local keys, keys_at = {}, -10;                   -- (the key items held, looked at every two seconds)
 game.key_item = function (id)
     if (os.clock() - keys_at > 2) then
@@ -50,11 +73,11 @@ game.key_item = function (id)
     return keys[id] == true;
 end
 game.login = function ()
-    local i = windower.ffxi.get_info();
+    local i = info();
     if (i == nil or not i.logged_in) then return 0; end
     return (i.zone or 0) == 0 and 1 or 2;
 end
-game.typing = function () local i = windower.ffxi.get_info(); return i ~= nil and i.chat_open == true; end
+game.typing = function () local i = info(); return i ~= nil and i.chat_open == true; end
 local res = nil;
 game.zone_name = function (id)
     if (res == nil) then local ok, r = pcall(require, 'resources'); res = ok and r or false; end
@@ -199,7 +222,8 @@ function host.make(addon)
     function H.minimapcontrol() return nil; end
     function H.minimapcontrol_loaded() return false; end
     function H.game_sound() return true; end
-    function H.clock() return os.clock(); end
+    -- (the module's clock: QueryPerformanceCounter's, in seconds; os.clock is a millisecond's grain, too coarse for /xm perf)
+    function H.clock() return (N and N.clock) and N.clock() or os.clock(); end
     local shift = false;                          -- (kept from the keyboard event: DirectInput's left and right Shift)
     function H.key_seen(dik, down) if (dik == 0x2A or dik == 0x36) then shift = down; end end
     function H.shift_down() return shift; end

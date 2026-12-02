@@ -97,6 +97,16 @@ local t0 = os.clock(); while os.clock() - t0 < 0.8 do events.prerender() end   -
 check('frames run: the game\'s own map drawn (no plugin), its picture asked for', calls.xm_gm ~= nil and calls.xm_gm[1] == 1 and calls.xm_gm_load ~= nil)
 check("... the game's map's fit the empty map's (u = k x + b)", calls.xm_gm and math.abs(calls.xm_gm[4] - 0.2 * 4 / 512) < 1e-9)
 check('... the dots: the monster nearby, as a monster (kind 0)', calls.xm_empty_dots ~= nil and calls.xm_empty_dots[1] >= 0)
+-- (Windower's API asked once a frame: each answer builds Lua tables, and the shared logic asks many times a frame)
+local api_n = {}
+for _, k in ipairs({ 'get_party', 'get_player', 'get_info' }) do
+    local f = windower.ffxi[k]; windower.ffxi[k] = function (...) api_n[k] = (api_n[k] or 0) + 1; return f(...) end
+end
+local t1 = os.clock(); while os.clock() - t1 < 0.3 do events.prerender() end   -- (the rules' and the claims' looks in it too)
+api_n = {}; events.prerender(); events.prerender()
+check("Windower's party, player and zone asked once a frame each, whatever the logic asks",
+      (api_n.get_party or 0) <= 2 and (api_n.get_player or 0) <= 2 and (api_n.get_info or 0) <= 2,
+      ('%d %d %d in two frames'):format(api_n.get_party or 0, api_n.get_player or 0, api_n.get_info or 0))
 
 -- commands, as Windower gives them (the words after //xm)
 local function cmd(...) chat = {}; events['addon command'](...); return chat[#chat] or '' end

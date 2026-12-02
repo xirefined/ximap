@@ -47,6 +47,8 @@ check('... and no picture made without one (0)', lib.xm_gm_load('C:\\nowhere', 5
 -- (the game's code is called only at a Present on Windower: from the addon's thread, the last answer, or an ask kept)
 check("... the game's option not read yet: -1 (read at the next Present)", lib.xm_game_config(164) == -1)
 check("... its map screen followed: asked, not done here (1)", lib.xm_map_follow(0, 0, 0) == 1)
+local c0 = m.clock(); local c1 = c0; while c1 == c0 do c1 = m.clock() end
+check('its clock: seconds, finer than a millisecond', type(c0) == 'number' and c1 > c0 and c1 - c0 < 0.001, c1 - c0)
 m.bind('xm_test_label', 'vsi')('x', -3)
 check('a negative int in and out kept negative (-3)', m.bind('xm_label_read', 'ibi')(lb, 64) == -3)
 print(fails == 0 and 'all passed' or (fails .. ' failed'))
