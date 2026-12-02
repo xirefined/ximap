@@ -205,8 +205,8 @@ status_room = nil
 local said = ''
 local real_print = print
 print = function (m) said = tostring(m); real_print(m) end
-local function said_usage() return said:find('/xm size', 1, true) ~= nil end
-local function check(what, ok) if not ok then fails = fails + 1; print('FAIL ' .. what) else print('ok   ' .. what) end end
+local function said_usage() return said:find("README's Commands", 1, true) ~= nil end
+local function check(what, ok, extra) if not ok then fails = fails + 1; print('FAIL ' .. what .. (extra and ('  (' .. tostring(extra) .. ')') or '')) else print('ok   ' .. what) end end
 -- (a zone-in packet as the game sends it: the zone at 0x30, 1 at 0x80 in the Mog House; 0x100 bytes)
 function zonein(zone, mog)
     local b = {}
@@ -217,13 +217,19 @@ function zonein(zone, mog)
 end
 
 dofile('../addon/ximap/ximap.lua')
+check("the author: xirefined", addon.author == 'xirefined')
 events.load()
 -- (Ashita runs the load event off the thread that draws: the DLL's hooks and textures wait for the first frame)
 check('loaded: the DLL not started before the first frame', (installs or 0) == 0)
 do local e = { command = '/xm title Early', blocked = false }; events.command(e)
    check('... a /xm command then is kept (blocked)', e.blocked == true) end
-events.d3d_present()
+local load_said = {}
+do local rp = print; print = function (m) load_said[#load_said + 1] = tostring(m) end
+   events.d3d_present(); print = rp end
 check('... started at the first frame', installs == 1)
+-- (the suite's messages: one line at load, the build and where the settings are; then the kept command's answer)
+check('... said in one line: "<build> on. /xm for settings.", and minimapcontrol\'s settings taken', load_said[1] == addon.version .. " on. /xm for settings. Took minimapcontrol's settings."
+      and #load_said == 2 and load_said[2]:find('Early', 1, true) ~= nil, table.concat(load_said, ' | '))
 check('... the command kept, run just after it', cfg.title == 'Early')
 events.command({ command = '/xm title Map', blocked = false })
 -- (ximap's own map by default: the plugin unused; these tests are of the plugin's map, so it is chosen)
@@ -497,9 +503,16 @@ do                                               -- /xm perf: ten seconds measur
     events.command({ command = '/xm perf', blocked = false }); events.d3d_present()
     local t = os.clock(); while os.clock() - t < 10.05 do end; events.d3d_present()
     print = rp
-    check('/xm perf: the DLL\'s and the addon\'s time a frame said, the profile off again', prof_on == 0 and all:find('the DLL 800 us a frame', 1, true) ~= nil and all:find('the addon', 1, true) ~= nil)
-    check("... and the longest frame making the game's map's picture into its texture", all:find('since loaded: 3, the longest 40.0 ms, the last 2.5 ms', 1, true) ~= nil)
+    check('/xm perf: the DLL\'s and the addon\'s time a frame said in one line, the profile off again', prof_on == 0
+          and all:find('Over 600 frames: ximap 0.80 ms a frame, worst 1.50, the window and map 0.30 of it; its addon', 1, true) ~= nil
+          and all:find('2700 hook calls a frame.', 1, true) ~= nil and select(2, all:gsub('\n', '')) == 2, all)   -- (and "Measuring for ten seconds")
+    all = ''; print = function (m) all = all .. tostring(m) .. '\n' end
+    events.command({ command = '/xm status all', blocked = false }); print = rp
+    check("/xm status all: the longest frame making the game's map's picture into its texture", all:find('since loaded: 3, the longest 40.0 ms, the last 2.5 ms', 1, true) ~= nil)
     check("... and that frame's parts", all:find('making the texture 30.0 ms, copying 9.0 ms, swapping it in 1.0 ms', 1, true) ~= nil)
+    all = ''; print = function (m) all = all .. tostring(m) .. '\n' end
+    events.command({ command = '/xm status', blocked = false }); print = rp
+    check("... not in /xm status", all:find('since loaded', 1, true) == nil and all:find('running, loaded at', 1, true) ~= nil)
 end
 events.command({ command = '/xm zone on', blocked = false }); events.d3d_present()
 check('/xm zone on: the zone\'s name sent', zone_sent == 'Mhaura')
@@ -521,8 +534,8 @@ do
     check('the window\'s opacity 0: no effect (at once)', effect_sent[1] == 0)
     events.command({ command = '/xm frame 1', blocked = false }); ctl.menu_stand_in = nil; effect_step = 25; t = os.clock(); while os.clock() - t < 0.06 do end; events.d3d_present()
     local all = ''; local rp = print; print = function (m) all = all .. tostring(m) .. '\n' end
-    events.command({ command = '/xm status', blocked = false }); print = rp
-    check('/xm status: the last time it hid, and why', all:find('Last hidden', 1, true) ~= nil and all:find('by its rules', 1, true) ~= nil)
+    events.command({ command = '/xm status all', blocked = false }); print = rp
+    check('/xm status all: the last time it hid, and why', all:find('Last hidden', 1, true) ~= nil and all:find('by its rules', 1, true) ~= nil)
 end
 events.command({ command = '/xm text 0.4', blocked = false }); events.d3d_present()
 check('/xm text 0.4: its smallest, set', math.abs(cfg.textk - 0.4) < 1e-6)
@@ -664,13 +677,14 @@ do   -- no map from the plugin (a zone whose map you have not found): the empty 
           and math.abs(gm_sent[2] - (k * player_x + (0.5 - 100) / 512)) < 1e-6 and math.abs(gm_sent[3] - (-k * player_y + (-0.5 + 200) / 512)) < 1e-6
           and math.abs(gm_sent[4] - k) < 1e-9 and math.abs(ex.a - k) < 1e-9 and math.abs(ex.c + k) < 1e-9)
     check('... its picture asked for each frame but loaded by the DLL once (it keeps it)', gm_loads >= 1)
-    local function status_text() local all = ''; local rp = print; print = function (m) all = all .. tostring(m) .. '\n' end
-        events.command({ command = '/xm status', blocked = false }); print = rp; return all end
+    local function status_text(w) local all = ''; local rp = print; print = function (m) all = all .. tostring(m) .. '\n' end
+        events.command({ command = '/xm status' .. (w or ' all'), blocked = false }); print = rp; return all end
     -- (another floor: its picture being made; the floor before it kept meanwhile, you placed on it by its own fit)
     gm_file, gm_mapno, gm_answer[5314] = 5314, 1, 0; tick()
     check("another floor, its picture being made: the last floor's kept (not the grid), you on it by its fit", empty_sent[1] == 1 and gm_sent[1] == 1 and gm_sent[5] == 5313
           and math.abs(gm_sent[2] - (k * player_x + (0.5 - 100) / 512)) < 1e-6)
-    check('... /xm status says it is being read', status_text():find('is being read', 1, true) ~= nil)
+    check('... /xm status all says it is being read', status_text():find('is being read', 1, true) ~= nil)
+    check("... /xm status: \"Map: the game's own.\" (the last floor's drawn)", status_text(''):find("Map: the game's own.", 1, true) ~= nil, status_text(''))
     check('... and the calls that needed a fresh hook on the drawing thread', status_text():find('Calls made on the drawing thread: 2 needed a fresh hook', 1, true) ~= nil)
     gm_answer[5314] = 1; tick()
     check('... once made: drawn', gm_sent[1] == 1 and gm_sent[5] == 5314)
@@ -678,7 +692,9 @@ do   -- no map from the plugin (a zone whose map you have not found): the empty 
     gm_file, gm_answer[5315] = 5315, -2; tick()
     local asked = gm_loads; tick(); tick()
     check("a picture that could not be read now: the grid, not asked again at once", gm_sent[1] == 0 and gm_loads == asked)
-    check('... /xm status names it', status_text():find('could not be read now (file 5315', 1, true) ~= nil)
+    check('... /xm status all names it', status_text():find('could not be read now (file 5315', 1, true) ~= nil)
+    check('... /xm status says so, without its number', status_text(''):find("Map: a grid for now, as the game's map couldn't be read; ximap tries again every 10 s.", 1, true) ~= nil
+          and status_text(''):find('5315', 1, true) == nil)
     gm_file, gm_answer[5316] = 5316, -1; tick()
     check('... one not a picture ximap reads: named too', status_text():find('file 5316 is not a picture', 1, true) ~= nil)
     -- (another zone's picture being made, none of that zone kept: no window yet, rather than the grid)
@@ -768,6 +784,7 @@ do   -- the suite's bug report (xireport.lua): written beside the addon with xim
     if (f) then f:close() end
     os.remove(addon.path .. '\\report.txt'); os.remove(addon.path .. '/report.txt')
     check('/xm report: written and said where to paste it', text:find('^ximap ') ~= nil and said:find('issues', 1, true) ~= nil and not said_usage())
+    check("... with /xm status all's lines (the map's upload times, the Window Effect)", text:find('since loaded: 3', 1, true) ~= nil and text:find('Window Effect length', 1, true) ~= nil)
     check('... with ximap\'s state and settings, and not your name', text:find('Window type', 1, true) ~= nil
           and text:find('setting size = ', 1, true) ~= nil and text:find('Tester', 1, true) == nil)
 end
@@ -805,6 +822,28 @@ do   -- the Mog House: its zone-in packet's byte 0x80 is 1 (the town's zone kept
     events.packet_in({ id = ctl.ZONE_IN, data = zonein(249) })
     check('... and cleared arriving anywhere else', tr.mog == false)
     for _ = 1, 3 do tick() end
+end
+do   -- the suite's messages (MESSAGES.md): /xm status is its build line and at most 5 short lines, in every state here
+    local function lines_of(c) local out = {}; local rp = print; print = function (m) out[#out + 1] = tostring(m) end
+        events.command({ command = c, blocked = false }); print = rp; return out end
+    local function short_ok(out)
+        if (#out < 1 or #out > 6 or not out[1]:find('^ximap .+ running, loaded at %d%d:%d%d:%d%d%.$')) then return false; end
+        for i = 2, #out do if (#out[i] > 110 or out[i]:find('%(.-%(') or out[i]:find('%x%x%x%x%x%x%x%x')) then return false; end end
+        return true;
+    end
+    local st = lines_of('/xm status')
+    check('/xm status: the build line, then at most 5 short lines (no nested brackets, no ids): ' .. #st, short_ok(st), table.concat(st, ' | '))
+    check('/xm status all: more than that', #lines_of('/xm status all') > #st + 5)
+    settings_obj.on = false
+    local off = lines_of('/xm status')
+    check('/xm status, off: "Off: <what is drawn>. Type /xm on to switch it on."', short_ok(off) and off[2]:find('^Off: .+%. Type /xm on to switch it on%.$') ~= nil, table.concat(off, ' | '))
+    settings_obj.on = true
+    check('/xm status foo: what it takes', lines_of('/xm status foo')[1] == '/xm status takes nothing, or all.')
+    local h = lines_of('/xm help')
+    check('/xm help: the main commands in one line, then where the rest are', #h == 2 and h[1]:find('^/xm: settings%. /xm status') ~= nil
+          and h[2] == "Every command: the README's Commands. Every setting: /xm list.", table.concat(h, ' | '))
+    local u = lines_of('/xm nope')
+    check('/xm nope: the same', #u == 2 and u[1] == h[1] and u[2] == h[2])
 end
 local unload_from = #commands                    -- (the big map left open: unloading, the plugin back at the small map's)
 events.unload()

@@ -14,6 +14,40 @@ local cdef = require 'xm_cdef';
 local host = {};
 local N = nil;                                   -- (the DLL's module: bind, buf, str, device)
 
+-- A line with every path in it cut to its last part, a file's name ('xm_app.lua:51: ...'): a caught Lua error starts
+-- with its file's path, and a status line can name the game's folder, either of which can hold the Windows user's name.
+-- Lua 5.1 cuts a long one from the front ('...me\addons\ximap\xm_app.lua'). Windower's report goes through this
+-- (plain Lua 5.1: xireport.lua, Ashita's, needs ffi); as xikeys' xk_app.scrub.
+local HEADS = { '%a:[\\/]', '\\\\', '%.%.%.' };   -- (a drive, a share, Lua's cut-down path)
+function host.scrub(s)
+    s = tostring(s);
+    local out, at = {}, 1;
+    while true do
+        local i, j;
+        for _, h in ipairs(HEADS) do
+            local a, b = s:find(h, at);
+            if (a ~= nil and (i == nil or a < i)) then i, j = a, b; end
+        end
+        if (i == nil) then break; end
+        -- (its folders, spaces allowed, up to what a path cannot hold; then its last part)
+        local e, dirs = j, 0;
+        while true do
+            local _, n = s:find('^[^\\/:*?"<>|\'\n;,]*[\\/]', e + 1);
+            if (n == nil) then break; end
+            e, dirs = n, dirs + 1;
+        end
+        local _, n = s:find('^[^\\/:*?"<>|\'\n;,%s]*', e + 1);
+        if (dirs == 0 and s:sub(i, j) == '...') then      -- (three dots, not a path)
+            out[#out + 1] = s:sub(at, j); at = j + 1;
+        else
+            local last = s:sub(e + 1, n);
+            out[#out + 1] = s:sub(at, i - 1) .. (last ~= '' and last or '<path>'); at = n + 1;
+        end
+    end
+    out[#out + 1] = s:sub(at);
+    return table.concat(out);
+end
+
 
 -- --- the game, from Windower's API. Each call builds a table of Lua (get_party: 18 slots and their mobs), and the shared
 -- logic asks the same things many times a frame (the party 35 times, the player 5, the monsters' list 4 times a second):
@@ -128,7 +162,7 @@ end
 -- what xm_app.lua asks of the loader (see xm_host_ashita.lua's host.make for Ashita's)
 function host.make(addon)
     local dir = windower.addon_path:gsub('[\\/]$', '');
-    local H = { version = addon.version, cmd = '//xm', dir = dir, config_dir = dir .. '\\data', buf = host.buf, str = host.str };
+    local H = { version = addon.version, cmd = '//xm', reload = '//lua reload ximap', dir = dir, config_dir = dir .. '\\data', buf = host.buf, str = host.str };
     windower.create_dir(H.config_dir);
     -- (Windower has no Minimap plugin: ximap draws the game's own maps, those you hold)
     H.plugin = { MASK = 200, loaded = function () return false; end, read_ini = function () return nil; end, command = function () end };
@@ -136,7 +170,8 @@ function host.make(addon)
     H.no_window, H.no_update = true, true;
     H.ui = { open = { false }, capture = false, draw = function () end, flush = function () end };
     H.update = { start = function () end, step = function () end, command = function () return false; end };
-    -- (the report: what an issue needs, in report.txt beside the addon (no names in it))
+    -- (the report: what an issue needs, in report.txt beside the addon; no names in it, and every path cut to its last
+    -- part (host.scrub): a line can hold the game's folder, or a caught error's file, and with it the Windows user's name)
     H.report = {
         settings = function (s)
             local out = {};
@@ -146,15 +181,16 @@ function host.make(addon)
         end,
         run = function (t)
             local f = io.open(dir .. '\\report.txt', 'w');
-            if (f == nil) then return 'Could not write report.txt.'; end
+            if (f == nil) then return "Couldn't write report.txt in the ximap folder."; end
             f:write(('%s %s (Windower)\n'):format(t.name, t.version));
-            for _, l in ipairs(t.lines or {}) do f:write(l, '\n'); end
+            for _, l in ipairs(t.lines or {}) do f:write(host.scrub(l), '\n'); end
             f:close();
-            return 'What a bug report needs is in Windower\\addons\\ximap\\report.txt (no names in it). Attach it to the issue.';
+            return 'Report written to report.txt in the ximap folder. Attach it to your issue.';
         end,
     };
-    function H.say(m) windower.add_to_chat(207, 'ximap: ' .. m); end
-    function H.warn(m) windower.add_to_chat(167, 'ximap: ' .. m); end
+    -- (the suite's prefix: [name] and a space, in the suite's colour; a problem in Windower's error colour)
+    function H.say(m) windower.add_to_chat(207, '[ximap] ' .. m); end
+    function H.warn(m) windower.add_to_chat(167, '[ximap] ' .. m); end
     local defaults, s, file = nil, nil, nil;
     local function character() local p = windower.ffxi.get_player(); return p and p.name or 'default'; end
     function H.settings_load(d)
@@ -188,9 +224,11 @@ function host.make(addon)
         if (lib ~= nil) then return lib; end
         local f = io.open(path, 'rb');
         if (f ~= nil) then f:close(); end
+        local name = path:match('[^\\]+$');
         return nil, f == nil
-            and ('ximap could not start: %s is not in its folder. Extract the whole Windower release zip into the Windower folder (it puts the DLL in addons\\ximap), then //lua reload ximap.'):format(path:match('[^\\]+$'))
-            or ('ximap could not start: Windows would not load %s. If your antivirus quarantined or blocked it, allow it, then //lua reload ximap. (%s)'):format(path:match('[^\\]+$'), tostring(why));
+            and ("Couldn't start: %s is missing. Extract the whole Windower release zip into the Windower folder, then type //lua reload ximap."):format(name)
+            or ("Couldn't start: Windows won't load %s. If your antivirus blocked it, allow it, then type //lua reload ximap."):format(name),
+            ('%s: %s'):format(name, tostring(why));
     end
     function H.device() return N.device(); end
     -- (the call the start waits on: false while it is not made; then true and its result)

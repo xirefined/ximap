@@ -367,7 +367,8 @@ end
 
 local function tab_status(env)
     head('What ximap is doing');
-    for _, line in ipairs(env.status_lines()) do imgui.PushTextWrapPos(0); imgui.Text(line); imgui.PopTextWrapPos(); end
+    -- (every line, as /xm status all; unformatted: ImGui's Text reads its text as a printf format, and a line can hold a %)
+    for _, line in ipairs(env.status_lines()) do imgui.PushTextWrapPos(0); imgui.TextUnformatted(line); imgui.PopTextWrapPos(); end
     head('Performance');
     if (imgui.Button('Measure for ten seconds##xm_perf') and env.run) then env.run('/xm perf'); end
     tip('Its time a frame (the DLL\'s and the addon\'s), said in the chat log after ten seconds. Play as usual meanwhile.');

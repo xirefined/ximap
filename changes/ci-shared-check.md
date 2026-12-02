@@ -1,0 +1,1 @@
+- For contributors: `tools/ci.sh`'s check for files that must not be shared says it skipped when git can't read the checkout (a worktree made by Windows' git, run from WSL) instead of passing in silence, and fails on GitHub; `tests/run.sh`'s syntax check reads the files on disk there instead of none.

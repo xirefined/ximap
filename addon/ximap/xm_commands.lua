@@ -18,6 +18,12 @@ function commands.run(e, x)
     e.blocked = true;
     local c, v = (args[2] or ''):lower(), args[3] and args[3]:lower();   -- (the words it takes in any case: ON, Size)
     local function takes(m) say((m:gsub('/xm', H.cmd))); end   -- (what a command takes, with the loader's own command: //xm on Windower)
+    -- (help, or a word it doesn't know: the main commands in a line, then where the rest are)
+    local function help()
+        say(H.no_window and ('%s status | report | on | off | big | size <n> | zoom <n> | in | out | list'):format(H.cmd)
+            or ('%s: settings. %s status | report | on | off | big | size <n> | zoom <n> | in | out'):format(H.cmd, H.cmd));
+        say(("Every command: the README's Commands. Every setting: %s list."):format(H.cmd));
+    end
     if (update.command({ c, v and v:lower() }, say)) then return; end   -- (/xm update [on | off | now])
     -- (the settings a command sets, each said back once set; a value it does not take says what it takes, nothing set)
     local function num(key, name, lo, hi, int, unit)
@@ -36,11 +42,13 @@ function commands.run(e, x)
                     target = { 'target_mark', "The current target's cursor on the maps" },
                     follow = { 'map_follow', "Your marker on the game's map screen" }, time = { 'label_time', 'The time' },
                     place = { 'label_place', 'The place' }, moon = { 'label_moon', "The moon's phase" } };
-    if (c == '' and H.no_window) then say(('No settings window on Windower: every setting is a command (%s help, %s list).'):format(H.cmd, H.cmd));
+    if (c == '' and H.no_window) then say(('No settings window on Windower. Type %s help for commands.'):format(H.cmd));
     elseif (c == '') then ui.open[1] = not ui.open[1];
-    elseif (c == 'status') then for _, l in ipairs(status_lines()) do say(l); end
+    elseif (c == 'status') then   -- (the build and at most 5 short lines; all: every line for a diagnosis too)
+        if (v ~= nil and v ~= 'all') then takes('/xm status takes nothing, or all.'); return; end
+        for _, l in ipairs(status_lines(v == 'all')) do say(l); end
     elseif (c == 'report') then
-        local lines = status_lines();
+        local lines = status_lines(true);
         for _, l in ipairs(report.settings(s)) do lines[#lines + 1] = 'setting ' .. l; end
         say(report.run({ name = 'ximap', version = H.version, dir = dir, lines = lines }));
     elseif (c == 'on' or c == 'off') then s.on = c == 'on'; save(); say(s.on and 'On.' or (use_plugin() and 'Off: the plugin draws its map itself.' or 'Off: no map.'));
@@ -48,13 +56,13 @@ function commands.run(e, x)
     elseif (c == 'pad') then num('pad', 'The padding', 0, 40, true, ' interface units');
     elseif (c == 'height' and v ~= nil and v:lower() == 'square') or c == 'square' then s.square = true; save(); say("The map: square (its height its width).");
     elseif (c == 'height') then if (num('height', "The map's height", 40, 260, true, ' interface units')) then s.square = false; save(); end
-    elseif (c == 'radius') then num('radius', "The map's corner radius", 0, math.floor(math.min(s.size, s.square == false and (s.height or s.size) or s.size) / 2), true, ' (half the map: round)');
+    elseif (c == 'radius') then num('radius', "The map's corner radius", 0, math.floor(math.min(s.size, s.square == false and (s.height or s.size) or s.size) / 2), true, ' interface units');
     elseif (c == 'vignette') then num('vignette', 'The vignette', 0, 1);
     elseif (c == 'frame') then num('window_opacity', "The window's opacity", 0, 1);
     elseif (c == 'text') then num('text_size', 'The text size', 0.4, 2, false, " times the game's");
     elseif (c == 'zonepad') then
         if (tonumber(v) == -1) then s.zone_pad = -1; save(); say("The zone name's padding: the window's.");
-        else num('zone_pad', "The zone name's padding", 0, 40, true, ' interface units (-1: the window\'s)'); end
+        else num('zone_pad', "The zone name's padding", 0, 40, true, ' interface units'); end
     elseif (c == 'border') then
         local h = v and v:gsub('^#', '') or '';
         if (v == 'off') then s.border = false; save(); say('The border: off.');
@@ -76,12 +84,12 @@ function commands.run(e, x)
         if (v == 'dump') then                    -- (a diagnosis: where the map points are, or are not, found)
             local path = dir .. '\\pointsdump.txt';
             local o = track.points_dump(lib, path, zone);
-            if (o ~= nil) then for i = 1, math.min(#o, 6) do say(o[i]); end say('Written to ' .. path .. '.'); end
+            if (o ~= nil) then for i = 1, math.min(#o, 6) do say(o[i]); end say('Written to pointsdump.txt in the ximap folder.'); end
         elseif (v == 'on' or v == 'off') then onoff('map_points', "The game's map points");
         elseif (v == 'size' or v == 'bigsize') then   -- (their icons' size, on the small map or the big one)
             local which = v; v = args[4];
-            if (which == 'size') then num('points_size', "The map points' size", 0.5, 3, false, " (1: a little smaller than the game's map screen's)");
-            else num('big_points_size', "The big map's map points' size", 0.5, 3, false, " (1: a little smaller than the game's map screen's)"); end
+            if (which == 'size') then num('points_size', "The map points' size", 0.5, 3, false);
+            else num('big_points_size', "The big map's map points' size", 0.5, 3, false); end
         else num('points_opacity', "The map points' opacity", 0, 1); end
     elseif (c == 'party' or c == 'trusts') then   -- (the party's dots, and their colour)
         local h = v and v:gsub('^#', '') or '';
@@ -98,7 +106,7 @@ function commands.run(e, x)
         if (zone ~= nil) then s.zoom[key] = z; save(); end
         say(('The zoom in this zone: %.2f.'):format(z));
     elseif (c == 'zoomstep') then num('zoom_step', 'The zoom step', 0.01, 1);
-    elseif (c == 'gamemap') then onoff('game_map', "The game's own map (where the plugin draws none, and without it)");
+    elseif (c == 'gamemap') then onoff('game_map', "The game's own map");
     elseif (c == 'dots') then                    -- (monsters, NPCs or players: shown or not, their colour and opacity)
         local k = v and v:lower();
         local d = k and s.dots[k];
@@ -124,13 +132,13 @@ function commands.run(e, x)
     elseif (c == 'big' and lib ~= nil) then x.toggle_big();   -- (the big map, open or closed)
     elseif (c == 'zonetrace' and lib ~= nil) then       -- (a diagnosis: the next zoning's draws in the compass's place)
         local path = dir .. '\\zonetrace.txt';
-        if (lib.xm_zonetrace(path, 0) ~= 0) then say('Tracing the next zoning (40 seconds from it) to ' .. path .. '.'); end
+        if (lib.xm_zonetrace(path, 0) ~= 0) then say('Tracing the next zoning for 40 s, to zonetrace.txt in the ximap folder.'); end
     elseif (c == 'areatrace' and lib ~= nil) then       -- (the same, from now: what is drawn in the compass's place)
         local path = dir .. '\\areatrace.txt';
-        if (lib.xm_zonetrace(path, 1) ~= 0) then say('Tracing the compass\'s place for 40 seconds to ' .. path .. '.'); end
+        if (lib.xm_zonetrace(path, 1) ~= 0) then say("Tracing the compass's place for 40 s, to areatrace.txt in the ximap folder."); end
     elseif (c == 'trace' and lib ~= nil) then           -- (a diagnosis: 5 seconds of the plugin's map as read, the big map open)
         local path = dir .. '\\trace.txt';
-        if (lib.xm_trace(path, 600) ~= 0) then say('Tracing the big map for 600 frames (open it, and move) to ' .. path .. '.'); end
+        if (lib.xm_trace(path, 600) ~= 0) then say('Tracing the big map for 600 frames, to trace.txt in the ximap folder. Open it and move.'); end
     elseif (c == 'list') then                    -- (every setting, or those under a name: /xm list opacity)
         local pre = v and v:lower() or nil;
         local n = 0;
@@ -140,7 +148,7 @@ function commands.run(e, x)
                 if (t ~= nil) then say(('%s = %s'):format(name, shown(t[k]))); n = n + 1; end
             end
         end
-        if (n == 0) then say(('No setting is called %s (%s list: all of them).'):format(tostring(v), H.cmd)); end
+        if (n == 0) then say(('No setting is called %s. Type %s list for all of them.'):format(tostring(v), H.cmd)); end
     elseif (c == 'get') then
         local t, k = setting_at(v or '', s, defaults);
         if (t == nil) then say(('%s get takes a setting\'s name (%s list shows them).'):format(H.cmd, H.cmd));
@@ -175,16 +183,14 @@ function commands.run(e, x)
     elseif (c == 'reset') then                   -- (/xm reset <name>: its default; /xm reset all: every one)
         if (v == 'all') then
             for _, name in ipairs(setting_names()) do local t, k, d = setting_at(name, s, defaults); if (t ~= nil) then t[k] = d; end end
-            save(); x.clear_sent(); control.resend(); say('Every setting back to its default (the zones\' zooms kept).');
+            save(); x.clear_sent(); control.resend(); say("Every setting back to its default; each zone's zoom kept.");
         else
             local t, k, d = setting_at(v or '', s, defaults);
             if (t == nil) then say(('%s reset takes a setting\'s name, or all.'):format(H.cmd)); return; end
             t[k] = d; save(); x.clear_sent(); control.resend(); say(('%s = %s (its default)'):format(v, shown(d)));
         end
-    elseif (c == 'help') then
-        say(('%s status | report | on | off | big | zoom <n> | in | out | dots <kind> on | off | <RRGGBB> [opacity] | turn north | me | camera | compass replace | keep | on | north | off'):format(H.cmd));
-        say(('Every setting: %s list [name], %s get <name>, %s set <name> <value>, %s reset <name> | all.'):format(H.cmd, H.cmd, H.cmd, H.cmd));
-    else takes(('/xm, /xm status, /xm report, /xm on | off, /xm size <n>, /xm height <n> | square, /xm pad <n>, /xm title <words> | none, /xm radius <n>, /xm vignette <0..1>, /xm border <RRGGBB> | off, /xm turn north | me | camera, /xm buttons on | off, /xm compass on | north | off | replace | keep, /xm frame <0..1>, /xm text <0.4..2>, /xm effect game | fade | instant, /xm time on | off, /xm place on | off, /xm moon on | off, /xm zone on | off, /xm zonepad <n> | -1, /xm zonewrap on | off, /xm trackdist on | off, /xm target on | off, /xm points on | off | <0..1> | size <n> | bigsize <n>, /xm follow on | off, /xm party on | off | <RRGGBB>, /xm update on | off | now, /xm shiftdrag on | off, /xm perf, /xm big'):gsub(H.no_update and ', /xm update on | off | now' or '\0', '')); end
+    elseif (c == 'help') then help();
+    else help(); end                             -- (a word it doesn't know: the same)
 end
 
 return commands;

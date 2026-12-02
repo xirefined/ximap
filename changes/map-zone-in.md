@@ -1,5 +1,5 @@
 - The game's map no longer shows a grid for a moment at each zone-in and each change of floor: its picture is read as soon as you arrive, before the window shows, and while another floor's picture is read the last floor's stays.
 - Going back and forth over a floor's edge no longer reads its picture again each time: the last two pictures are kept (up to 5.6 MB more with Remapster's maps).
 - A picture still going in while the map is hidden (in battle with the compass replaced, or on the loading screen) is no longer left half in, holding up the next.
-- A map picture that could not be read once (a file being updated, or memory short) is tried again every 10 seconds instead of staying a grid until ximap is reloaded, and `/xm status` names the file.
+- A map picture that could not be read once (a file being updated, or memory short) is tried again every 10 seconds instead of staying a grid until ximap is reloaded; `/xm status` says so, and `/xm status all` names the file.
 - For contributors: `tests/test_gmupload.c` runs without the game's files too: a 2048-texel picture from an overlay, asked from another thread (as on Windower), switched and let go of mid-upload, and missing or broken files.

@@ -1,0 +1,5 @@
+- ximap's chat messages are shorter and follow the suite's style: one line at load (the build, then `on. /xm for settings.`), problems as what's wrong and then what to do, and on Windower every line starts `[ximap]` (it was `ximap:`).
+- `/xm status` now says only what a player needs, in at most 5 short lines after its first: on or off, the map here, and what isn't working and why. Every other line it said (the map's upload times, the game's frame orders, the Window Effect, the buttons' sounds, the plugin's details) is in the new `/xm status all` (Windower `//xm status all`), in the same words, and still in `/xm report`.
+- `/xm help` and a mistyped command give the main commands in one line, then where the full list is (the README's Commands), instead of every command at once. `/xm perf` answers in one line, in milliseconds.
+- The settings window's Status tab shows every line, as `/xm status all`, and a `%` in one shows as it is.
+- The addon's author is xirefined on both loaders.

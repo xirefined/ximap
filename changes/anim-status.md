@@ -1,1 +1,1 @@
-- `/xm status` also says the game's menu cursor and Wide Scan tracking arrow as ximap learned them: their frames in the order the game shows them, and a frame's time.
+- `/xm status all` also says the game's menu cursor and Wide Scan tracking arrow as ximap learned them: their frames in the order the game shows them, and a frame's time.

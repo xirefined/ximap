@@ -23,7 +23,7 @@ local mobs = { [1] = { index = 1, x = 10, y = 20, z = 0, heading = 0, name = 'Te
                [777] = { index = 777, x = 40, y = 0, z = 0, name = 'Leech', spawn_type = 16, valid_target = true, status = 0, hpp = 100, claim_id = 0 } }
 windower = {
     addon_path = dir .. '\\',
-    ffxi_path = dir .. '\\ffxi\\',
+    ffxi_path = [[C:\Users\John Smith\PlayOnline\SquareEnix\FINAL FANTASY XI\]],   -- (a name in it: the report cuts it out)
     register_event = function (name, f) events[name] = f end,
     add_to_chat = function (_, m) chat[#chat + 1] = m end,
     send_command = function (c) sent[#sent + 1] = c end,
@@ -102,6 +102,9 @@ check('the start waits on its call: nothing waits here, the command kept', insta
 events.prerender(); events.prerender()
 check('loaded: the DLL installed on the game\'s device (from the module) once its frame came', installed == 'device')
 check('... and said so with Windower\'s command, then the command kept made', (chat[#chat - 1] or ''):find('//xm', 1, true) ~= nil and (chat[#chat] or ''):find('zoom', 1, true) ~= nil, chat[#chat - 1])
+-- (the suite's messages: "[ximap] " first; one line at load: the build and where the commands are)
+check('... in one line: "[ximap] <build> on. //xm help for commands."', #chat == 2 and chat[1] == '[ximap] ' .. _addon.version .. ' on. //xm help for commands.', table.concat(chat, ' | '))
+check('the author: xirefined', _addon.author == 'xirefined')
 local ov = calls.xm_gm_overlays and calls.xm_gm_overlays[1] or ''
 check("XIPivot's overlays for the DLL: the character's own list (Remapster first, then XI-View), under its data\\DATs",
       ov:find('XIPivot\\data\\DATs\\remapster|', 1, true) ~= nil and ov:find('DATs\\XI-View', 1, true) ~= nil, ov)
@@ -124,12 +127,32 @@ check("Windower's party, player and zone asked once a frame each, whatever the l
 local function cmd(...) chat = {}; events['addon command'](...); return chat[#chat] or '' end
 check('//xm zoom 2', cmd('zoom', '2'):find('2.00', 1, true) ~= nil)
 check("... what a command takes, said with Windower's //xm", cmd('zoom', 'x'):find('//xm zoom takes', 1, true) ~= nil, chat[#chat])
-check('... an unknown one: the commands with //xm, and no update check offered', (function () local m = cmd('nope'); return m:find('//xm, //xm status', 1, true) ~= nil and not m:find('update', 1, true) and not m:find('[^/]/xm ') end)(), chat[#chat])
+check('... an unknown one: the main commands with //xm in a line, then where the rest are; no update check offered', (function ()
+    cmd('nope'); local m = table.concat(chat, '\n')
+    return #chat == 2 and chat[1]:find('^%[ximap%] //xm status | report') ~= nil and chat[2] == "[ximap] Every command: the README's Commands. Every setting: //xm list."
+        and not m:find('update', 1, true) and not m:find('[^/]/xm ') end)(), table.concat(chat, ' | '))
 check('//xm alone: there is no settings window on Windower, said so', cmd():find('No settings window', 1, true) ~= nil, chat[#chat])
 check('//xm dots monsters ff8000 0.5', cmd('dots', 'monsters', 'ff8000', '0.5'):find('FF8000', 1, true) ~= nil)
-check('//xm status: lines said', (function () cmd('status'); return #chat > 3 end)())
+check('//xm status: the build line and at most 5 more, each "[ximap] "', (function () cmd('status')
+    for _, l in ipairs(chat) do if (l:sub(1, 8) ~= '[ximap] ') then return false end end
+    return #chat >= 2 and #chat <= 6 and chat[1]:find('^%[ximap%] ximap .+ running, loaded at') ~= nil end)(), table.concat(chat, ' | '))
 check("... the game's sound off in its config (the registry's 0007): said, and the buttons make none", table.concat(chat, ' '):find("sound is off", 1, true) ~= nil)
+check('//xm status all: every line too (the Window Effect, the map upload)', (function () cmd('status', 'all'); local m = table.concat(chat, ' ')
+    return #chat > 8 and m:find('Window Effect length', 1, true) ~= nil and m:find('No map picture made into its texture yet', 1, true) ~= nil end)(), #chat)
+-- the report holds no path: the game's folder in a status line (its window pieces unread here), a caught error's file
 check('//xm report: report.txt written', cmd('report'):find('report.txt', 1, true) ~= nil)
+local rf = io.open(dir .. '\\report.txt', 'r'); local rep = rf and rf:read('*a') or ''; if rf then rf:close() end
+check("... with /xm status all's lines, and no path (the game's folder cut to its last part)", rep:find('Window Effect length', 1, true) ~= nil
+    and rep:find('John', 1, true) == nil and rep:find('in ROM (window pieces', 1, true) ~= nil, rep)
+local scrub = require('xm_host_windower').scrub
+for _, c in ipairs({
+    { [[...ers\John Smith\Windower\addons\ximap\xm_app.lua:51: boom]], 'xm_app.lua:51: boom' },   -- (Lua 5.1's cut-down path)
+    { [[\\server\share\bob\x.lua:3: y]], 'x.lua:3: y' },
+    { [[no file 'D:/Win dower/addons/x.lua'; no file 'E:\a\b\']], [[no file 'x.lua'; no file '<path>']] },
+    { [[read from its files in C:\Program Files (x86)\PlayOnline\SquareEnix\FINAL FANTASY XI\ROM (window pieces 0000ffff, sheets 1)]],
+      [[read from its files in ROM (window pieces 0000ffff, sheets 1)]] },
+    { [[Hidden now (1.5 s) by its rules...]], [[Hidden now (1.5 s) by its rules...]] },
+}) do check('scrub: ' .. c[1], scrub(c[1]) == c[2], scrub(c[1])) end
 -- the settings kept: data\Tester.lua, read back
 local f = io.open(dir .. '\\data\\Tester.lua', 'r')
 local txt = f and f:read('*a') or ''; if f then f:close() end

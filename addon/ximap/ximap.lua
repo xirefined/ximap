@@ -10,7 +10,7 @@
 * remembers its zoom in each zone (use one or the other).
 *
 *   /xm                       opens the settings window
-*   /xm status                what ximap is doing
+*   /xm status [all]          what ximap is doing (all: every line for a diagnosis too)
 *   /xm report                what a bug report needs (no paths or names), on the clipboard and in report.txt
 *   /xm size <n> | pad <n>    the map's size (its width) and the room around it, in the game's interface units
 *   /xm height <n> | square   the map's height apart from its width, or square again
@@ -42,7 +42,7 @@
 --]]
 
 addon.name      = 'ximap';
-addon.author    = 'petreman';
+addon.author    = 'xirefined';
 addon.version     = '0.31.0';
 addon.desc      = 'A minimap of the game\'s own maps, drawn as part of its interface in a window of its own kind.';
 addon.link      = 'https://github.com/xirefined/ximap';
