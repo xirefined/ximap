@@ -1,0 +1,2 @@
+- The README's Troubleshooting quotes more of ximap's messages (could not start with an error number, minimapcontrol loaded too, off after an unload), and Uninstall says to close the game first: the DLL stays in use until then.
+- docs/commands.md: `turn`'s default is north up (as the plugin is set, the first time, only with `map_source plugin`).

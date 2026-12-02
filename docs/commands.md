@@ -89,7 +89,7 @@ The settings, their defaults, and what each takes (`/xm list` shows them all wit
 | `opacity.map` `.arrow` `.monsters` `.npcs` `.players` | 1 | the map's and the dots' opacities (0 to 1) |
 | `radius`, `vignette` | 0, 0 | the map's corners (0 to 130 units: half its size is a circle), darker toward its edge (0 to 1) |
 | `border`, `border_color`, `border_width` | off, `E8DCC0`, 1 | a border round the map: its colour (RRGGBB or AARRGGBB), its width (0.25 to 4) |
-| `turn` | (as the plugin is set) | `north` up, turned with `me`, or with the `camera` |
+| `turn` | north (with `map_source plugin`, as the plugin is set the first time) | `north` up, turned with `me`, or with the `camera`. Until you set it, `/xm get turn` shows it empty, which is north up |
 | `buttons`, `zoom_step`, `default_zoom` | on, 0.1, 1 | the zoom buttons; one press's or one wheel turn's step (0.01 to 1); the zoom in a zone not zoomed yet (0.1 to 6) |
 | `sound_gain` | 1 | the buttons' sounds, of the game's sound-effect volume (0 to 1) |
 | `show_motion` | `game` | how the window opens and closes: `game` (the game's Window Effect), `fade`, `instant` |

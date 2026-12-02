@@ -71,7 +71,7 @@ once a day and reads only the version number. `/xm update off` turns the check o
 
 ## Commands
 
-Type `/ximap` or `/xm` on Ashita, `//xm` on Windower.
+Type `/ximap` or `/xm` on Ashita, `//ximap` or `//xm` on Windower.
 
 | Command | What it does |
 |---|---|
@@ -153,23 +153,31 @@ FFXIDB draws range rings and a line to your target, which ximap doesn't.
 - **Nothing happens after loading it:** the folder must be `addons\ximap`, not `addons\ximap\ximap` or
   `addons\ximap-main`. Move the files so `ximap.lua` is directly in `addons\ximap`.
 - **"ximap could not start: `ximap-<version>.dll` is not in its folder"** (on Windower,
-  `ximap-<version>-windower.dll`): extract the whole zip again. If the file goes missing again, your antivirus is
+  `ximap-<version>-windower.dll`): extract the whole zip into your Ashita or Windower folder again. If the file goes missing again, your antivirus is
   removing it. Restore it and add an exception for `addons\ximap`.
-- **"ximap could not start: Windows would not load `ximap-<version>.dll`"**: your antivirus blocked the DLL. Allow it, then reload
-  ximap.
+- **"ximap could not start: Windows would not load `ximap-<version>.dll`"**: your antivirus blocked the DLL. Allow it,
+  then reload ximap.
+- **"ximap could not start (error 1)"**: the game hadn't made its graphics yet (Windower, loading ximap before the
+  game's window is up). Reload ximap once the title screen shows.
+- **"ximap could not start (error 2)"**: ximap was reloaded many times while other addons were hooked after it.
+  Restart the game.
+- **"minimapcontrol is loaded too"**: unload minimapcontrol (`/addon unload minimapcontrol`) and take it out of your
+  Ashita script. ximap does what it did.
+- **"ximap is off. Another addon hooked the game's graphics after it ..."** (after unloading ximap): nothing to do.
+  ximap stays loaded, doing no work, until that addon is gone or ximap loads again.
 - **A grid instead of the map:** you don't hold that zone's map. The game's map screen shows none either. If it stays a
   grid where the game's map screen shows a map, `/xm status` says why (the map's file could not be read, and which).
 - **No home points or survival guides:** open the game's map screen once (Commands > Map). They show from then on.
 - **Ashita: no cursor over your target, or over the wrong one:** update Ashita. Copies from before 11 November 2026
   read the target from the wrong place after that month's game update.
 - **To report a problem:** type `/xm report`, open a [new issue](https://github.com/xirefined/ximap/issues/new/choose)
-  and paste it. On Windower, attach `addons\ximap\report.txt` instead. The report holds the versions, your graphics
+  and paste it: on Ashita it's on the clipboard. On Windower, attach `addons\ximap\report.txt` instead. The report holds the versions, your graphics
   setup and ximap's state, and no paths or names.
 
 ## Uninstall
 
 1. Type `/addon unload ximap` (Windower: `//lua unload ximap`).
-2. Delete `addons\ximap`.
+2. Close the game, then delete `addons\ximap`: its DLL stays in use until the game closes.
 3. Remove its line from your Ashita script (Windower: `scripts\init.txt`).
 4. Optional, on Ashita: delete `config\addons\ximap` too. It holds your settings and the map points ximap has kept (`mappoints.dat`).
    On Windower they were in `addons\ximap\data`, already gone.
