@@ -56,14 +56,17 @@ static float g_cmp_c[2]; static DWORD g_cmp_seen;   /* the dial's middle, last f
 static int g_zoning; static DWORD g_zoning_at;
 /* (a diagnosis, armed by /xm zonetrace: from the next zoning for 40 seconds, each draw in the compass's area (and
  * the line's band) written down with what decided it; "skip" lines for those not drawn) */
-static FILE *g_zt; static DWORD g_zt_from; static int g_zt_n;
-EXPORT int xm_zonetrace(const char *path, int now) {
+static FILE *g_zt; static DWORD g_zt_from; static int g_zt_n; static diag_ask_t g_zt_ask;
+EXPORT int xm_zonetrace(const char *path, int now) { return diag_ask(&g_zt_ask, path, now); }
+static void zt_present(void) {                /* (opened or closed as asked: diag_ask, pins.c) */
+    char p[MAX_PATH]; int now;
+    if (!diag_take(&g_zt_ask, p, &now)) return;
     if (g_zt) { fclose(g_zt); g_zt = NULL; }
-    g_zt = path ? fopen(path, "w") : NULL; g_zt_from = 0; g_zt_n = 0;
+    g_zt = p[0] ? fopen(p, "w") : NULL; g_zt_from = 0; g_zt_n = 0;
     if (g_zt) { fprintf(g_zt, "ms frame bb zoning dial run plugin replace stride texw texh kind x0 y0 x1 y1 (canvas units) cmp_cx cmp_cy\n"); fflush(g_zt); }
     if (g_zt && now) g_zt_from = GetTickCount();   /* (now: from this moment, not the next zoning) */
-    return g_zt != NULL;
 }
+static void diag_present(void) { trace_present(); zt_present(); }
 static int zt_on(void) {
     if (!g_zt) return 0;
     if (!g_zt_from) return 0;

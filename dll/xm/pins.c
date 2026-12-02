@@ -250,14 +250,39 @@ EXPORT void xm_big(int on, float x, float y, float size, float kz, float alpha, 
 }
 /* the big map's grid band round it (on) */
 EXPORT void xm_big_grid(int on) { g_big.grid = on; }
+/* (the diagnoses' files (/xm trace, zonetrace, areatrace): asked on the addon's thread, opened and closed at the next
+ * Present, on the thread that writes them (diag_present). Closed on the asking thread, the drawing could write into a
+ * freed FILE: Windower's Lua, and Ashita's commands, run on threads of their own) */
+typedef struct { char path[MAX_PATH]; int arg; volatile LONG asked; } diag_ask_t;
+static SRWLOCK g_diag_lock = SRWLOCK_INIT;
+/* 1 once asked (the file can be written: tried here, so the addon can say so at once); path NULL: closed, 0 */
+static int diag_ask(diag_ask_t *a, const char *path, int arg) {
+    if (path) { FILE *t = fopen(path, "w"); if (!t) return 0; fclose(t); }
+    AcquireSRWLockExclusive(&g_diag_lock);
+    snprintf(a->path, sizeof a->path, "%s", path ? path : ""); a->arg = arg; a->asked = 1;
+    ReleaseSRWLockExclusive(&g_diag_lock);
+    return path != NULL;
+}
+/* 1 and the path ('' to close) and its number when asked since the last Present */
+static int diag_take(diag_ask_t *a, char *path, int *arg) {
+    if (!a->asked) return 0;
+    AcquireSRWLockExclusive(&g_diag_lock);
+    memcpy(path, a->path, MAX_PATH); *arg = a->arg; a->asked = 0;
+    ReleaseSRWLockExclusive(&g_diag_lock);
+    return 1;
+}
 /* (a diagnosis: each frame's plugin map as read, and the big map as placed, written to a file for some frames) */
-static FILE *g_trace; static int g_trace_n;
+static FILE *g_trace; static int g_trace_n; static diag_ask_t g_trace_ask;
 EXPORT int xm_trace(const char *path, int frames) {
+    return diag_ask(&g_trace_ask, frames > 0 ? path : NULL, frames);
+}
+static void trace_present(void) {
+    char p[MAX_PATH]; int frames;
+    if (!diag_take(&g_trace_ask, p, &frames)) return;
     if (g_trace) { fclose(g_trace); g_trace = NULL; }
-    if (!path || frames <= 0) return 0;
-    g_trace = fopen(path, "w"); g_trace_n = frames;
+    if (!p[0]) return;
+    g_trace = fopen(p, "w"); g_trace_n = frames;
     if (g_trace) fprintf(g_trace, "frame ms pcx pcy psize span g00 g01 g02 g10 g11 g12 mp_u mp_v kz_small big_k big_turn\n");
-    return g_trace != NULL;
 }
 static void trace_line(const maff_t *m, const place_t *p, float psize, float span, float bk, float bt) {
     if (!g_trace) return;

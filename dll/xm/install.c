@@ -59,8 +59,9 @@ EXPORT int xm_install(void *dev) {
 EXPORT int xm_uninstall(void) {
     if (!g_active) return 1;
     sound_hook(0); sound_forget(); gdip_unhook();
-    if (g_trace) { fclose(g_trace); g_trace = NULL; }   /* (the diagnoses' files, if one was still being written) */
+    if (g_trace) { fclose(g_trace); g_trace = NULL; }   /* (the diagnoses' files, if one was still being written, and asks) */
     if (g_zt) { fclose(g_zt); g_zt = NULL; }
+    g_trace_ask.asked = g_zt_ask.asked = 0;
     g_active = 0;
     for (int h = 0; h < NH; h++) g_hop_due[h] = 0;
     int clean = unwind() == 0;

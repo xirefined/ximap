@@ -64,7 +64,7 @@ frame (`dll\render_call.h`), and the map's picture is put into its texture at ea
 
 **Invariant:** the game's code is called, and its memory written, only on the game's thread. On Ashita the addon asks
 from `d3d_present`, on it. Windower's build (`XM_WINDOWER`) does it at each Present (`game_present`): `xm_gm_player`
-answers what the last Present found (asked there while the addon has asked in the last second), `xm_game_config` the
+answers what the last Present found (asked there while the addon has asked in the last two frames: not once it stops, as you zone), `xm_game_config` the
 value last read (each id asked, once a second), and `xm_map_follow` leaves an ask that the next Present carries out,
 once its map object's global still holds it. Reading the game's memory (`xm_mem_read`) is done from either thread.
 

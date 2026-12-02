@@ -101,6 +101,7 @@ static HRESULT hk_Present_(int inst, IDirect3DDevice8 *self, const RECT *a, cons
      * half in, holding its data and every picture after it) */
     gm_upload();
     game_present();                              /* (and what calls the game's code for Windower's Lua: install.c) */
+    diag_present();                              /* (the diagnoses' files opened or closed as asked: pins.c) */
     {                                            /* (the Window Effect's step: toward open or closed, as the game's windows go) */
         LARGE_INTEGER now, qf; QueryPerformanceCounter(&now); QueryPerformanceFrequency(&qf);
         float dt = g_eff_t ? fminf((float)(now.QuadPart - g_eff_t) / (float)qf.QuadPart, 0.1f) : 0; g_eff_t = now.QuadPart;

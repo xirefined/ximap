@@ -1,0 +1,1 @@
+- The diagnosis commands (`/xm trace`, `/xm zonetrace`, `/xm areatrace`) open and close their files on the game's drawing thread, so running one while another is still writing can no longer crash the game.

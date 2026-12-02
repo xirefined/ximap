@@ -77,7 +77,7 @@ static int gm_key(const uint8_t *e) {
  * (0 none), [9], [10] the player's map pixel, [11], [12] the player's place (yalms: x east, y north). n: out's size.
  * It calls the game's code (the player's actor, the zone's map regions): on the game's thread only, gm_player. On
  * Ashita the addon asks on it (its d3d_present); Windower's Lua runs on a thread of its own, alongside the game's, so
- * there each Present asks the game (gm_present, while the addon has asked in the last second) and the addon reads that
+ * there each Present asks the game (gm_present, while the addon has asked in the last two frames) and the addon reads that
  * answer, at most a frame old. */
 static int gm_player(double *out, int n) {
     for (int i = 0; i < n; i++) out[i] = 0;
@@ -101,9 +101,9 @@ static int gm_player(double *out, int n) {
     return 1;
 }
 #ifdef XM_WINDOWER
-static double g_gmp[13]; static int g_gmp_r; static SRWLOCK g_gmp_lock = SRWLOCK_INIT; static volatile DWORD g_gmp_asked;
+static double g_gmp[13]; static int g_gmp_r; static SRWLOCK g_gmp_lock = SRWLOCK_INIT; static volatile unsigned g_gmp_asked;
 EXPORT int xm_gm_player(double *out, int n) {
-    g_gmp_asked = GetTickCount() | 1;
+    g_gmp_asked = g_presents + 1;               /* (0: never) */
     for (int i = 0; i < n; i++) out[i] = 0;
     if (n < 13) return 0;
     AcquireSRWLockShared(&g_gmp_lock);
@@ -113,7 +113,8 @@ EXPORT int xm_gm_player(double *out, int n) {
     return r;
 }
 static void gm_present(void) {
-    if (!g_gmp_asked || GetTickCount() - g_gmp_asked > 1000) return;
+    /* (only while the addon asks, frame after frame: it stops as you zone or log out, and the game is not asked then) */
+    if (!g_gmp_asked || g_presents + 1 - g_gmp_asked > 2) return;
     double o[13]; int r = gm_player(o, 13);
     AcquireSRWLockExclusive(&g_gmp_lock);
     memcpy(g_gmp, o, sizeof o); g_gmp_r = r;
