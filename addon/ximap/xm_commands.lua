@@ -5,6 +5,9 @@
 
 local commands = {};
 
+-- a title as the window can show it: the letters (the game's title letters have no others) and spaces
+local function title_text(t) return (t:gsub('[^%a ]', '')); end
+
 -- e: { args (the words: the command's own first, as /xm), blocked }; blocked set when it was ximap's
 function commands.run(e, x)
     local s, lib, zone, dir, defaults, H, ui, update, report, track, control, say, save, status_lines, use_plugin, hex_color, setting_names, setting_at, shown, range_of, CHOICES
@@ -13,7 +16,7 @@ function commands.run(e, x)
     local cmd = #args > 0 and args[1]:lower() or '';
     if (cmd ~= '/xm' and cmd ~= '/ximap') then return; end
     e.blocked = true;
-    local c, v = (args[2] or ''):lower(), args[3];
+    local c, v = (args[2] or ''):lower(), args[3] and args[3]:lower();   -- (the words it takes in any case: ON, Size)
     local function takes(m) say((m:gsub('/xm', H.cmd))); end   -- (what a command takes, with the loader's own command: //xm on Windower)
     if (update.command({ c, v and v:lower() }, say)) then return; end   -- (/xm update [on | off | now])
     -- (the settings a command sets, each said back once set; a value it does not take says what it takes, nothing set)
@@ -76,8 +79,8 @@ function commands.run(e, x)
             if (o ~= nil) then for i = 1, math.min(#o, 6) do say(o[i]); end say('Written to ' .. path .. '.'); end
         elseif (v == 'on' or v == 'off') then onoff('map_points', "The game's map points");
         elseif (v == 'size' or v == 'bigsize') then   -- (their icons' size, on the small map or the big one)
-            v = args[4];
-            if (args[3] == 'size') then num('points_size', "The map points' size", 0.5, 3, false, " (1: a little smaller than the game's map screen's)");
+            local which = v; v = args[4];
+            if (which == 'size') then num('points_size', "The map points' size", 0.5, 3, false, " (1: a little smaller than the game's map screen's)");
             else num('big_points_size', "The big map's map points' size", 0.5, 3, false, " (1: a little smaller than the game's map screen's)"); end
         else num('points_opacity', "The map points' opacity", 0, 1); end
     elseif (c == 'party' or c == 'trusts') then   -- (the party's dots, and their colour)
@@ -111,7 +114,7 @@ function commands.run(e, x)
             say(('The %s: %s, opacity %s.'):format(k, d.color, tostring(d.alpha or 1)));
         else say(usage); end
     elseif (c == 'title') then
-        local t = v == nil and '' or v == 'none' and '' or table.concat(args, ' ', 3):gsub('[^%a ]', '');
+        local t = v == nil and '' or v == 'none' and '' or title_text(table.concat(args, ' ', 3));
         if (v == nil) then takes('/xm title takes words (letters and spaces, up to 23), or none.');
         elseif (#t > 23) then say(('The title takes up to 23 letters and spaces (that one has %d).'):format(#t));
         else s.title = t; save(); say(t == '' and 'The title: none.' or ('The title: %s.'):format(t)); end
@@ -153,6 +156,8 @@ function commands.run(e, x)
             local r = range_of(v);
             val = tonumber(w);
             ok = r ~= nil and val ~= nil and val == val and val >= r[1] and val <= r[2] and (not r.int or val == math.floor(val));
+        elseif (v == 'title') then               -- (as /xm title: the title letters the game has, and spaces)
+            val = w:lower() == 'none' and '' or title_text(w); ok = w ~= '' and #val <= 23;
         else
             val = w; ok = w ~= '';
             local ch = CHOICES[k];
@@ -161,6 +166,7 @@ function commands.run(e, x)
         if (not ok) then
             local r = type(d) == 'number' and range_of(v) or nil;
             local what = type(d) == 'boolean' and 'on or off' or r and ('%s from %s to %s'):format(r.int and 'a whole number' or 'a number', tostring(r[1]), tostring(r[2]))
+                or v == 'title' and 'letters and spaces, up to 23, or none'
                 or CHOICES[k] and table.concat(CHOICES[k], ', ') or 'some text';
             say(('%s takes %s.'):format(v, what)); return;
         end

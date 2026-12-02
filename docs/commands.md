@@ -70,7 +70,7 @@ Every setting has a name, nested ones joined by dots (`opacity.map`, `show_when.
 |---|---|
 | `/xm list [name]` | Every setting and its value, or those whose name starts so (`/xm list show_when`: when the map is shown) |
 | `/xm get <name>` | One setting's value |
-| `/xm set <name> <value>` | Sets it: `on` or `off`, a number, one of its words (as `/xm set turn me`), or text |
+| `/xm set <name> <value>` | Sets it: `on` or `off`, a number, one of its words (as `/xm set turn me`), or text (`title` as `/xm title` takes it) |
 | `/xm reset <name>`, `/xm reset all` | Back to its default; or every setting (the zones' zooms are kept) |
 
 The settings, their defaults, and what each takes (`/xm list` shows them all with their values):

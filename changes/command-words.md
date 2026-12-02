@@ -1,0 +1,2 @@
+- The words after a command are taken in any case: `/xm buttons ON` and `/xm points Size 2` work (the second set the points' opacity before).
+- `/xm set title` takes what `/xm title` takes (letters and spaces, up to 23, or `none`); it took any text before, which the window cut short.

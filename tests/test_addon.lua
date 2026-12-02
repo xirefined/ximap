@@ -741,6 +741,14 @@ do   -- the setting commands: each said back once set; a value it does not take 
     events.command({ command = '/xm big', blocked = false }); tick()
     check('... the big map\'s sent to the DLL', bigpoints_sent == 2)
     events.command({ command = '/xm big', blocked = false }); cmd('/xm points size 1'); cmd('/xm points bigsize 1'); tick()
+    -- (the words after the command in any case; /xm set title by /xm title's rules)
+    check('/xm buttons OFF, ON: taken', cmd('/xm buttons OFF') ~= '' and settings_obj.buttons == false and cmd('/xm buttons ON') ~= '' and settings_obj.buttons == true)
+    check('/xm points Size 2: the size, not the opacity', cmd('/xm points Size 2'):find('size: 2', 1, true) ~= nil and settings_obj.points_size == 2 and settings_obj.points_opacity == 1)
+    cmd('/xm points size 1')
+    check('/xm set title Hello, world!: its letters and spaces kept', cmd('/xm set title Hello, world!') ~= '' and settings_obj.title == 'Hello world')
+    check('/xm set title of 30 letters: refused, the title as it was', cmd('/xm set title ' .. string.rep('a', 30)):find('up to 23', 1, true) ~= nil and settings_obj.title == 'Hello world')
+    check('/xm set title none: none', cmd('/xm set title none') ~= '' and settings_obj.title == '')
+    cmd('/xm title Map')
     cmd('/xm size ' .. size); cmd('/xm vignette 0.5')
 end
 do   -- the suite's update check (xiupdate.lua): its command answered here, never reaching ximap's own
