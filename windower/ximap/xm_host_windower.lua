@@ -170,8 +170,10 @@ function host.make(addon)
             or ('ximap could not start: Windows would not load %s. If your antivirus quarantined or blocked it, allow it, then //lua reload ximap. (%s)'):format(path:match('[^\\]+$'), tostring(why));
     end
     function H.device() return N.device(); end
-    -- the DLL's hooks out (made on the render thread by the module, which waits for it): 1 out, 0 left as a jump
-    function H.uninstall(l) return l.xm_uninstall(); end
+    -- the DLL's hooks out at the game's next frame, on the thread that draws, no one waiting (Windower may hold the game
+    -- while it unloads an addon): 1 asked, 2 could not be (ximap then stays hooked)
+    function H.uninstall(l) return l.xm_uninstall_later(); end
+
     function H.start(lib) mem.init(lib, host.buf); end
     function H.game_dir() return (windower.ffxi_path:gsub('[\\/]$', '')); end
     -- xihdui's pack, in its folder beside ours under Windower's addons

@@ -24,12 +24,31 @@ local app  = require 'xm_app';
 local H = host.make({ version = _addon.version });
 app.init(H);
 
-windower.register_event('load', function () app.load(); end);
-windower.register_event('unload', function () app.unload(); end);
+-- Windower runs this Lua on a thread of its own. The DLL calls that hook the device or make its textures are made on
+-- the thread that draws, at the game's next frame, this one waiting (dll/render_call.h); never here. So ximap starts at
+-- the first frame after its load event (the game drawing: Windower may hold the game while it loads an addon), and its
+-- unload asks the DLL to unhook at the next frame, no one waiting (H.uninstall). A call the game draws no frame for in 5
+-- seconds is not made and the module raises "no frame": said here (the start: reload; a command: type it again).
+local starting = false;
+local function no_frame(err) return type(err) == 'string' and (err:find('no frame', 1, true) or err:find('no device', 1, true)) ~= nil; end
+local function guarded(f, ...)                   -- (false: a call not made for want of a frame; other errors raised as they were)
+    local ok, err = pcall(f, ...);
+    if (ok) then return true; end
+    if (not no_frame(err)) then error(err, 0); end
+    return false;
+end
+windower.register_event('load', function () starting = true; end);
+windower.register_event('unload', function () starting = false; app.unload(); end);
 windower.register_event('login', function () H.character_changed(); end);
 windower.register_event('incoming chunk', function (id, original) app.packet_in({ id = id, size = #original, data = original }); end);
 windower.register_event('outgoing chunk', function (id, original) app.packet_out({ id = id, size = #original, data = original }); end);
-windower.register_event('prerender', function () app.beginscene(); app.present(); end);
+windower.register_event('prerender', function ()
+    if (starting) then
+        starting = false;
+        if (not guarded(app.load)) then H.warn('ximap could not finish starting: the game drew no frame for 5 seconds. Type //lua reload ximap.'); end
+    end
+    app.beginscene(); app.present();
+end);
 
 -- the mouse: Windower's kinds as the window's messages the shared code reads (0 move, 1 left down, 2 left up, 10 the
 -- wheel), its place in screen pixels (Windower gives its interface's units: the window over its UI scale); true: it was
@@ -54,5 +73,8 @@ windower.register_event('keyboard', function (dik, down) H.key_seen(dik, down); 
 windower.register_event('addon command', function (...)
     local args = { '/xm' };
     for _, a in ipairs({ ... }) do args[#args + 1] = a; end
-    app.command({ args = args, blocked = false });
+    if (not guarded(app.command, { args = args, blocked = false })) then
+        H.warn('The game drew no frame for 5 seconds, so that was not done (or only in part). Type it again.');
+    end
 end);
+
