@@ -1,0 +1,2 @@
+- Windower: the zoom buttons make no sound when the game's sound is off in its configuration (they played at full volume).
+- Until the game has played its own click once (a fresh install), the buttons' sounds play quieter instead of at full volume.

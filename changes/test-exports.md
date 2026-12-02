@@ -1,0 +1,1 @@
+- For contributors: the map-picture test exports (`xm_test_gm_*`) do nothing while ximap is installed in the game.

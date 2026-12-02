@@ -195,7 +195,8 @@ function host.make(addon)
     function H.device() return N.device(); end
     -- the DLL's hooks out (made on the render thread by the module, which waits for it): 1 out, 0 left as a jump
     function H.uninstall(l) return l.xm_uninstall(); end
-    function H.start(lib) mem.init(lib, host.buf); end
+    local L = nil;                               -- (the DLL, once started)
+    function H.start(lib) L = lib; mem.init(lib, host.buf); end
     function H.game_dir() return (windower.ffxi_path:gsub('[\\/]$', '')); end
     -- xihdui's pack, in its folder beside ours under Windower's addons
     function H.hd_packs() return { (dir:gsub('[\\/]addons[\\/][^\\/]+$', '')) .. '\\addons\\xihdui\\xh_textures.bin' }; end
@@ -221,7 +222,13 @@ function host.make(addon)
     end
     function H.minimapcontrol() return nil; end
     function H.minimapcontrol_loaded() return false; end
-    function H.game_sound() return true; end
+    -- the game's sound on: its config's 0007 in the registry, as the game read it starting (Windower gives its addons no
+    -- config; Ashita's is its boot config's copy of the same): on unless it says 0
+    local sound_on = nil;
+    function H.game_sound()
+        if (sound_on == nil and L ~= nil and L.xm_game_registry ~= nil) then sound_on = L.xm_game_registry('0007') ~= 0; end
+        return sound_on ~= false;
+    end
     -- (the module's clock: QueryPerformanceCounter's, in seconds; os.clock is a millisecond's grain, too coarse for /xm perf)
     function H.clock() return (N and N.clock) and N.clock() or os.clock(); end
     local shift = false;                          -- (kept from the keyboard event: DirectInput's left and right Shift)

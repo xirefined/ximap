@@ -143,6 +143,25 @@ static uint8_t *read_wav(const char *path, WAVEFORMATEX *wf, DWORD *bytes) {
 }
 /* the volume the game last gave its click (hundredths of a dB), or 1 when not seen; set (<= 0): a kept value */
 EXPORT int xm_sound_volume(int set) { if (set <= 0) { g_ui_vol = set; g_ui_vol_known = 1; } return g_ui_vol_known ? g_ui_vol : 1; }
+/* (the volume until the game's is known: before it has played its click on a fresh install. Quieter than full (0 dB,
+ * which may be far louder than the game's sound effects are set); not measured: a quiet start until the game's comes) */
+#define UI_VOL_UNKNOWN (-1000)
+/* a value the game keeps in the registry (its config: "0007", sound on 1, off 0), as it reads it: HKLM\SOFTWARE\
+ * PlayOnlineUS (else PlayOnline, PlayOnlineEU)\SquareEnix\FinalFantasyXI, the 32-bit view; -1 when not there. For
+ * Windower, which gives its addons no config (Ashita's boot config overrides these, and the addon reads that) */
+EXPORT int xm_game_registry(const char *name) {
+    static const char *const K[] = { "SOFTWARE\\PlayOnlineUS\\SquareEnix\\FinalFantasyXI", "SOFTWARE\\PlayOnline\\SquareEnix\\FinalFantasyXI",
+                                      "SOFTWARE\\PlayOnlineEU\\SquareEnix\\FinalFantasyXI" };
+    if (!name) return -1;
+    for (int i = 0; i < 3; i++) {
+        HKEY k; DWORD v = 0, n = sizeof v, t = 0;
+        if (RegOpenKeyExA(HKEY_LOCAL_MACHINE, K[i], 0, KEY_READ | KEY_WOW64_32KEY, &k) != ERROR_SUCCESS) continue;
+        LONG r = RegQueryValueExA(k, name, NULL, &t, (BYTE *)&v, &n);
+        RegCloseKey(k);
+        if (r == ERROR_SUCCESS && t == REG_DWORD) return (int)v;
+    }
+    return -1;
+}
 /* the game's click, once seen, saved as a WAV at path (the addon's click.wav: there from the start next time, on
  * Windower too): 1 saved, 0 not seen yet or not written */
 EXPORT int xm_click_save(const char *path) {
@@ -213,7 +232,7 @@ static int play_sound(const char *path, float gain, int click) {
         snprintf(g_snd[slot].path, sizeof g_snd[slot].path, "%s", path); g_snd[slot].b = b;
     }
     IDirectSoundBuffer *b = g_snd[slot].b;
-    LONG v = g_ui_vol_known ? g_ui_vol : 0;
+    LONG v = g_ui_vol_known ? g_ui_vol : UI_VOL_UNKNOWN;
     if (gain < 1) v += (LONG)(2000 * log10f(gain));       /* (hundredths of a dB) */
     if (v < DSBVOLUME_MIN) v = DSBVOLUME_MIN;
     g_self++; IDirectSoundBuffer_SetVolume(b, v); g_self--;

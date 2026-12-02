@@ -18,6 +18,7 @@ cdef.text = [[
     int xm_button_rects(double* out, int n);
     int xm_make_wav(const char* spw, const char* wav, int rate);
     int xm_sound_volume(int set);
+    int xm_game_registry(const char* name);
     int xm_play_sound(const char* path, float gain, int click);
     int xm_sound_last(double* out, int n);
     int xm_restacks(void);

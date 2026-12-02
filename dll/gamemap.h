@@ -425,13 +425,16 @@ static int xm_gm_load_(int fid) {
 EXPORT void xm_gm(int on, float u, float v, float k, int fid) {
     g_gm_uv[0] = u; g_gm_uv[1] = v; g_gm_k = k; g_gm_pic = fid; MemoryBarrier(); g_gm_on = on;
 }
-/* --- for tests/test_gmupload.c: the drawing thread's side, as each Present does it */
+/* --- for tests/test_gmupload.c: the drawing thread's side, as each Present does it. Nothing done while installed in the
+ * game (another addon calling them by mistake would set the device and let go of the live pictures) */
 /* the device, the game's folder and the budget (bytes a frame) */
 EXPORT void xm_test_gm_setup(void *dev, const char *ffxi, int budget) {
+    if (g_active) return;
     g_dev = dev; snprintf(g_dat_from, sizeof g_dat_from, "%s", ffxi ? ffxi : ""); g_gu_budget = budget > 0 ? (size_t)budget : 512 << 10;
 }
 /* a frame: 1 when a picture went in (all of it) */
 EXPORT int xm_test_gm_frame(void) {
+    if (g_active) return 0;
     int before = g_pf_gu_n; gm_upload(); g_presents++;
     return g_pf_gu_n != before;
 }
@@ -455,7 +458,7 @@ EXPORT int xm_test_gm_check(int fid, int *w) {
     return ok;
 }
 /* everything let go of, as an uninstall does (mid-upload too) */
-EXPORT void xm_test_gm_release(void) { gm_release(); g_gm_want = 0; g_gu_budget = 512 << 10; }
+EXPORT void xm_test_gm_release(void) { if (g_active) return; gm_release(); g_gm_want = 0; g_gu_budget = 512 << 10; }
 static void gm_release(void) {
     AcquireSRWLockExclusive(&g_gm_lock);
     if (g_gu.t) { IDirect3DTexture8_Release(g_gu.t); g_gu.t = NULL; }

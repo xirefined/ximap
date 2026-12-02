@@ -546,7 +546,7 @@ local function status_lines()
     local rs = lib.xm_restacks();
     if (rs > 0) then out[#out + 1] = ('Hooked in again above an addon loaded after it (xihdui reloaded): %d time%s.'):format(rs, rs == 1 and '' or 's'); end
     out[#out + 1] = s.sound_vol <= 0 and ('The buttons\' sounds follow the game\'s sound-effect volume (%.1f dB).'):format(s.sound_vol / 100)
-        or 'The buttons\' sounds will follow the game\'s sound-effect volume once the game plays its button click.';
+        or 'The buttons\' sounds will follow the game\'s sound-effect volume once the game plays its button click (quieter till then).';
     if (not game_sound()) then out[#out + 1] = 'The game\'s sound is off (in its configuration), so the buttons make none.'; end
     local sl = B.sound; lib.xm_sound_last(sl, 7);
     out[#out + 1] = ('Last button sound: result %d, device %08x, volume %.1f dB, status %x, focus %s, game in front %s, click %s.'):format(

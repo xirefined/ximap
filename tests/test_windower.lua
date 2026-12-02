@@ -58,6 +58,7 @@ local answers = {
     xm_game_config = function () return 0 end,
     xm_effect_step = function () return 0 end,
     xm_sound_volume = function () return 1 end,
+    xm_game_registry = function (name) return name == '0007' and 0 or -1 end,   -- (the game's sound off in its config)
     xm_mem_find = function () return 0 end,
     xm_mem_read = function () return 0 end,
     xm_placed = function (o) o[0], o[1], o[2], o[3] = 10, 10, 95, 95; return 4 end,   -- (the map's place: canvas units)
@@ -116,6 +117,7 @@ check('... an unknown one: the commands with //xm, and no update check offered',
 check('//xm alone: there is no settings window on Windower, said so', cmd():find('No settings window', 1, true) ~= nil, chat[#chat])
 check('//xm dots monsters ff8000 0.5', cmd('dots', 'monsters', 'ff8000', '0.5'):find('FF8000', 1, true) ~= nil)
 check('//xm status: lines said', (function () cmd('status'); return #chat > 3 end)())
+check("... the game's sound off in its config (the registry's 0007): said, and the buttons make none", table.concat(chat, ' '):find("sound is off", 1, true) ~= nil)
 check('//xm report: report.txt written', cmd('report'):find('report.txt', 1, true) ~= nil)
 -- the settings kept: data\Tester.lua, read back
 local f = io.open(dir .. '\\data\\Tester.lua', 'r')
