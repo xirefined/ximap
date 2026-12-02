@@ -1,0 +1,1 @@
+- With a vignette on, dragging the map's size or the window sliding into the compass's place no longer remakes the vignette every frame: only for a change of a quarter texel or more, at most every fourth frame.

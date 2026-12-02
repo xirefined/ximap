@@ -128,15 +128,21 @@ static place_t on_screen(place_t p, float kx, float ky) { if (kx > 0 && ky > 0) 
  * a texel outside it, as dark as the edge). Its shades follow the crop rounded at least as much as they reach in, so they
  * turn its corners round, darkest in the corner itself (following its sharp corners, they creased along the diagonal).
  * A texture of its darkness over the crop's square, made again when the map's size, its corners or the strength
- * change, drawn smoothly (bands of geometry show steps and facets at the screen's resolution). */
+ * change, drawn smoothly (bands of geometry show steps and facets at the screen's resolution). Made again only for a
+ * change of a quarter texel or more (snap1 moves the size by less with the window's place), and at most every 4 frames
+ * (a 512 by 512 texture, two crop_dist a texel, on the game's thread: dragging the size, or the window sliding into
+ * the compass's place, made it every frame); meanwhile the last one is drawn stretched over the square. */
 #define VT 512
 static IDirect3DTexture8 *g_vtexs[2]; static float g_vkeys[2][4]; static int g_vslot;   /* (a cache each: the small map's, the big map's) */
+static unsigned g_vat[2];                    /* (the frame each was made at) */
 #define g_vtex g_vtexs[g_vslot]
 #define g_vkey g_vkeys[g_vslot]
+static float vq(float v) { return roundf(v * 4) / 4; }   /* (a quarter texel) */
 static void vignette(const place_t *p) {
     const float m = 1;                           /* (the square reaches a texel past the crop, for its soft edge) */
     float w = fminf(p->hx, p->hy) * 0.35f, Hx = p->hx + m, Hy = p->hy + m;
-    if (!g_vtex || g_vkey[0] != p->hx || g_vkey[3] != p->hy || g_vkey[1] != p->rr || g_vkey[2] != g_vignette) {
+    int differs = g_vkey[0] != vq(p->hx) || g_vkey[3] != vq(p->hy) || g_vkey[1] != vq(p->rr) || g_vkey[2] != roundf(g_vignette * 255);
+    if (!g_vtex || (differs && g_presents - g_vat[g_vslot] >= 4)) {
         if (!g_vtex && FAILED(IDirect3DDevice8_CreateTexture(g_dev, VT, VT, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &g_vtex))) { g_vtex = NULL; return; }
         D3DLOCKED_RECT lr;
         if (FAILED(IDirect3DTexture8_LockRect(g_vtex, 0, &lr, NULL, 0))) return;
@@ -151,7 +157,7 @@ static void vignette(const place_t *p) {
             ((uint32_t *)((uint8_t *)lr.pBits + y * lr.Pitch))[x] = (uint32_t)(a * 255 + 0.5f) << 24;
         }
         IDirect3DTexture8_UnlockRect(g_vtex, 0);
-        g_vkey[0] = p->hx; g_vkey[3] = p->hy; g_vkey[1] = p->rr; g_vkey[2] = g_vignette;
+        g_vkey[0] = vq(p->hx); g_vkey[3] = vq(p->hy); g_vkey[1] = vq(p->rr); g_vkey[2] = roundf(g_vignette * 255); g_vat[g_vslot] = g_presents;
     }
     IDirect3DDevice8 *d = g_dev;
     ui_states(0);
