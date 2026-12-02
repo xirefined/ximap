@@ -731,9 +731,13 @@ end
 function app.unload()
     track.unload(); ui.flush();               -- (a setting being changed, saved)
     if (lib == nil) then return; end
-    if (H.uninstall(lib) == 0) then
+    local r = H.uninstall(lib);
+    if (r == 0) then
         say('ximap is off. Another addon hooked the game\'s graphics after it, so a jump to the next hook stays in its place (no work of its own) until that addon is gone or ximap loads again.');
+    elseif (r == 2) then
+        warn('ximap could not hand its unhooking to the game\'s next frame, so it stays hooked (drawing what it last had) until it is loaded again or the game restarts.');
     end
+
     lib = nil;
     -- the plugin's own opacities back (ximap may have faded it out), and its map the small map's: where it was put
     -- (replacing the compass, ximap had moved it there), its size and its zoom (the big map open, the plugin drew at

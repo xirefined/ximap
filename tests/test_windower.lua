@@ -89,7 +89,9 @@ for _, e in ipairs({ 'load', 'unload', 'login', 'incoming chunk', 'outgoing chun
     check('Windower event registered: ' .. e, events[e] ~= nil)
 end
 events.load()
-check('loaded: the DLL installed on the game\'s device (from the module)', installed == 'device')
+check('nothing made in the load event (Windower may hold the game then)', installed == nil)
+events.prerender()
+check('loaded: the DLL installed on the game\'s device (from the module) at the first frame', installed == 'device')
 check('... and said so with Windower\'s command', (chat[#chat] or ''):find('//xm', 1, true) ~= nil, chat[#chat])
 local ov = calls.xm_gm_overlays and calls.xm_gm_overlays[1] or ''
 check("XIPivot's overlays for the DLL: the character's own list (Remapster first, then XI-View), under its data\\DATs",
@@ -160,7 +162,7 @@ local f2 = io.open(dir .. '\\data\\Other.lua', 'r'); local t2 = f2 and f2:read('
 check("logged in as another character: its own settings (data\\Other.lua)", t2:find('["231"] = 3', 1, true) ~= nil)
 
 events.unload()
-check('unloaded', calls.xm_uninstall ~= nil)
+check('unloaded: the DLL asked to unhook at its next frame, nothing made here', calls.xm_uninstall_later ~= nil and calls.xm_uninstall == nil)
 local af = io.open('../addon/ximap/ximap.lua', 'r'); local at = af:read('*a'); af:close()
 check('old DLLs removed, builds too (ximap-0.0.1.5-windower.dll)', removed['ximap-0.0.1-windower.dll'] and removed['ximap-0.30.14-windower.dll'] and removed['ximap-0.0.1.5-windower.dll'])
 check('the loaded DLL kept', not removed['ximap-' .. _addon.version .. '-windower.dll'])

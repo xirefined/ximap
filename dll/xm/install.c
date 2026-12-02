@@ -10,7 +10,9 @@ EXPORT void xm_hops(int *out) {
 EXPORT int xm_unwind(void) { return g_vtbl && !g_active ? unwind() : 0; }
 /* an uninstall still waiting for its frame (xm_uninstall_later) made now: asked at an install's first frame, of this
  * copy and the others loaded (a reload to another version loads another DLL); on the render thread. 1 if one was */
-EXPORT int xm_settle(void) { return render_settle(); }
+static void uninstall_run(void *ctx);
+static rc_job_t g_unload_job = RC_JOB(uninstall_run, NULL);   /* (xm_uninstall_later's: below) */
+EXPORT int xm_settle(void) { return render_settle(&g_unload_job); }
 /* the other ximap DLLs still loaded (older versions, pinned): each asked to
  * take its hops out */
 static void unwind_others(void) {
@@ -31,7 +33,7 @@ static void unwind_others(void) {
 }
 EXPORT int xm_install(void *dev) {
     if (!dev) return 1;
-    render_settle();                             /* (an uninstall still waiting for its frame: made first) */
+    render_settle(&g_unload_job);                /* (an uninstall still waiting for its frame: made first) */
     if (g_active) return 0;
     /* stay loaded for the life of the game: when something hooks the device after us, uninstalling leaves our hooks in
      * its chain as pass-throughs, so this code must outlive the addon (unloaded, the next frame calls freed memory) */
@@ -71,16 +73,18 @@ EXPORT int xm_uninstall(void) {
     empty_release();
     return clean;
 }
-/* Ashita's unload: xm_uninstall made at the next frame, on the render thread, by a Present hook of ours (render_call.h),
- * none waiting for it (Ashita runs the unload on another thread, and its Present runs the addon's d3d_present on the
- * Lua that thread holds: a wait would never end). The DLL is pinned, so it is there to make it. 1 once set (or nothing
- * to do), 0 if it could not be set: then made here, as before */
+/* The unload, on both loaders: xm_uninstall made at the next frame, on the render thread, by a Present hook of ours
+ * (render_call.h), none waiting for it (Ashita runs the unload on another thread, and its Present runs the addon's
+ * d3d_present on the Lua that thread holds: a wait would never end; Windower may hold the game while it unloads an
+ * addon). The DLL is pinned, so it is there to make it. 1 once set (or nothing to do); 2 if it could not be set (every
+ * slot taken, or our hook left in another device's chain): then not made at all, as it would run beside the game's
+ * drawing, and ximap stays hooked until it is loaded again (its install settles nothing then: it is still active) */
 static void uninstall_run(void *ctx) { (void)ctx; xm_uninstall(); }
 EXPORT int xm_uninstall_later(void) {
     if (!g_active) return 1;
-    if (render_later(g_dev, uninstall_run, NULL)) return 1;
-    xm_uninstall(); return 0;
+    return render_later(g_dev, &g_unload_job) ? 1 : 2;
 }
+
 /* the Window Effect: on (else the window just as it is, shown or not by its alpha), and whether it is wanted shown (it
  * then opens, else closes, from where it is) */
 /* a byte pattern ("F7 D8 ?? ..") in the game's code as it is in memory (FFXiMain.dll is decrypted when it loads: its

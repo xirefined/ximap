@@ -123,14 +123,17 @@ static int buf_str(lua_State *L) {
  * game crashed a few frames later). The few exports that make, fill or let go of the device's things, or hook it
  * (install, uninstall, reading the game's files into textures: ON_RENDER), are run at the next Present, the caller
  * waiting; a hook of Present of our own runs them (out of the slot again first, while still on top, so an install
- * puts our hooks where they belong). The rest only set or read what the DLL keeps, or read the game's memory: the
- * per-frame ones that touch the device (the game's map's picture, its states) leave that to the drawing (gamemap.h:
- * at each Present), and those that call the game's code or write its memory (xm_gm_player, xm_game_config,
- * xm_map_follow: XM_WINDOWER) leave it to each Present too, the addon reading the last answer or leaving an ask. If the
- * game draws no frame in 300 ms the call is made here: nothing is drawing then (Windower holds the game while it loads
- * or unloads an addon; the game closing). */
+ * puts our hooks where they belong). The rest only set or read what the DLL keeps, and the per-frame ones that touch
+ * the device (the game's map's picture, its states) leave that to the drawing (gamemap.h: at each Present), and those
+ * that call the game's code or write its memory (xm_gm_player, xm_game_config, xm_map_follow: XM_WINDOWER) leave it
+ * to each Present too, the addon reading the last answer or leaving an ask. An ON_RENDER call is
+ * never made here: if the game draws no frame in CALL_MS (a minimised window, a loading screen that stalls, Windower
+ * holding the game) it is not made, and the caller gets a Lua error starting "no frame" (Windower's entry,
+ * windower/ximap/ximap.lua, says so or tries again at a frame). The unload is xm_uninstall_later: asked at once, made
+ * at the next frame. */
 static const char *const ON_RENDER[] = { "xm_install", "xm_uninstall", "xm_dat_load" };
-/* (boot_present and render_call: ../render_call.h, included by ximap.c) */
+#define CALL_MS 5000
+/* (render_call: render_call.h, the suite's shared copy, included by ximap.c) */
 
 /* --- the caller */
 typedef uint32_t W;
@@ -142,7 +145,7 @@ static void ncall_run(void *p) {
     if (c->ret == 'f') c->f = ((ffn_t)c->fn)(c->a[0], c->a[1], c->a[2], c->a[3], c->a[4], c->a[5], c->a[6], c->a[7], c->a[8], c->a[9]);
     else c->r = ((wfn_t)c->fn)(c->a[0], c->a[1], c->a[2], c->a[3], c->a[4], c->a[5], c->a[6], c->a[7], c->a[8], c->a[9]);
 }
-/* upvalues: 1 the function's address (light userdata), 2 its signature, 3 made on the render thread */
+/* upvalues: 1 the function's address (light userdata), 2 its signature, 3 made on the render thread, 4 its name */
 static int nat_call(lua_State *L) {
     void *fn = lua_touserdata(L, lua_upvalueindex(1));
     const char *sig = lua_tolstring(L, lua_upvalueindex(2), NULL);
@@ -162,7 +165,14 @@ static int nat_call(lua_State *L) {
     }
     ncall_t c = { fn, sig[0], { 0 }, 0, 0 };
     memcpy(c.a, a, sizeof c.a);
-    if (!lua_toboolean(L, lua_upvalueindex(3)) || !render_call(game_device(), ncall_run, &c, 300)) ncall_run(&c);
+    if (!lua_toboolean(L, lua_upvalueindex(3))) ncall_run(&c);
+    else {
+        const char *name = lua_tolstring(L, lua_upvalueindex(4), NULL);
+        void *dev = game_device();
+        if (!dev) return luaL_error(L, "no device: %s not made (the game's graphics device was not found)", name);
+        if (!render_call(dev, ncall_run, &c, CALL_MS))
+            return luaL_error(L, "no frame: %s not made (the game drew no frame for %d seconds)", name, CALL_MS / 1000);
+    }
     if (sig[0] == 'f') { lua_pushnumber(L, c.f); return 1; }
     if (sig[0] == 'v') return 0;
     lua_pushnumber(L, sig[0] == 'u' ? (lua_Number)c.r : (lua_Number)(int32_t)c.r);
@@ -182,7 +192,9 @@ static int nat_bind(lua_State *L) {
     int on_render = 0;
     for (unsigned i = 0; i < sizeof ON_RENDER / sizeof *ON_RENDER; i++) on_render |= !strcmp(name, ON_RENDER[i]);
     lua_pushboolean(L, on_render);
-    lua_pushcclosure(L, nat_call, 3);
+    lua_pushvalue(L, 1);
+    lua_pushcclosure(L, nat_call, 4);
+
     return 1;
 }
 static int qclock(lua_State *L) {
