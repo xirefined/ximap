@@ -3,18 +3,18 @@
 * of the game's own kind, in the game's interface; the compass's line, the dots, the tracked target and the game's map
 * points on it; a big map. The same logic as Ashita's ximap (xm_app.lua), Windower's events and API to it
 * (xm_host_windower.lua). Every setting is a command:
-*   //xm status | report | on | off            what it is doing; what an issue needs (report.txt)
+*   //xm status [all] | report | on | off      what it is doing (all: for a diagnosis); what an issue needs (report.txt)
 *   //xm size <n> | height <n> | square | pad <n> | radius <n> | title <word>   the window
 *   //xm zoom <n> | in | out | zoomstep <n>    the zoom in this zone, and its step
 *   //xm turn north | me | camera              the map's turn
 *   //xm compass replace | keep | on | north | off   in the compass's place, or not; the letters
 *   //xm dots monsters | npcs | players on | off | <RRGGBB> [opacity]
 *   //xm big                                   the big map (bind a key to it: //bind ^m xm big)
-*   //xm help                                  every command
+*   //xm help                                  the main commands (every one: the README's Commands)
 --]]
 
 _addon.name     = 'ximap';
-_addon.author   = 'petreman';
+_addon.author   = 'xirefined';
 _addon.version  = '0.31.0';
 _addon.commands = { 'ximap', 'xm' };
 

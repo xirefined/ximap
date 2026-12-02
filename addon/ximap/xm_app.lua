@@ -479,12 +479,38 @@ local function uploads(o)
     if (o[5] <= 0) then return 'No map picture made into its texture yet.'; end
     return ('The game\'s map\'s pictures made into textures since loaded: %d, the longest %.1f ms, the last %.1f ms (the longest frame of it; each goes in over a few frames). The longest: making the texture %.1f ms, copying %.1f ms, swapping it in %.1f ms.'):format(o[5], o[6] / 1000, o[7] / 1000, o[8] / 1000, o[9] / 1000, o[10] / 1000);
 end
-local function status_lines()
+-- what /xm status says after its build line: at most 5 short lines a player needs (on or off, the map here, what isn't
+-- working and why), one fact a line
+local function short_lines(out)
+    if (not s.on) then
+        out[#out + 1] = (use_plugin() and 'Off: the Minimap plugin draws its map itself. Type %s on to switch it on.' or 'Off: no map. Type %s on to switch it on.'):format(H.cmd);
+        return;
+    end
+    local g, f = gamemap.cur, gamemap.failed;
+    -- (where the plugin draws none, ximap draws the game's own map, or the grid, as without the plugin)
+    out[#out + 1] = st.map and "Map: the Minimap plugin's."
+        or (st.empty and g ~= nil) and "Map: the game's own."
+        or gamemap.state == 'loading' and 'Map: being read.'
+        or not st.empty and (use_plugin() and 'Map: none from the Minimap plugin yet; it may be hidden, loading or off.' or 'Map: not shown here yet.')
+        or s.game_map == false and "Map: a grid, as the game's own map is off."
+        or (f ~= nil and f.why == -2) and "Map: a grid for now, as the game's map couldn't be read; ximap tries again every 10 s."
+        or f ~= nil and "Map: a grid, as the game's map here is a picture ximap can't read."
+        or "Map: a grid, as you don't hold this zone's map or it has none.";
+    if (st.dat ~= 0xffffffff or bit.band(st.sheets or 0, 0xfff) ~= 0xfff) then
+        out[#out + 1] = "Window: not drawn, as some of its pieces couldn't be read from the game's files.";
+    end
+    if (hidden.since ~= nil) then out[#out + 1] = ('Hidden now: %s.'):format(hidden.short or 'by its rules'); end
+    if (not game_sound()) then out[#out + 1] = "Button sounds: none, as the game's sound is off in its config."; end
+end
+-- the status: the build line and the short lines; all (/xm status all, and the report): then every line for a diagnosis,
+-- in the words the maintainer's tests read (the map upload timings, fresh hooks, the frame orders, the Window Effect)
+local function status_lines(all)
     local out = {};
-    if (lib == nil) then return { 'ximap is not running.' }; end
+    if (lib == nil) then return { 'ximap is not running.', all and st.failed or nil }; end
     -- (the build running, and since when: a screenshot or video checked against a change is of the build that has it)
     out[#out + 1] = ('ximap %s running, loaded at %s.'):format(H.version, st.loaded_at or '?');
-    if (not s.on) then out[#out + 1] = use_plugin() and 'Off: the Minimap plugin draws its map itself.' or 'Off: no map.'; end
+    short_lines(out);
+    if (not all) then return out; end
     if (not use_plugin()) then
         out[#out + 1] = plugin.loaded() and "ximap draws the game's own maps (those you hold); the Minimap plugin is loaded, not used (/xm set map_source plugin: its map)."
             or "ximap draws the game's own maps (those you hold).";
@@ -641,8 +667,9 @@ local function plugin_push()
     plugin.command(('/minimap zoomstep %.2f'):format(s.zoom_step or 0.1));
 end
 
--- minimapcontrol's settings for this character, if it had any: once, the first time it is loaded for
-local function import_once()
+-- minimapcontrol's settings for this character, if it had any: once, the first time it is loaded for. quiet: not said
+-- (at load: the load line says it, as load says one line); true when taken
+local function import_once(quiet)
     if (s.imported) then return; end
     local me = game.party(0);
     local id = me and me.id or 0;
@@ -654,9 +681,10 @@ local function import_once()
         for kk, v in pairs(m.zoom) do s.zoom[tostring(kk)] = v; end   -- (its zones' numbers: kept as text, as read)
         if (m.default_zoom) then s.default_zoom = m.default_zoom; end
         for _, kk in ipairs({ 'map', 'arrow', 'monsters', 'npcs', 'players' }) do if (m.opacity[kk] ~= nil) then s.opacity[kk] = m.opacity[kk]; end end
-        say('Read minimapcontrol\'s settings (when the map shows, its zoom in each zone).');
+        if (not quiet) then say("Took minimapcontrol's settings: when the map shows, and each zone's zoom."); end
     end
     s.imported = true; save();
+    return m ~= nil;
 end
 
 -- in the Mog House or not, as the last zone-in packet said, kept in a file: loaded or reloaded there (an install), no packet
@@ -700,14 +728,15 @@ function app.load()
     update.start('xirefined/ximap');
     s = H.settings_load(defaults);
     migrate();
-    import_once();
+    local took = import_once(true);
     remove_old_dlls();
     track.points_file = H.config_dir .. '\\mappoints.dat';   -- (the game's map points, as kept)
     track.mog = mog_kept();
-    local l, why = H.load_dll();                 -- (nil, and what to do about it: the file missing, or there and refused)
-    if (l == nil) then warn(why); return; end
+    -- (nil, what to do about it (the file missing, or there and refused) and Windows' own words, for /xm status all)
+    local l, why, detail = H.load_dll();
+    if (l == nil) then st.failed = detail; warn(why); return; end
     local r = l.xm_install(H.device());
-    if (r ~= 0) then warn(('ximap could not start (error %d).'):format(r)); return; end
+    if (r ~= 0) then warn(("Couldn't start (error %d). Type %s."):format(r, H.reload)); return; end
     lib = l;
     H.start(lib);                                -- (the game's memory read through it)
     B = { status = H.buf('d', 16), placed = H.buf('d', 4), effect = H.buf('d', 10), gdip = H.buf('d', 3), xihdui = H.buf('c', 24),
@@ -727,9 +756,12 @@ function app.load()
     apply_config(1);
     trip, trip_at = 'in', os.clock() - 22;       -- (loaded while a zone is: the compass waited for here too, 8 seconds at most)
     zone = game.zone();                          -- (its zoom sent with the first frame)
-    if (H.minimapcontrol_loaded()) then warn('minimapcontrol is loaded too: both would hide and show the map. Unload it (/addon unload minimapcontrol); ximap does what it did.'); end
+    if (H.minimapcontrol_loaded()) then warn('minimapcontrol is loaded too, and both hide and show the map. Type /addon unload minimapcontrol.'); end
     st.loaded_at = os.date('%H:%M:%S');
-    say(('ximap %s is on. Type %s for its settings.'):format(H.version, H.cmd));
+    -- (one line: the build and where the settings are (Windower: the commands); switched off, how to switch it on;
+    -- minimapcontrol's settings taken just now, that too)
+    say((s.on and ('%s on. %s for %s.'):format(H.version, H.no_window and (H.cmd .. ' help') or H.cmd, H.no_window and 'commands' or 'settings')
+        or ('%s, switched off. %s on to switch it on.'):format(H.version, H.cmd)) .. (took and " Took minimapcontrol's settings." or ''));
 end
 
 function app.unload()
@@ -737,9 +769,9 @@ function app.unload()
     if (lib == nil) then return; end
     local r = H.uninstall(lib);
     if (r == 0) then
-        say('ximap is off. Another addon hooked the game\'s graphics after it, so a jump to the next hook stays in its place (no work of its own) until that addon is gone or ximap loads again.');
+        say('Unloaded. A small part stays, doing nothing, until the addon loaded after ximap unloads or ximap loads again.');
     elseif (r == 2) then
-        warn('ximap could not hand its unhooking to the game\'s next frame, so it stays hooked (drawing what it last had) until it is loaded again or the game restarts.');
+        warn("Couldn't unload fully: the map stays, as last drawn, until ximap loads again or the game restarts.");
     end
 
     lib = nil;
@@ -795,9 +827,9 @@ function app.present()
     if (os.clock() - perf.t0 < 10) then return; end
     local o = B.prof; lib.xm_prof_read(o, 11); lib.xm_prof(0);
     local us = 1;
-    say(('Over %d frames: the DLL %.0f us a frame (worst %.0f; drawing the window and map %.0f), %.0f calls through its hooks a frame; the addon %.0f us a frame (worst %.0f).')
-        :format(o[0], o[1], o[2], o[3], o[4], perf.lua * us / math.max(perf.n, 1), perf.max * us));
-    say(uploads(o));
+    -- (one line; the map's pictures' upload times are in /xm status all)
+    say(('Over %d frames: ximap %.2f ms a frame, worst %.2f, the window and map %.2f of it; its addon %.2f ms, worst %.2f; %.0f hook calls a frame.')
+        :format(o[0], o[1] / 1000, o[2] / 1000, o[3] / 1000, perf.lua * us / math.max(perf.n, 1) / 1000, perf.max * us / 1000, o[4]));
     perf = nil;
 end
 present = function ()
@@ -846,6 +878,9 @@ present = function ()
         hidden.since = os.clock();
         hidden.why = ev and 'the game\'s event flag (a cutscene or other event)' or fight and 'in battle (the battle\'s commands are in the compass\'s place)'
             or (s.replace_compass and 'the game\'s compass went' or ('its rules' .. ((control.menu_name() or '') ~= '' and (' (menu ' .. control.menu_name() .. ')') or '')));
+        -- (and in a player's words, for /xm status: no menu's internal name)
+        hidden.short = ev and 'in a cutscene or event' or fight and 'in battle' or s.replace_compass and "the game's compass is hidden"
+            or ((control.menu_name() or '') ~= '' and 'by its rules, a game window is open' or 'by its rules');
         hidden.long = nil;
     elseif (up and hidden.since ~= nil) then
         hidden.long = os.clock() - hidden.since; hidden.at = os.time(); hidden.since = nil;
@@ -854,7 +889,7 @@ present = function ()
     track.update(lib, s, zone);
     if (s.map_follow ~= false) then track.map_follow(lib, zone, control.menus()); end   -- (the game's map screen: you live)
     if (track.points_watch(control.menus()) and not points_told) then   -- (the game's map points: kept as its map screen loads them)
-        points_told = true; say("The game's map points are kept: they show on the maps from now on.");
+        points_told = true; say("Map points kept: they show on the maps from now on.");
     end
     if (os.clock() - (hd_at or 0) > 5) then hd_pack(); end   -- (xihdui's pack: rebuilt, read again)
     -- (the overlays over the game's files, looked at again every ten seconds: one added in game (Windower's XIPivot,
@@ -893,7 +928,7 @@ present = function ()
         if (lib.xm_click_save(dir .. '\\click.wav') == 1) then s.click = 'click.wav'; save(); end
     end
     ui.draw({ s = s, save = save, status = st, k = k(), zone = zone, plugin = plugin, version = H.version,
-              rules = control.RULES, resend = control.resend, status_lines = status_lines, hex_color = hex_color,
+              rules = control.RULES, resend = control.resend, status_lines = function () return status_lines(true); end, hex_color = hex_color,
               run = H.command });
 end;
 

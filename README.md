@@ -81,7 +81,8 @@ Type `/ximap` or `/xm` on Ashita, `//ximap` or `//xm` on Windower.
 | `/xm zoom <n>` / `in` / `out` | Sets the zoom in this zone. The mouse wheel over the map zooms too |
 | `/xm target on` / `off` | Shows or hides your target on the map |
 | `/xm set <name> <value>` | Changes any setting. `/xm list` shows them all, `/xm reset <name>` puts one back |
-| `/xm status` | Says what ximap is doing, and why the map last hid |
+| `/xm status` | Says what ximap is doing: on or off, the map here, and what isn't working and why |
+| `/xm status all` | The same, then every detail for a bug report |
 | `/xm report` | Makes a bug report (see [Troubleshooting](#troubleshooting)) |
 
 On Windower there's no settings window: use `//xm list` and `//xm set`. To open the big map with a key, bind one:
@@ -152,21 +153,21 @@ FFXIDB draws range rings and a line to your target, which ximap doesn't.
 
 - **Nothing happens after loading it:** the folder must be `addons\ximap`, not `addons\ximap\ximap` or
   `addons\ximap-main`. Move the files so `ximap.lua` is directly in `addons\ximap`.
-- **"ximap could not start: `ximap-<version>.dll` is not in its folder"** (on Windower,
+- **"Couldn't start: `ximap-<version>.dll` is missing"** (on Windower,
   `ximap-<version>-windower.dll`): extract the whole zip into your Ashita or Windower folder again. If the file goes missing again, your antivirus is
   removing it. Restore it and add an exception for `addons\ximap`.
-- **"ximap could not start: Windows would not load `ximap-<version>.dll`"**: your antivirus blocked the DLL. Allow it,
-  then reload ximap.
-- **"ximap could not start (error 1)"**: the game hadn't made its graphics yet (Windower, loading ximap before the
+- **"Couldn't start: Windows won't load `ximap-<version>.dll`"**: your antivirus blocked the DLL. Allow it,
+  then reload ximap. `/xm status all` shows what Windows said.
+- **"Couldn't start (error 1)"**: the game hadn't made its graphics yet (Windower, loading ximap before the
   game's window is up). Reload ximap once the title screen shows.
-- **"ximap could not start (error 2)"**: ximap was reloaded many times while other addons were hooked after it.
+- **"Couldn't start (error 2)"**: ximap was reloaded many times while other addons were hooked after it.
   Restart the game.
 - **"minimapcontrol is loaded too"**: unload minimapcontrol (`/addon unload minimapcontrol`) and take it out of your
   Ashita script. ximap does what it did.
-- **"ximap is off. Another addon hooked the game's graphics after it ..."** (after unloading ximap): nothing to do.
-  ximap stays loaded, doing no work, until that addon is gone or ximap loads again.
+- **"Unloaded. A small part stays ..."** (after unloading ximap): nothing to do. Another addon was loaded after
+  ximap, so a small part of ximap stays, doing no work, until that addon is gone or ximap loads again.
 - **A grid instead of the map:** you don't hold that zone's map. The game's map screen shows none either. If it stays a
-  grid where the game's map screen shows a map, `/xm status` says why (the map's file could not be read, and which).
+  grid where the game's map screen shows a map, `/xm status` says why, and `/xm status all` names the map's file.
 - **No home points or survival guides:** open the game's map screen once (Commands > Map). They show from then on.
 - **Ashita: no cursor over your target, or over the wrong one:** update Ashita. Copies from before 11 November 2026
   read the target from the wrong place after that month's game update.

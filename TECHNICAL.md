@@ -257,7 +257,7 @@ The window's own opacity (its background, frame and title) is apart from the map
 slider in `/xm`, or `/xm frame <0..1>` (0: no window, only what is in it).
 
 Commands (all of them, with every setting's name: [docs/commands.md](docs/commands.md); on Windower `//xm`): `/xm`,
-`/xm status`, `/xm on | off`, `/xm size <n>`, `/xm pad <n>`,
+`/xm status [all]`, `/xm on | off`, `/xm size <n>`, `/xm pad <n>`,
 `/xm title <words> | none`, `/xm radius <n>`, `/xm vignette <0..1>`, `/xm border <RRGGBB> | off` (with its opacity:
 `/xm set border_color AARRGGBB`),
 `/xm turn north | me | camera`, `/xm buttons on | off`, `/xm compass on | north | off`, `/xm time on | off`,
@@ -299,7 +299,7 @@ The Minimap plugin builds each zone's map bitmap a pixel at a time through GDI+ 
 the Remapster maps (2048x2048, through Pivot), about 350 ms on the game's thread at every zone-in. ximap
 patches only the plugin's own imports of three GDI+ calls (`dll\gdiphook.h`): its 32-bit map bitmaps get memory of
 ximap's, and each pixel is written straight into it (about 15 ms for a 2048x2048 map; `tests\test_gdip.exe`
-checks it pixel for pixel against GDI+'s own). `/xm status` says whether it is on. The plugin unloaded and loaded
+checks it pixel for pixel against GDI+'s own). `/xm status all` says whether it is on. The plugin unloaded and loaded
 again (`/unload minimap`, `/load minimap`), it is patched again within a few seconds.
 
 ### The game's own map
@@ -330,7 +330,7 @@ FFXiMain by pattern):
   the game's 512-texel ones), in system memory and the video card's.
 - **When it cannot be read:** `xm_gm_load` answers -1 for none (no such picture, or not one ximap reads: not asked again
   until the overlays change) and -2 for not now (the file locked, or the memory or its texture not had: asked again
-  every 10 seconds). `/xm status` names the file. The key item it needs is checked as the game's map screen does.
+  every 10 seconds). `/xm status` says the map couldn't be read, and `/xm status all` names the file. The key item it needs is checked as the game's map screen does.
 - **Its zoom:** 100 yalms across the map at zoom 1, as the plugin's (measured in zones of different scale).
 
 ### The game's sheets ximap draws, and xihdui's pictures of them
@@ -350,7 +350,7 @@ too: check a new pack with `XM_HDPACK=<xh_textures.bin> python tests\test_layout
 | The days' balls | 16-texel cells, 4 a row | the day's orb under the map | `61808080` |
 
 The cell 1,41-21,64 is both: the game's Wide Scan arrow shows it as its fourth frame in blue, and your arrow in red.
-The frame orders and times were read from the game (`/xm status`, the menu open and Wide Scan tracking, 2026-12-01).
+The frame orders and times were read from the game (`/xm status all`, the menu open and Wide Scan tracking, 2026-12-01).
 
 ### The two loaders
 

@@ -24,7 +24,8 @@ cycle, and Start opens the big map.
 | Command | What it does |
 |---|---|
 | `/xm` | Open or close the settings window (Ashita) |
-| `/xm status` | What ximap is doing, and why the map last hid |
+| `/xm status` | What ximap is doing, in a few lines: on or off, the map here, and what isn't working and why |
+| `/xm status all` | The same, then every detail for a bug report or a diagnosis: the map's pictures' upload times, the game's frame orders, the Window Effect, the buttons' sounds, why the map last hid. `/xm report` has these too |
 | `/xm report` | A bug report (versions, your graphics setup, ximap's state and settings; no paths or names): on Ashita copied to the clipboard and saved to report.txt, on Windower saved to `addons\ximap\report.txt` |
 | `/xm on`, `/xm off` | Turn ximap on or off (off: no map; with `map_source plugin`, the Minimap plugin draws its own) |
 | `/xm compass replace`, `/xm compass keep` | Put the map in the compass's place, or keep the compass |
@@ -60,7 +61,7 @@ cycle, and Start opens the big map.
 | `/xm dots monsters`, `npcs`, `players` `on`, `off`, `<RRGGBB> [opacity]` | Those dots shown or not, their colour and opacity |
 | `/xm gamemap on`, `off` | The game's own maps (off: a plain grid) |
 | `/xm set map_source game`, `plugin` | ximap's own map (the default), or, on Ashita, the Minimap plugin's while it is loaded |
-| `/xm help` | The commands, in short |
+| `/xm help` | The main commands in a line (every one is in this page and the README's Commands) |
 
 ## Every setting by name
 

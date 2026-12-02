@@ -107,7 +107,7 @@ pcall(ffi.cdef, [[
 local has_qpc = pcall(function () return ffi.C.QueryPerformanceCounter; end);   -- (Windows; the tests: os.clock)
 local has_keys = pcall(function () return ffi.C.GetKeyState; end);
 function host.make(addon, cdef_text)
-    local H = { version = addon.version, cmd = '/xm', dir = addon.path:gsub('[\\/]$', ''),
+    local H = { version = addon.version, cmd = '/xm', reload = '/addon reload ximap', dir = addon.path:gsub('[\\/]$', ''),
                 config_dir = install() .. '\\config\\addons\\ximap', buf = host.buf, str = host.str, start = host.start };
     H.plugin = require 'xm_plugin';
     H.ui = require 'xm_ui';
@@ -129,7 +129,7 @@ function host.make(addon, cdef_text)
         if (ok and type(files) == 'table') then for _, f in ipairs(files) do out[#out + 1] = (tostring(f):gsub('^.*[\\/]', '')); end end
         return out;
     end
-    -- the DLL (ffi), or nil and what to do about it: the file missing, or there and refused
+    -- the DLL (ffi), or nil, what to do about it (the file missing, or there and refused) and Windows' own words
     function H.load_dll()
         local name = ('ximap-%s.dll'):fmt(addon.version);
         local ok, l = pcall(ffi.load, H.dir .. '\\' .. name);
@@ -137,8 +137,9 @@ function host.make(addon, cdef_text)
         local f = io.open(H.dir .. '\\' .. name, 'rb');
         if (f ~= nil) then f:close(); end
         return nil, f == nil
-            and ('ximap could not start: %s is not in its folder. Extract the whole release zip into the Ashita folder (it puts the DLL in addons\\ximap, beside ximap.lua), then /addon reload ximap.'):fmt(name)
-            or ('ximap could not start: Windows would not load %s. If your antivirus quarantined or blocked it, allow it, then /addon reload ximap. (%s)'):fmt(name, tostring(l));
+            and ("Couldn't start: %s is missing. Extract the whole release zip into the Ashita folder, then type /addon reload ximap."):fmt(name)
+            or ("Couldn't start: Windows won't load %s. If your antivirus blocked it, allow it, then type /addon reload ximap."):fmt(name),
+            ('%s: %s'):fmt(name, tostring(l));
     end
     function H.device() return ffi.cast('void*', AshitaCore:GetDirect3DDevice()); end
     -- the DLL's hooks out, at the next frame (Ashita runs the unload on another thread than the one drawing, and waiting

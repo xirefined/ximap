@@ -22,7 +22,7 @@ An addon for [Ashita v4](https://www.ashitaxi.com/) and Windower 4: a minimap fo
 2. Follow the style of the code around it (comment density, names, idiom). Comments say why.
 3. Check it (below), and in the game where it can be seen. State what was checked and what could not be.
    - **Facts about the game come from the game, never a guess:** frame orders and times, which cell or texture a draw
-     uses, tints, offsets, what a value does while you turn or zone. Read them from it (`/xm status`, a capture through
+     uses, tints, offsets, what a value does while you turn or zone. Read them from it (`/xm status all`, a capture through
      `dll/replay.exe`, a log of the value each frame on the test server) before building on them, and say where each
      came from. Not measurable yet? Say so and measure first; don't ship a guess as a fact.
    - **A picture or video of a fix is of the build that has it:** `/xm status` says the build running and when it

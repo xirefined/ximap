@@ -128,7 +128,7 @@ end
 -- what xm_app.lua asks of the loader (see xm_host_ashita.lua's host.make for Ashita's)
 function host.make(addon)
     local dir = windower.addon_path:gsub('[\\/]$', '');
-    local H = { version = addon.version, cmd = '//xm', dir = dir, config_dir = dir .. '\\data', buf = host.buf, str = host.str };
+    local H = { version = addon.version, cmd = '//xm', reload = '//lua reload ximap', dir = dir, config_dir = dir .. '\\data', buf = host.buf, str = host.str };
     windower.create_dir(H.config_dir);
     -- (Windower has no Minimap plugin: ximap draws the game's own maps, those you hold)
     H.plugin = { MASK = 200, loaded = function () return false; end, read_ini = function () return nil; end, command = function () end };
@@ -150,11 +150,12 @@ function host.make(addon)
             f:write(('%s %s (Windower)\n'):format(t.name, t.version));
             for _, l in ipairs(t.lines or {}) do f:write(l, '\n'); end
             f:close();
-            return 'What a bug report needs is in Windower\\addons\\ximap\\report.txt (no names in it). Attach it to the issue.';
+            return 'Report written to report.txt in the ximap folder. Attach it to your issue.';
         end,
     };
-    function H.say(m) windower.add_to_chat(207, 'ximap: ' .. m); end
-    function H.warn(m) windower.add_to_chat(167, 'ximap: ' .. m); end
+    -- (the suite's prefix: [name] and a space, in the suite's colour; a problem in Windower's error colour)
+    function H.say(m) windower.add_to_chat(207, '[ximap] ' .. m); end
+    function H.warn(m) windower.add_to_chat(167, '[ximap] ' .. m); end
     local defaults, s, file = nil, nil, nil;
     local function character() local p = windower.ffxi.get_player(); return p and p.name or 'default'; end
     function H.settings_load(d)
@@ -188,9 +189,11 @@ function host.make(addon)
         if (lib ~= nil) then return lib; end
         local f = io.open(path, 'rb');
         if (f ~= nil) then f:close(); end
+        local name = path:match('[^\\]+$');
         return nil, f == nil
-            and ('ximap could not start: %s is not in its folder. Extract the whole Windower release zip into the Windower folder (it puts the DLL in addons\\ximap), then //lua reload ximap.'):format(path:match('[^\\]+$'))
-            or ('ximap could not start: Windows would not load %s. If your antivirus quarantined or blocked it, allow it, then //lua reload ximap. (%s)'):format(path:match('[^\\]+$'), tostring(why));
+            and ("Couldn't start: %s is missing. Extract the whole Windower release zip into the Windower folder, then type //lua reload ximap."):format(name)
+            or ("Couldn't start: Windows won't load %s. If your antivirus blocked it, allow it, then type //lua reload ximap."):format(name),
+            ('%s: %s'):format(name, tostring(why));
     end
     function H.device() return N.device(); end
     -- (the call the start waits on: false while it is not made; then true and its result)
