@@ -14,6 +14,40 @@ local cdef = require 'xm_cdef';
 local host = {};
 local N = nil;                                   -- (the DLL's module: bind, buf, str, device)
 
+-- A line with every path in it cut to its last part, a file's name ('xm_app.lua:51: ...'): a caught Lua error starts
+-- with its file's path, and a status line can name the game's folder, either of which can hold the Windows user's name.
+-- Lua 5.1 cuts a long one from the front ('...me\addons\ximap\xm_app.lua'). Windower's report goes through this
+-- (plain Lua 5.1: xireport.lua, Ashita's, needs ffi); as xikeys' xk_app.scrub.
+local HEADS = { '%a:[\\/]', '\\\\', '%.%.%.' };   -- (a drive, a share, Lua's cut-down path)
+function host.scrub(s)
+    s = tostring(s);
+    local out, at = {}, 1;
+    while true do
+        local i, j;
+        for _, h in ipairs(HEADS) do
+            local a, b = s:find(h, at);
+            if (a ~= nil and (i == nil or a < i)) then i, j = a, b; end
+        end
+        if (i == nil) then break; end
+        -- (its folders, spaces allowed, up to what a path cannot hold; then its last part)
+        local e, dirs = j, 0;
+        while true do
+            local _, n = s:find('^[^\\/:*?"<>|\'\n;,]*[\\/]', e + 1);
+            if (n == nil) then break; end
+            e, dirs = n, dirs + 1;
+        end
+        local _, n = s:find('^[^\\/:*?"<>|\'\n;,%s]*', e + 1);
+        if (dirs == 0 and s:sub(i, j) == '...') then      -- (three dots, not a path)
+            out[#out + 1] = s:sub(at, j); at = j + 1;
+        else
+            local last = s:sub(e + 1, n);
+            out[#out + 1] = s:sub(at, i - 1) .. (last ~= '' and last or '<path>'); at = n + 1;
+        end
+    end
+    out[#out + 1] = s:sub(at);
+    return table.concat(out);
+end
+
 
 -- --- the game, from Windower's API. Each call builds a table of Lua (get_party: 18 slots and their mobs), and the shared
 -- logic asks the same things many times a frame (the party 35 times, the player 5, the monsters' list 4 times a second):
@@ -136,7 +170,8 @@ function host.make(addon)
     H.no_window, H.no_update = true, true;
     H.ui = { open = { false }, capture = false, draw = function () end, flush = function () end };
     H.update = { start = function () end, step = function () end, command = function () return false; end };
-    -- (the report: what an issue needs, in report.txt beside the addon (no names in it))
+    -- (the report: what an issue needs, in report.txt beside the addon; no names in it, and every path cut to its last
+    -- part (host.scrub): a line can hold the game's folder, or a caught error's file, and with it the Windows user's name)
     H.report = {
         settings = function (s)
             local out = {};
@@ -146,9 +181,9 @@ function host.make(addon)
         end,
         run = function (t)
             local f = io.open(dir .. '\\report.txt', 'w');
-            if (f == nil) then return 'Could not write report.txt.'; end
+            if (f == nil) then return "Couldn't write report.txt in the ximap folder."; end
             f:write(('%s %s (Windower)\n'):format(t.name, t.version));
-            for _, l in ipairs(t.lines or {}) do f:write(l, '\n'); end
+            for _, l in ipairs(t.lines or {}) do f:write(host.scrub(l), '\n'); end
             f:close();
             return 'Report written to report.txt in the ximap folder. Attach it to your issue.';
         end,

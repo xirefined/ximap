@@ -23,7 +23,7 @@ local mobs = { [1] = { index = 1, x = 10, y = 20, z = 0, heading = 0, name = 'Te
                [777] = { index = 777, x = 40, y = 0, z = 0, name = 'Leech', spawn_type = 16, valid_target = true, status = 0, hpp = 100, claim_id = 0 } }
 windower = {
     addon_path = dir .. '\\',
-    ffxi_path = dir .. '\\ffxi\\',
+    ffxi_path = [[C:\Users\John Smith\PlayOnline\SquareEnix\FINAL FANTASY XI\]],   -- (a name in it: the report cuts it out)
     register_event = function (name, f) events[name] = f end,
     add_to_chat = function (_, m) chat[#chat + 1] = m end,
     send_command = function (c) sent[#sent + 1] = c end,
@@ -139,7 +139,20 @@ check('//xm status: the build line and at most 5 more, each "[ximap] "', (functi
 check("... the game's sound off in its config (the registry's 0007): said, and the buttons make none", table.concat(chat, ' '):find("sound is off", 1, true) ~= nil)
 check('//xm status all: every line too (the Window Effect, the map upload)', (function () cmd('status', 'all'); local m = table.concat(chat, ' ')
     return #chat > 8 and m:find('Window Effect length', 1, true) ~= nil and m:find('No map picture made into its texture yet', 1, true) ~= nil end)(), #chat)
+-- the report holds no path: the game's folder in a status line (its window pieces unread here), a caught error's file
 check('//xm report: report.txt written', cmd('report'):find('report.txt', 1, true) ~= nil)
+local rf = io.open(dir .. '\\report.txt', 'r'); local rep = rf and rf:read('*a') or ''; if rf then rf:close() end
+check("... with /xm status all's lines, and no path (the game's folder cut to its last part)", rep:find('Window Effect length', 1, true) ~= nil
+    and rep:find('John', 1, true) == nil and rep:find('in ROM (window pieces', 1, true) ~= nil, rep)
+local scrub = require('xm_host_windower').scrub
+for _, c in ipairs({
+    { [[...ers\John Smith\Windower\addons\ximap\xm_app.lua:51: boom]], 'xm_app.lua:51: boom' },   -- (Lua 5.1's cut-down path)
+    { [[\\server\share\bob\x.lua:3: y]], 'x.lua:3: y' },
+    { [[no file 'D:/Win dower/addons/x.lua'; no file 'E:\a\b\']], [[no file 'x.lua'; no file '<path>']] },
+    { [[read from its files in C:\Program Files (x86)\PlayOnline\SquareEnix\FINAL FANTASY XI\ROM (window pieces 0000ffff, sheets 1)]],
+      [[read from its files in ROM (window pieces 0000ffff, sheets 1)]] },
+    { [[Hidden now (1.5 s) by its rules...]], [[Hidden now (1.5 s) by its rules...]] },
+}) do check('scrub: ' .. c[1], scrub(c[1]) == c[2], scrub(c[1])) end
 -- the settings kept: data\Tester.lua, read back
 local f = io.open(dir .. '\\data\\Tester.lua', 'r')
 local txt = f and f:read('*a') or ''; if f then f:close() end
