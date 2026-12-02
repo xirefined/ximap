@@ -187,8 +187,10 @@ round buttons (as on its config pages) drawn as the game draws them, lit orange 
 down when clicked. Each press zooms the map a step (`zoom_step`, 0.1) for the zone you are in. The click they make is
 the game's own: once the game has played its button click (click any of its buttons), ximap plays a copy of that
 sound (click.wav until then, if there is one), at the game's volume. The hover is the game's se000001 at 48 kHz, made
-once from the game's files into the addon's folder and played at the volume the game gives its click. The "Button
-sounds" slider takes them down from there; with the game's sound off (its configuration) they make none.
+once from the game's files into the addon's folder and played at the volume the game gives its click (-10 dB until
+the game has played one, on a fresh install). The "Button sounds" slider takes them down from there; with the game's
+sound off (its configuration's 0007: Ashita's boot config, Windower the game's registry key, `xm_game_registry`) they
+make none.
 
 With a controller (XInput): the zoom buttons are a stop in the game's own Y cycle (the chat log, the buffs, the menu
 when it is open), right after the buffs, while the map is shown. Left and right move between minus and plus, A zooms,
