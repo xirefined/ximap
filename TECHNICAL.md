@@ -49,6 +49,7 @@ install and use it, see the [README](README.md).
 | `tests\test_layout.py` | the window's layout and drawing on in-game captures |
 | `tests\test_gdip.c`, `tests\test_render_call.c`, `tests\test_wmodule.lua` | the plugin's map through GDI+; Windower's render-thread calls under another addon's hook; the Lua side of the Windower module test |
 | `tests\test_gamemap.c`, `test_native.lua`, `test_wmodule.c`, `test_windower.lua`, `lua51_check.lua` | the game's map pictures; the exports' declarations; Windower's build in its Lua; its entry; plain Lua 5.1 |
+| `tests\fake_dat.h` | map pictures and a game folder made by the tests (no game file needed) |
 | `docs\commands.md` | every command and setting |
 | `ASSETS.md` | where every picture and sound comes from |
 | `addon\ximap\LICENSE-minimapcontrol.txt` | minimapcontrol's licence (its rules and menu names are used) |
@@ -295,11 +296,12 @@ FFXiMain by pattern):
 - **Which map you are on:** the compass line's own call (the zone's map regions decide it, floor by floor), and
   where on it: the game's map-pixel function, `px = round(0.2 scale x + 0.5) - offx`,
   `py = -round(0.2 scale y + 0.5) - offy`, a 512-pixel picture with 32-pixel squares (A = 16..47).
-- **The picture:** file 5312, 53295 or 54295 plus the record's word, through `FTABLE.DAT`/`VTABLE.DAT`; DXT3 or
-  8-bit with a palette. XIPivot's overlays are read first (Ashita's `pivot.ini`, Windower's `addons\XIPivot\data\settings.xml`), so
+- **The picture:** file 5312, 53295 or 54295 plus the record's word, through `FTABLE.DAT`/`VTABLE.DAT`; DXT3, DXT1 or
+  8-bit with a palette, read by the chunk reader the window's pieces use (`dll\dat.h`: `dat_next`, `dat_image`, which
+  read nothing past a chunk cut short). XIPivot's overlays are read first (Ashita's `pivot.ini`, Windower's `addons\XIPivot\data\settings.xml`), so
   Remapster's 2048-pixel maps.
   A thread of ours reads and decodes it and makes every level; DXT stays DXT, made opaque (its alpha is the game's
-  half). The key item it needs is checked as the game's map screen does.
+  half; a DXT1 block of three colours and a hole is made again without the hole). The key item it needs is checked as the game's map screen does.
 - **Its zoom:** 100 yalms across the map at zoom 1, as the plugin's (measured in zones of different scale).
 
 ### The game's sheets ximap draws, and xihdui's pictures of them
@@ -439,7 +441,8 @@ the rows, the text size, the zone's name, round corners, the window's opacity, d
 `--only <group>[,<group>...]` runs only those groups (their functions' names), after the few checks they share:
 xihdui's install runs `XM_HDPACK=<its new pack> python tests\test_layout.py --only point_red` before it installs a
 pack. It exits 0 when they pass, 1 on a failure, and 0 with a message when there is no DLL, capture or xihdui to try.
-`tests\test_gamemap.exe <the game's folder>` reads and decodes the game's map pictures; `tests\test_native.lua`
+`tests\test_gamemap.exe <the game's folder>` reads every picture of the three sets of map files (any it cannot read
+fails), and pictures it makes (a file cut short, DXT1's 3-colour blocks); `tests\test_native.lua`
 checks the exports' declarations against the C; `tests\test_wmodule.exe <Windower folder> <dll>` runs Windower's
 build in Windower's own Lua (its `LuaCore.dll`); `tests\test_windower.lua` runs Windower's entry on stand-ins for
 its API; `tests\lua51_check.lua` checks every file Windower gets is plain Lua 5.1 with nothing of Ashita's.

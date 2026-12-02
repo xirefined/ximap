@@ -1,0 +1,3 @@
+- A map picture file that is cut short (an overlay being copied or updated) is no longer read past its end.
+- A map picture saved as DXT1 (an overlay's) shows its colours right and has no see-through spots.
+- For contributors: the map pictures and the window's pieces are read by one chunk reader (`dll/dat.h`), and the map pictures decoded by the window's DXT decoder; `tests/test_gamemap.c` reads every picture of all three sets of map files (any it cannot read fails) and pictures it makes itself (`tests/fake_dat.h`).

@@ -41,36 +41,58 @@ static uint8_t *read_file(const char *path, DWORD *n) {
     *n = d ? (DWORD)len : 0;
     return d;
 }
+/* --- the chunks, read one way for every file (the window's pieces here, the map pictures in gamemap.h) */
+typedef struct { int kind; const uint8_t *p; size_t n; } datchunk_t;   /* its type; its body (after the header), the body's bytes */
+/* the chunk at *o, and *o past it: 0 at the end, or at a chunk that does not fit in the file (the rest not read). The
+ * dword's bits 7 to 25 are the size (the 6 above them flags) */
+static int dat_next(const uint8_t *d, size_t n, size_t *o, datchunk_t *c) {
+    if (*o + 16 > n) return 0;
+    uint32_t v; memcpy(&v, d + *o + 4, 4);
+    size_t size = (size_t)((v >> 7) & 0x7FFFF) * 16;
+    if (size < 16 || *o + size > n) return 0;
+    c->kind = v & 0x7F; c->p = d + *o + 16; c->n = size - 16;
+    *o += size;
+    return 1;
+}
+/* a texture chunk's picture: its name and size (h as the file has it: below 0 top row first), and either DXT blocks
+ * (dxt 1 or 3: data the blocks, need their bytes, stated the bytes the chunk says they take) or 8-bit indexes (dxt 0:
+ * data the BGRA palette, then the indexes, bottom row first; need both). 0 when it is not one, or the chunk is too
+ * short for all of it (a file cut short, or being written) */
+typedef struct { char name[9]; int w, h, bpp, dxt; const uint8_t *data; size_t need; uint32_t stated; } datimg_t;
+static int dat_image(const datchunk_t *c, datimg_t *im) {
+    const uint8_t *p = c->p, *q = p + 17 + 40;   /* (a flag, the category, the name, a BITMAPINFOHEADER, then the fourcc) */
+    if (c->kind != 0x20 || c->n < 17 + 40 + 12) return 0;
+    memcpy(im->name, p + 9, 8); im->name[8] = 0;
+    for (int k = 7; k >= 0 && im->name[k] == ' '; k--) im->name[k] = 0;
+    int32_t w, h; int16_t bpp; memcpy(&w, p + 21, 4); memcpy(&h, p + 25, 4); memcpy(&bpp, p + 31, 2);
+    if (w <= 0 || w > 4096 || h < -4096 || h > 4096 || h == 0) return 0;
+    im->w = w; im->h = h; im->bpp = bpp;
+    size_t ah = (size_t)(h < 0 ? -h : h);
+    if ((q[0] == '1' || q[0] == '3') && !memcmp(q + 1, "TXD", 3)) {   /* ("DXTn" reversed) */
+        im->dxt = q[0] - '0'; memcpy(&im->stated, q + 4, 4);
+        im->data = q + 12; im->need = (size_t)(w / 4) * (ah / 4) * (im->dxt == 1 ? 8 : 16);
+    } else if (bpp == 8) { im->dxt = 0; im->stated = 0; im->data = q; im->need = 1024 + (size_t)w * ah; }
+    else return 0;
+    return im->data + im->need <= p + c->n;
+}
 /* the pieces named in want[] (DP_ indexes, -1 for none) found in a DAT, into out[] (by want's order); how many */
 static int dat_find(const char *path, const int *want, int nwant, datpiece_t *out) {
     DWORD n; uint8_t *d = read_file(path, &n);
     if (!d) return 0;
     int found = 0;
-    for (DWORD o = 0; o + 16 <= n;) {
-        uint32_t v; memcpy(&v, d + o + 4, 4);
-        DWORD size = (v >> 7) * 16;
-        if (size < 16 || o + size > n) break;
-        const uint8_t *p = d + o + 16;
-        if ((v & 0x7f) == 0x20 && size >= 16 + 17 + 40 + 12 && p[0] == 0xA1) {
-            char nm[9]; memcpy(nm, p + 9, 8); nm[8] = 0;
-            for (int k = 7; k >= 0 && nm[k] == ' '; k--) nm[k] = 0;
-            int32_t w, h; memcpy(&w, p + 21, 4); memcpy(&h, p + 25, 4);
-            const uint8_t *q = p + 17 + 40;
-            uint32_t bytes; memcpy(&bytes, q + 4, 4);
-            for (int i = 0; i < nwant; i++) {
-                int dp = want[i];
-                if (dp < 0 || out[i].blocks || strcmp(nm, DP_NAME[dp]) || w != DP_SIZE[dp].w || abs(h) != DP_SIZE[dp].h) continue;
-                if (q[0] != '0' + DP_SIZE[dp].dxt || memcmp(q + 1, "TXD", 3)) continue;   /* ("DXTn" reversed) */
-                DWORD need = (DWORD)(w / 4) * (abs(h) / 4) * (DP_SIZE[dp].dxt == 1 ? 8 : 16);
-                if (bytes != need || q + 12 + need > d + o + size) continue;
-                out[i].blocks = malloc(need);
-                if (!out[i].blocks) continue;
-                memcpy(out[i].blocks, q + 12, need);
-                out[i].hash = dat_fnv(out[i].blocks, need);
-                found++;
-            }
+    size_t o = 0; datchunk_t c; datimg_t im;
+    while (dat_next(d, n, &o, &c)) {
+        if (c.kind != 0x20 || !c.n || c.p[0] != 0xA1 || !dat_image(&c, &im) || !im.dxt) continue;   /* (0xA1: DXT) */
+        for (int i = 0; i < nwant; i++) {
+            int dp = want[i];
+            if (dp < 0 || out[i].blocks || strcmp(im.name, DP_NAME[dp]) || im.w != DP_SIZE[dp].w || abs(im.h) != DP_SIZE[dp].h) continue;
+            if (im.dxt != DP_SIZE[dp].dxt || im.stated != im.need) continue;
+            out[i].blocks = malloc(im.need);
+            if (!out[i].blocks) continue;
+            memcpy(out[i].blocks, im.data, im.need);
+            out[i].hash = dat_fnv(out[i].blocks, (DWORD)im.need);
+            found++;
         }
-        o += size;
     }
     free(d);
     return found;

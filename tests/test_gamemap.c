@@ -1,8 +1,11 @@
-/* gamemap.h's picture reading against the game's own files: the map pictures of the first set (file 5312 on) found
- * through FTABLE/VTABLE and decoded, each 512 by 512; one written as a BMP to look at.
+/* gamemap.h's picture reading against the game's own files: every picture of the three sets the map table's records
+ * name (files 5312, 53295 and 54295 on, each a record's word past it) found through FTABLE/VTABLE and read, each file
+ * there with a picture in it read, or it fails; one written as a BMP to look at. Then pictures made here (fake_dat.h):
+ * a file cut short in its picture, and DXT1's 3-colour blocks.
  *   test_gamemap.exe <the game's folder> [out.bmp]
  * Built by dll/build.sh; run by tools/install.ps1 (it skips when the game's files are not there). */
 #include "../dll/ximap.c"
+#include "fake_dat.h"
 
 static void bmp(const char *path, const uint32_t *px, int w, int h) {
     FILE *f = fopen(path, "wb"); if (!f) return;
@@ -16,25 +19,33 @@ static void bmp(const char *path, const uint32_t *px, int w, int h) {
 int main(int argc, char **argv) {
     if (argc < 2) { printf("usage: test_gamemap <ffxi folder> [out.bmp]\n"); return 2; }
     snprintf(g_dat_from, sizeof g_dat_from, "%s", argv[1]);
-    int found = 0, decoded = 0, fails = 0, wrote = 0;
-    for (int fid = 0x14C0; fid < 0x14C0 + 120; fid++) {
-        char p[MAX_PATH];
-        if (!gm_path(fid, p, sizeof p)) continue;
-        found++;
-        FILE *f = fopen(p, "rb"); if (!f) { printf("FAIL %d: %s not opened\n", fid, p); fails++; continue; }
-        fseek(f, 0, SEEK_END); long len = ftell(f); fseek(f, 0, SEEK_SET);
-        uint8_t *d = malloc(len); size_t got = fread(d, 1, len, f); fclose(f);
-        int w = 0, h = 0;
-        uint32_t *px = got == (size_t)len ? gm_decode(d, len, &w, &h) : NULL;
-        free(d);
-        if (!px) { printf("     %d: %s not a picture we read\n", fid, p); continue; }
-        if (w != 512 || h != 512) { printf("FAIL %d: %dx%d\n", fid, w, h); fails++; }
-        else decoded++;
-        if (!wrote && argc > 2 && w == 512) { bmp(argv[2], px, w, h); wrote = 1; printf("wrote %d (%s) to %s\n", fid, p, argv[2]); }
-        free(px);
+    int fails = 0, wrote = 0;
+    /* (every file from each set's first to its 450th: past the last record's word in each (set 1's 436, set 2's 363, set
+     * 3's 148, 2026-12-01's files: 885 pictures, the 829 records' and some the game has there besides); a file there
+     * with no picture in it is something else of the game's) */
+    static const int BASE[3] = { 0x14C0, 0xD02F, 0xD417 }, LEAST[3] = { 300, 300, 100 };
+    for (int s = 0; s < 3; s++) {
+        int pics = 0, read = 0, at512 = 0;
+        for (int fid = BASE[s]; fid < BASE[s] + 450; fid++) {
+            char p[MAX_PATH]; DWORD len;
+            uint8_t *d = gm_path(fid, p, sizeof p) ? read_file(p, &len) : NULL;
+            if (!d) continue;
+            size_t o = 0; datchunk_t c; int pic = 0;
+            while (!pic && dat_next(d, len, &o, &c)) pic = c.kind == 0x20;
+            int w = 0, h = 0;
+            uint32_t *px = pic ? gm_decode(d, len, &w, &h, NULL) : NULL;
+            free(d);
+            if (!pic) continue;
+            pics++;
+            if (!px) { printf("FAIL %d: %s has a picture not read\n", fid, p); fails++; continue; }
+            read++; at512 += w == 512 && h == 512;
+            if (!wrote && argc > 2 && w == 512) { bmp(argv[2], px, w, h); wrote = 1; printf("wrote %d (%s) to %s\n", fid, p, argv[2]); }
+            free(px);
+        }
+        int ok = pics == read && read >= LEAST[s];
+        printf("%s set %d (file %d on): %d pictures, %d read (%d of them 512 by 512)\n", ok ? "ok  " : "FAIL", s + 1, BASE[s], pics, read, at512);
+        if (!ok) fails++;
     }
-    printf("%d map files found, %d decoded 512x512\n", found, decoded);
-    if (found < 20 || decoded < found * 3 / 4) fails++;
     /* (the texture's levels as our thread makes them: DXT kept DXT, opaque, every level down to 1 by 1; the levels
      * below, encoded again, near the picture averaged) */
     gm_job_t j; memset(&j, 0, sizeof j);
@@ -45,11 +56,11 @@ int main(int argc, char **argv) {
         /* level 1's block (10, 10) decoded against the picture averaged there */
         FILE *f = fopen(j.path, "rb"); fseek(f, 0, SEEK_END); long len = ftell(f); fseek(f, 0, SEEK_SET);
         uint8_t *d = malloc(len); size_t got = fread(d, 1, len, f); fclose(f);
-        int w, h; uint32_t *px = got == (size_t)len ? gm_decode(d, len, &w, &h) : NULL; free(d);
+        int w, h; uint32_t *px = got == (size_t)len ? gm_decode(d, len, &w, &h, NULL) : NULL; free(d);
         const uint8_t *b = j.data + j.off[1] + 10 * j.pitch[1] + 10 * 16 + 8;
         uint16_t c0, c1; uint32_t bits; memcpy(&c0, b, 2); memcpy(&c1, b + 2, 2); memcpy(&bits, b + 4, 4);
-        uint32_t q[4] = { gm_565(c0), gm_565(c1), 0, 0 };
-        for (int k = 0; k < 3; k++) { uint32_t a = (q[0] >> (8 * k)) & 255, z = (q[1] >> (8 * k)) & 255; q[2] |= ((2 * a + z) / 3) << (8 * k); q[3] |= ((a + 2 * z) / 3) << (8 * k); }
+        uint32_t q[4] = { rgb565(c0), rgb565(c1), 0, 0 };
+        q[2] = mix(q[0], q[1], 2, 1, 3); q[3] = mix(q[0], q[1], 1, 2, 3);
         int worst = 0;
         for (int k = 0; px && k < 16; k++) {
             int x = 40 + k % 4, y = 40 + k / 4;
@@ -63,6 +74,49 @@ int main(int argc, char **argv) {
         if (!ok || worst >= 24) fails++;
         free(j.data);
     } else { printf("FAIL levels: not made\n"); fails++; }
+    /* (pictures made here, in a folder of their own: a file cut short in its picture's blocks is none, read no further than
+     * it goes; DXT1's 3-colour blocks (c0 <= c1) read as such, their 4th (a hole) made opaque, and the texture's top level
+     * holding no hole) */
+    {
+        char dir[MAX_PATH], p[MAX_PATH]; GetTempPathA(sizeof dir, dir); strncat(dir, "xm_test_gamemap", sizeof dir - strlen(dir) - 1);
+        CreateDirectoryA(dir, NULL);
+        size_t n; uint8_t *bl = fake_blocks(8, 8, 1, &n);
+        /* (block 0 in 3-colour mode: c0 (blue) below c1 (white); its texels 0 to 3: index 0, 1, 2 (the middle) and 3 (the hole)) */
+        uint16_t c0 = 0x001F, c1 = 0xFFFF; uint32_t bits = 0 | 1 << 2 | 2 << 4 | 3 << 6;
+        memcpy(bl, &c0, 2); memcpy(bl + 2, &c1, 2); memcpy(bl + 4, &bits, 4);
+        snprintf(p, sizeof p, "%s\\dxt1.DAT", dir);
+        int made = fake_dat(p, "m_test", 8, 8, 1, bl, n, 0);
+        DWORD len; uint8_t *d = made ? read_file(p, &len) : NULL;
+        int w = 0, h = 0; uint32_t *px = d ? gm_decode(d, len, &w, &h, NULL) : NULL;
+        int ok = px && w == 8 && h == 8 && px[0] == 0xFF0000FFu && px[1] == 0xFFFFFFFFu && px[2] == (0xFF000000u | mix(0xFF, 0xFFFFFF, 1, 1, 2)) && px[3] == 0xFF000000u;
+        free(px); free(d);
+        gm_job_t j; memset(&j, 0, sizeof j); snprintf(j.path, sizeof j.path, "%s", p);
+        int built = made && gm_build(&j), hole = 0;
+        if (built) {
+            uint16_t a0, a1; uint32_t bb; memcpy(&a0, j.data, 2); memcpy(&a1, j.data + 2, 2); memcpy(&bb, j.data + 4, 4);
+            for (int k = 0; k < 16; k++) hole |= a0 <= a1 && ((bb >> (2 * k)) & 3) == 3;
+            ok &= j.fmt == 1 && !hole && !memcmp(j.data + 8, bl + 8, n - 8);   /* (the other blocks as they were) */
+        } else ok = 0;
+        printf("%s DXT1: its 3-colour blocks read as such (the middle, the hole opaque), and none left with a hole in the texture\n", ok ? "ok  " : "FAIL");
+        if (!ok) fails++;
+        free(j.data); DeleteFileA(p);
+        /* (cut short: the picture's chunk says more than the file has; and cut inside its blocks) */
+        snprintf(p, sizeof p, "%s\\cut.DAT", dir);
+        int none = 1;
+        for (int cut = 16; cut <= 64; cut += 48) {
+            fake_dat(p, "m_test", 8, 8, 1, bl, n, (size_t)cut);
+            d = read_file(p, &len);
+            px = d ? gm_decode(d, len, &w, &h, NULL) : NULL;
+            none &= d && !px; free(px); free(d);
+        }
+        /* (a short chunk: its size 32 bytes, the picture's header past its end) */
+        uint8_t shortc[32] = { 'p', 'i', 'c', 't' }; uint32_t v = 0x20 | 2 << 7; memcpy(shortc + 4, &v, 4); shortc[16] = 0xA1;
+        uint8_t *sc = malloc(32); memcpy(sc, shortc, 32);
+        px = gm_decode(sc, 32, &w, &h, NULL); none &= !px; free(px); free(sc);
+        printf("%s a file cut short, or a chunk too short for a picture: none read, nothing past its end\n", none ? "ok  " : "FAIL");
+        if (!none) fails++;
+        free(bl); DeleteFileA(p); RemoveDirectoryA(dir);
+    }
     /* (the heartbeat: unheard for ORPHAN frames, the hooks pass through; never before it is first heard) */
     {
         int before = ORPHANED();

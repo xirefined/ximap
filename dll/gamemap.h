@@ -99,7 +99,7 @@ EXPORT int xm_gm_player(double *out, int n) {
 
 /* --- the picture */
 static int g_gm_tex_file;                    /* (g_gm_tex, g_gm_on, g_gm_uv, g_gm_k: with the empty map's, ximap.c) */
-static char g_dat_from[MAX_PATH];            /* the game's folder (FINAL FANTASY XI) */
+/* (the game's folder: dat.h's g_dat_from, the one xm_dat_load read the window's pieces from) */
 static char g_gm_over[4096];                 /* folders laid over it, as ROM...: each ends in a 0, the list in another */
 /* the folders laid over the game's (Pivot's overlays: their ROM folders as the game's), first first; separated by '|' */
 EXPORT void xm_gm_overlays(const char *list) {
@@ -138,51 +138,29 @@ static int gm_path(int fid, char *out, int n) {
     }
     return 0;
 }
-static uint32_t gm_565(uint16_t c) {
-    uint32_t r = (c >> 11) * 255 / 31, g = ((c >> 5) & 63) * 255 / 63, b = (c & 31) * 255 / 31;
-    return r << 16 | g << 8 | b;
-}
-/* the DAT's first image as 32-bit ARGB (w by h, top row first), or NULL (malloc'd) */
-static uint32_t *gm_decode(const uint8_t *d, size_t len, int *w, int *h) {
-    for (size_t o = 0; o + 16 <= len;) {
-        uint32_t hdr; memcpy(&hdr, d + o + 4, 4);
-        size_t size = ((hdr >> 7) & 0x7FFFF) * 16; int kind = hdr & 0x7F;
-        if (!size || o + size > len) return NULL;
-        if (kind == 0x20) {
-            const uint8_t *b = d + o + 16;
-            int32_t W, H; int16_t bpp; memcpy(&W, b + 21, 4); memcpy(&H, b + 25, 4); memcpy(&bpp, b + 31, 2);
-            if (W <= 0 || H <= 0 || W > 2048 || H > 2048) return NULL;
-            uint32_t *px = malloc((size_t)W * H * 4);
-            if (!px) return NULL;
-            if (!memcmp(b + 57, "3TXD", 4) || !memcmp(b + 57, "1TXD", 4)) {
-                int dxt1 = b[57] == '1'; const uint8_t *p = b + 69;
-                size_t need = (size_t)(W / 4) * (H / 4) * (dxt1 ? 8 : 16);
-                if (p + need > d + o + size) { free(px); return NULL; }
-                for (int by = 0; by < H / 4; by++) for (int bx = 0; bx < W / 4; bx++) {
-                    const uint8_t *cb = dxt1 ? p : p + 8; p += dxt1 ? 8 : 16;
-                    uint16_t c0, c1; uint32_t bits; memcpy(&c0, cb, 2); memcpy(&c1, cb + 2, 2); memcpy(&bits, cb + 4, 4);
-                    uint32_t q[4] = { gm_565(c0), gm_565(c1), 0, 0 };
-                    for (int k = 0; k < 3; k++) {
-                        uint32_t a = (q[0] >> (8 * k)) & 255, z = (q[1] >> (8 * k)) & 255;
-                        q[2] |= ((2 * a + z) / 3) << (8 * k); q[3] |= ((a + 2 * z) / 3) << (8 * k);
-                    }
-                    for (int k = 0; k < 16; k++) {
-                        uint32_t A = 255;    /* (opaque, as the plugin draws it: its alpha is the game's half, 0x80 its full) */
-                        px[(by * 4 + k / 4) * W + bx * 4 + k % 4] = A << 24 | q[(bits >> (2 * k)) & 3];
-                    }
-                }
-            } else if (bpp == 8) {           /* (a BGRA palette, then the pixels, rows bottom up) */
-                const uint8_t *pal = b + 57, *ix = pal + 1024;
-                if (ix + (size_t)W * H > d + o + size) { free(px); return NULL; }
-                for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
-                    const uint8_t *c = pal + 4 * ix[(size_t)(H - 1 - y) * W + x];
-                    px[y * W + x] = 0xFF000000u | (uint32_t)c[2] << 16 | (uint32_t)c[1] << 8 | c[0];
-                }
-            } else { free(px); return NULL; }
-            *w = W; *h = H;
-            return px;
+/* the DAT's first picture (dat.h's chunks) as 32-bit ARGB, opaque (w by h, top row first; malloc'd), and *im its
+ * chunk's (where its DXT blocks are: gm_build keeps them); NULL when it is not one read here, or the file is cut short */
+static uint32_t *gm_decode(const uint8_t *d, size_t len, int *w, int *h, datimg_t *im) {
+    size_t o = 0; datchunk_t c; datimg_t m;
+    while (dat_next(d, len, &o, &c)) {
+        if (c.kind != 0x20) continue;
+        if (!dat_image(&c, &m) || m.h <= 0 || m.w > 2048 || m.h > 2048 || (m.dxt && ((m.w | m.h) & 3))) return NULL;
+        int W = m.w, H = m.h;
+        uint32_t *px = malloc((size_t)W * H * 4);
+        if (!px) return NULL;
+        if (m.dxt) {                             /* (textures.c's decoder: DXT1's 3-colour blocks too) */
+            dxt_decode(m.data, W, H, m.dxt, px);
+            /* (opaque, as the plugin draws it: DXT3's alpha is the game's half, 0x80 its full; a DXT1 hole black) */
+            for (size_t i = 0; i < (size_t)W * H; i++) px[i] |= 0xFF000000u;
+        } else {                                 /* (a BGRA palette, then the pixels, rows bottom up) */
+            const uint8_t *pal = m.data, *ix = pal + 1024;
+            for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
+                const uint8_t *q = pal + 4 * ix[(size_t)(H - 1 - y) * W + x];
+                px[y * W + x] = 0xFF000000u | (uint32_t)q[2] << 16 | (uint32_t)q[1] << 8 | q[0];
+            }
         }
-        o += size;
+        *w = W; *h = H; if (im) *im = m;
+        return px;
     }
     return NULL;
 }
@@ -208,11 +186,8 @@ static void gm_block(const uint32_t *px, int W, int H, int bx, int by, uint8_t *
     uint32_t bits = 0;
     if (c0 != c1) {                              /* (c0 > c1: four colours, two between) */
         if (c0 < c1) { uint16_t t = c0; c0 = c1; c1 = t; }
-        uint32_t q[4] = { gm_565(c0), gm_565(c1), 0, 0 };
-        for (int k = 0; k < 3; k++) {
-            uint32_t a = (q[0] >> (8 * k)) & 255, z = (q[1] >> (8 * k)) & 255;
-            q[2] |= ((2 * a + z) / 3) << (8 * k); q[3] |= ((a + 2 * z) / 3) << (8 * k);
-        }
+        uint32_t q[4] = { rgb565(c0), rgb565(c1), 0, 0 };   /* (the colours as textures.c's dxt_decode has them) */
+        q[2] = mix(q[0], q[1], 2, 1, 3); q[3] = mix(q[0], q[1], 1, 2, 3);
         for (int k = 0; k < 16; k++) {
             int best = 0, bd = 1 << 30;
             for (int i = 0; i < 4; i++) {
@@ -232,21 +207,10 @@ static int gm_build(gm_job_t *j) {
     uint8_t *d = len > 0 && len < (64 << 20) ? malloc(len) : NULL;
     int ok = d && fread(d, 1, len, f) == (size_t)len;
     fclose(f);
-    int w = 0, h = 0;
-    uint32_t *px = ok ? gm_decode(d, len, &w, &h) : NULL;
+    int w = 0, h = 0; datimg_t im;
+    uint32_t *px = ok ? gm_decode(d, len, &w, &h, &im) : NULL;
     /* (the picture's own blocks, where it is DXT: the image chunk as gm_decode found it) */
-    const uint8_t *blk = NULL; int fmt = 0;
-    for (size_t o = 0; px && o + 16 <= (size_t)len;) {
-        uint32_t hdr; memcpy(&hdr, d + o + 4, 4);
-        size_t size = ((hdr >> 7) & 0x7FFFF) * 16;
-        if (!size) break;
-        if ((hdr & 0x7F) == 0x20) {
-            const uint8_t *b = d + o + 16;
-            if (!memcmp(b + 57, "3TXD", 4)) { fmt = 3; blk = b + 69; } else if (!memcmp(b + 57, "1TXD", 4)) { fmt = 1; blk = b + 69; }
-            break;
-        }
-        o += size;
-    }
+    const uint8_t *blk = px && im.dxt ? im.data : NULL; int fmt = px ? im.dxt : 0;
     if (!px || (w & (w - 1)) || (h & (h - 1)) || w < 4 || h < 4) { free(d); free(px); return 0; }
     int bs = fmt == 3 ? 16 : 8, levels = 0;
     size_t total = 0;
@@ -271,7 +235,17 @@ static int gm_build(gm_job_t *j) {
         }
         uint8_t *o = out + j->off[l];
         if (!fmt) { memcpy(o, px, (size_t)W * H * 4); continue; }
-        if (l == 0) memcpy(o, blk, j->pitch[0] * j->rows[0]);
+        if (l == 0) {
+            memcpy(o, blk, j->pitch[0] * j->rows[0]);
+            /* (DXT1's 3-colour blocks (c0 <= c1) using their 4th, a hole: made again opaque, as the levels below are) */
+            for (size_t by = 0; fmt == 1 && by < j->rows[0]; by++) for (int bx = 0; bx < W / 4; bx++) {
+                uint8_t *q = o + by * j->pitch[0] + (size_t)bx * 8;
+                uint16_t c0, c1; uint32_t bits; memcpy(&c0, q, 2); memcpy(&c1, q + 2, 2); memcpy(&bits, q + 4, 4);
+                int hole = 0;
+                for (int k = 0; k < 16; k++) hole |= ((bits >> (2 * k)) & 3) == 3;
+                if (c0 <= c1 && hole) gm_block(px, W, H, bx, (int)by, q);
+            }
+        }
         else for (size_t by = 0; by < j->rows[l]; by++) for (int bx = 0; bx < (W + 3) / 4; bx++) {
             uint8_t *q = o + by * j->pitch[l] + (size_t)bx * bs;
             gm_block(px, W, H, bx, (int)by, q + (bs - 8));
@@ -359,7 +333,7 @@ out:
  * made (ask again next frame), -1 none (no such file, or not a picture read here) */
 static int xm_gm_load_(int fid);
 EXPORT int xm_gm_load(const char *ffxi, int fid) {
-    if (ffxi) snprintf(g_dat_from, sizeof g_dat_from, "%s", ffxi);
+    if (ffxi && !g_dat_from[0]) snprintf(g_dat_from, sizeof g_dat_from, "%s", ffxi);   /* (only before xm_dat_load: the tests) */
     if (fid == g_gm_tex_file && g_gm_tex) return 1;
     if (!g_dev) return 0;
     if (!TryAcquireSRWLockExclusive(&g_gm_lock)) return 0;   /* (a frame copying from the picture: ask again next frame) */
