@@ -60,12 +60,19 @@ static int tex_is_bb_sized(IDirect3DBaseTexture8 *b) {
     D3DSURFACE_DESC d;
     return SUCCEEDED(IDirect3DTexture8_GetLevelDesc((IDirect3DTexture8 *)b, 0, &d)) && d.Width == g_bbw && d.Height == g_bbh;
 }
+/* the box round nv vertices (each its x and y first, stride bytes apart), times k */
+static void bbox(const void *v, UINT nv, UINT stride, float k, float *x0, float *y0, float *x1, float *y1) {
+    *x0 = *y0 = 1e9f; *x1 = *y1 = -1e9f;
+    for (UINT i = 0; i < nv; i++) {
+        const float *q = (const float *)((const uint8_t *)v + i * stride);
+        float x = q[0] * k, y = q[1] * k;
+        *x0 = fminf(*x0, x); *y0 = fminf(*y0, y); *x1 = fmaxf(*x1, x); *y1 = fmaxf(*y1, y);
+    }
+}
 /* a screen-space draw over the whole render target (the game's copy of the scene into the canvas) */
 static int covers(const void *v, UINT nv, UINT stride) {
     if (nv < 3 || stride < 16) return 0;
-    float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
-    for (UINT i = 0; i < nv; i++) { const float *q = (const float *)((const uint8_t *)v + i * stride);
-        x0 = fminf(x0, q[0]); y0 = fminf(y0, q[1]); x1 = fmaxf(x1, q[0]); y1 = fmaxf(y1, q[1]); }
+    float x0, y0, x1, y1; bbox(v, nv, stride, 1, &x0, &y0, &x1, &y1);
     return x0 <= 1 && y0 <= 1 && x1 >= g_rtw - 2 && y1 >= g_rth - 2;
 }
 static HRESULT hk_DrawPrimitiveUP_(int inst, IDirect3DDevice8 *self, D3DPRIMITIVETYPE pt, UINT count, const void *v, UINT stride) {
@@ -84,9 +91,8 @@ static HRESULT hk_DrawPrimitiveUP_(int inst, IDirect3DDevice8 *self, D3DPRIMITIV
         v = scaled;
     }
     if (zt_on() && nv && stride >= 16 && (g_cmp_c[0] != 0 || g_cmp_c[1] != 0) && g_cw && g_bbw) {
-        float k = g_rt_bb ? g_cw / (float)g_bbw : 1, x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
-        for (UINT i = 0; i < nv; i++) { const float *q = (const float *)((const uint8_t *)v + i * stride);
-            x0 = fminf(x0, q[0] * k); y0 = fminf(y0, q[1] * k); x1 = fmaxf(x1, q[0] * k); y1 = fmaxf(y1, q[1] * k); }
+        float k = g_rt_bb ? g_cw / (float)g_bbw : 1, x0, y0, x1, y1;
+        bbox(v, nv, stride, k, &x0, &y0, &x1, &y1);
         float cx = g_cmp_c[0], cy = g_cmp_c[1];
         if (x1 >= cx - 100 && x0 <= cx + 270 && y1 >= cy - 60 && y0 <= cy + 60) {
             IDirect3DBaseTexture8 *t = game_tex0(self); D3DSURFACE_DESC td; UINT tw = 0, th = 0;
@@ -103,9 +109,8 @@ static HRESULT hk_DrawPrimitiveUP_(int inst, IDirect3DDevice8 *self, D3DPRIMITIV
      * units) */
     if (g_replace && g_zoning && !g_dial_seen && g_cw && g_bbw && (g_cmp_c[0] != 0 || g_cmp_c[1] != 0) && nv && pt == D3DPT_TRIANGLESTRIP && count == 2 &&
         (g_rt_bb ? !g_plugin && stride == sizeof(vtx_t) : stride >= 20)) {   /* (on the screen: the game's interface, not the plugin's) */
-        float k = g_rt_bb ? g_cw / (float)g_bbw : 1, x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
-        for (UINT i = 0; i < nv; i++) { const float *q = (const float *)((const uint8_t *)v + i * stride);
-            x0 = fminf(x0, q[0] * k); y0 = fminf(y0, q[1] * k); x1 = fmaxf(x1, q[0] * k); y1 = fmaxf(y1, q[1] * k); }
+        float k = g_rt_bb ? g_cw / (float)g_bbw : 1, x0, y0, x1, y1;
+        bbox(v, nv, stride, k, &x0, &y0, &x1, &y1);
         float cx = g_cmp_c[0], cy = g_cmp_c[1];
         /* (never the dial itself: it is what ends the zoning (seen, the compass's own run hides the rest), and hidden
          * here it was never seen, the zoning not ending till its minute was up, the map's window not drawn meanwhile) */
@@ -178,18 +183,14 @@ static HRESULT hk_DrawPrimitiveUP_(int inst, IDirect3DDevice8 *self, D3DPRIMITIV
     }
     /* the game's line under its compass: read (its glyphs and orb), to be shown in the map's window */
     if (!g_rt_bb && g_dial_seen && stride == sizeof(vtx_t) && pt == D3DPT_TRIANGLESTRIP && count == 2) {
-        float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
-        for (UINT i = 0; i < nv; i++) { const vtx_t *q = (const vtx_t *)((const uint8_t *)v + i * stride);
-            x0 = fminf(x0, q->x); y0 = fminf(y0, q->y); x1 = fmaxf(x1, q->x); y1 = fmaxf(y1, q->y); }
+        float x0, y0, x1, y1; bbox(v, nv, stride, 1, &x0, &y0, &x1, &y1);
         /* (the line: from 62 left of the dial's middle and 25.6 below it, as the game places it) */
         float cx = g_dial[0] / g_dial[2], cy = g_dial[1] / g_dial[2];
         if (x0 >= cx - 75 && x1 <= cx + 70 && y0 >= cy + 22 && y1 <= cy + 40) label_note((const vtx_t *)v);
     }
     /* the compass replaced: its run of draws not drawn */
     if (!g_rt_bb && g_cmp_run && g_dial_seen && nv && stride >= 16) {
-        float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
-        for (UINT i = 0; i < nv; i++) { const float *q = (const float *)((const uint8_t *)v + i * stride);
-            x0 = fminf(x0, q[0]); y0 = fminf(y0, q[1]); x1 = fmaxf(x1, q[0]); y1 = fmaxf(y1, q[1]); }
+        float x0, y0, x1, y1; bbox(v, nv, stride, 1, &x0, &y0, &x1, &y1);
         float cx = g_dial[0] / g_dial[2], cy = g_dial[1] / g_dial[2];
         int in = x0 >= cx - 90 && y0 >= cy - 50 && y1 <= cy + 44 && (x1 <= cx + 90 || (y0 >= cy + 20 && x1 <= cx + 260));
         /* (a window of the game's drawn there after the compass (the battle's commands, the cursor on the chat log): not
@@ -221,9 +222,7 @@ static HRESULT hk_DrawPrimitiveUP_(int inst, IDirect3DDevice8 *self, D3DPRIMITIV
     }
     if (g_plugin && g_rt_bb && (stride == 28 || stride == 36) && nv && nv * stride <= 4 * 64 * 40) {
         frame_t *f = &g_fr[g_cur];
-        float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
-        for (UINT i = 0; i < nv; i++) { const float *q = (const float *)((const uint8_t *)v + i * stride);
-            x0 = fminf(x0, q[0]); y0 = fminf(y0, q[1]); x1 = fmaxf(x1, q[0]); y1 = fmaxf(y1, q[1]); }
+        float x0, y0, x1, y1; bbox(v, nv, stride, 1, &x0, &y0, &x1, &y1);
         if (!f->have_map) { f->map[0] = x0; f->map[1] = y0; f->map[2] = x1; f->map[3] = y1; f->have_map = 1; }
         const float m = 24;                       /* (the plugin's frame, larger than the map, is not kept: ours is drawn) */
         int inside = x0 >= f->map[0] - m && y0 >= f->map[1] - m && x1 <= f->map[2] + m && y1 <= f->map[3] + m;

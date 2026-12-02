@@ -124,6 +124,10 @@ static int g_hr_only;                        /* (draw_ours: the big map's data o
 static int g_black;
 EXPORT void xm_black(int on) { g_black = on; }
 static void draw_ours(void) { if (g_black) { g_btn_shown = 0; return; } LONGLONG t0 = g_prof ? pf_now() : 0; draw_ours_(); if (t0) g_pf_ours += pf_now() - t0; }
+/* the big map's data, kept from the small map's drawing (pins.c draws it): its frame, the map's draw, its fit, its place */
+static void hr_keep(const frame_t *f, const rec_t *mr, const uint8_t *mv, const maff_t *m, const place_t *p, float sx, float sy, float d) {
+    g_hr.on = 1; g_hr.f = f; g_hr.mr = mr; g_hr.mv = mv; g_hr.m = *m; g_hr.p = on_screen(*p, sx, sy); g_hr.sx = sx; g_hr.sy = sy; g_hr.d = d;
+}
 static void draw_ours_(void) {
     const frame_t *f = &g_fr[g_cur ^ 1];
     if (g_on && g_empty && (g_own || !f->have_map || f->map_rec < 0) && !(f = empty_frame())) return;   /* (ours: chosen, or the plugin has none) */
@@ -153,7 +157,7 @@ static void draw_ours_(void) {
     p.rr = fminf(fmaxf(g_radius, 0), fminf(p.hx, p.hy));
     g_mp_at = g_presents; g_mp[0] = 1; g_mp[1] = maff(&m, 0, p.pcx, p.pcy); g_mp[2] = maff(&m, 1, p.pcx, p.pcy); g_mp[3] = (double)(uintptr_t)mr->st.tex[0];
     /* (the big map's data only, the small map not drawn: replacing the compass, with no compass this frame) */
-    if (g_hr_only) { g_hr.on = 1; g_hr.f = f; g_hr.mr = mr; g_hr.mv = mv; g_hr.m = m; g_hr.p = on_screen(p, sx, sy); g_hr.sx = sx; g_hr.sy = sy; g_hr.d = 0; g_alpha = keep_alpha; return; }
+    if (g_hr_only) { hr_keep(f, mr, mv, &m, &p, sx, sy, 0); g_alpha = keep_alpha; return; }
     g_self++;
     states_t keep; states_get(&keep);
     const recipe_t *rc = recipe();
@@ -263,7 +267,7 @@ static void draw_ours_(void) {
         states_set(&keep); states_release(&keep);
         g_alpha = keep_alpha;
         g_self--;
-        if (g_big.on) { g_hr.on = 1; g_hr.f = f; g_hr.mr = mr; g_hr.mv = mv; g_hr.m = m; g_hr.p = on_screen(p, sx, sy); g_hr.sx = sx; g_hr.sy = sy; g_hr.d = 0; }
+        if (g_big.on) { hr_keep(f, mr, mv, &m, &p, sx, sy, 0); }
         return;
     }
     float rowb = Y1 - namerow - labrow - bm;        /* (the buttons' row's bottom) */
@@ -290,7 +294,7 @@ static void draw_ours_(void) {
         g_alpha = keep_alpha;
         g_self--;
         /* (the big map shown all the same: the small map's sharp copy drawn see-through, the big one after it) */
-        if (g_big.on) { g_hr.on = 1; g_hr.f = f; g_hr.mr = mr; g_hr.mv = mv; g_hr.m = m; g_hr.p = on_screen(p, sx, sy); g_hr.sx = sx; g_hr.sy = sy; g_hr.d = 0; }
+        if (g_big.on) { hr_keep(f, mr, mv, &m, &p, sx, sy, 0); }
         return;
     }
     g_alpha = a_all * g_win_k;
@@ -312,7 +316,7 @@ static void draw_ours_(void) {
      * short the window's background stayed over the sharp map's edge, a dark line along part of it */
     int solid = (g_border >> 24) == 0xff && g_border_w > 0;   /* (fine: to the middle of the border, the same on both sides of it) */
     clear_alpha(&p, solid && fine(sx) ? -border_w() / 2 : (solid ? -g_border_w : 0) - GROW);
-    g_hr.on = 1; g_hr.f = f; g_hr.mr = mr; g_hr.mv = mv; g_hr.m = m; g_hr.p = on_screen(p, sx, sy); g_hr.sx = sx; g_hr.sy = sy; g_hr.d = g_alpha;
+    hr_keep(f, mr, mv, &m, &p, sx, sy, g_alpha);
     g_alpha = a_all * g_win_k;
     if (win && g_win_k > 0.004f) { trim_square(rc, X0, Y0, X1, Y1); g_stats[3]++; }
     g_alpha = a_all;
