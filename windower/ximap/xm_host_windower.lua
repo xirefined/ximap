@@ -193,6 +193,8 @@ function host.make(addon)
             or ('ximap could not start: Windows would not load %s. If your antivirus quarantined or blocked it, allow it, then //lua reload ximap. (%s)'):format(path:match('[^\\]+$'), tostring(why));
     end
     function H.device() return N.device(); end
+    -- (the call the start waits on: false while it is not made; then true and its result)
+    function H.collect() return N.collect(); end
     -- the DLL's hooks out at the game's next frame, on the thread that draws, no one waiting (Windower may hold the game
     -- while it unloads an addon): 1 asked, 2 could not be (ximap then stays hooked)
     function H.uninstall(l) return l.xm_uninstall_later(); end

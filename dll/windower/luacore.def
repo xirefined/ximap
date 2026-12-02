@@ -26,3 +26,6 @@ luaL_checkudata
 luaL_checklstring
 luaL_checkinteger
 luaL_error
+lua_yield
+lua_pushthread
+lua_settop

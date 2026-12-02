@@ -51,5 +51,12 @@ local c0 = m.clock(); local c1 = c0; while c1 == c0 do c1 = m.clock() end
 check('its clock: seconds, finer than a millisecond', type(c0) == 'number' and c1 > c0 and c1 - c0 < 0.001, c1 - c0)
 m.bind('xm_test_label', 'vsi')('x', -3)
 check('a negative int in and out kept negative (-3)', m.bind('xm_label_read', 'ibi')(lb, 64) == -3)
+-- a call made on the render thread (posted: render_call.h) suspends the coroutine that made it, so it cannot be made
+-- from the main thread; with no game here there is no device either (said, nothing posted)
+local ok1, e1 = pcall(lib.xm_install, nil)
+check('a posted call outside a coroutine: refused, said', not ok1 and tostring(e1):find('outside a coroutine', 1, true) ~= nil, e1)
+local co = coroutine.create(function () return lib.xm_install(nil) end)
+local ok2, e2 = coroutine.resume(co)
+check('... in a coroutine with no device: refused, said, nothing waits', not ok2 and tostring(e2):find('no device', 1, true) ~= nil and type(m.collect) == 'function' and m.collect() == false, e2)
 print(fails == 0 and 'all passed' or (fails .. ' failed'))
 return fails == 0 and 'all passed' or (fails .. ' failed')
