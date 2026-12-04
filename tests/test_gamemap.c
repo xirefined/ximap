@@ -117,6 +117,47 @@ int main(int argc, char **argv) {
         if (!none) fails++;
         free(bl); DeleteFileA(p); RemoveDirectoryA(dir);
     }
+    /* (Remapster's see-through specks (gm_flatten): a dark texel of alpha 0 on the paper becomes the paper, one of half
+     * the paper's alpha halfway to it, a wide see-through part (no opaque texel within 3) keeps its own colour; all of
+     * it opaque after, and the lowest opaque alpha a step under the paper's) */
+    {
+        enum { W = 16 }; static uint32_t px[W * W];
+        const uint32_t paper = 0x80E2C385u;
+        for (int i = 0; i < W * W; i++) px[i] = (i % W) < 6 ? 0x00000000u : paper;   /* (columns 0-5: see-through, black) */
+        px[12 * W + 12] = 0x00000000u; px[4 * W + 12] = 0x40141414u;
+        int lo = gm_flatten(px, W, W), opaque = 1;
+        for (int i = 0; i < W * W; i++) opaque &= px[i] >> 24 == 0xFF;
+        uint32_t half = 0xFF000000u | (0x14 + 0xE2 + 1) / 2 << 16 | (0x14 + 0xC3 + 1) / 2 << 8 | (0x14 + 0x85 + 1) / 2;
+        int ok = lo == 0x80 - 17 && opaque && px[12 * W + 12] == (paper | 0xFF000000u) && px[4 * W + 12] == half
+              && px[5 * W + 0] == 0xFF000000u && px[5 * W + 5] != 0xFF000000u;
+        printf("%s see-through texels mixed with the paper round them (alpha 0: the paper; half: halfway; a wide part: its own)\n", ok ? "ok  " : "FAIL");
+        if (!ok) fails++;
+    }
+    /* (the dither taken out of an overlay's 8-bit picture (gm_median3): on a made-up 37 by 29 picture each texel the
+     * true median of its 3 by 3 (edges repeated), channel by channel; a lone dark texel on the paper gone, a line 3
+     * texels wide kept) */
+    {
+        enum { W = 37, H = 29 }; static uint32_t px[W * H], was[W * H];
+        uint32_t r = 12345;
+        for (int i = 0; i < W * H; i++) { r = r * 1103515245u + 12345u; px[i] = was[i] = 0xFF000000u | (r >> 8 & 0xFFFFFF); }
+        int ok = gm_median3(px, W, H);
+        for (int y = 0; y < H && ok; y++) for (int x = 0; x < W && ok; x++) for (int ch = 0; ch < 24 && ok; ch += 8) {
+            int v[9], k = 0;
+            for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) {
+                int u = x + dx < 0 ? 0 : x + dx >= W ? W - 1 : x + dx, w = y + dy < 0 ? 0 : y + dy >= H ? H - 1 : y + dy;
+                v[k++] = (int)(was[w * W + u] >> ch) & 255;
+            }
+            for (int i = 1; i < 9; i++) for (int m = i; m > 0 && v[m - 1] > v[m]; m--) { int t = v[m]; v[m] = v[m - 1]; v[m - 1] = t; }
+            ok = (int)(px[y * W + x] >> ch & 255) == v[4] && px[y * W + x] >> 24 == 0xFF;
+        }
+        static uint32_t q[16 * 16];
+        for (int i = 0; i < 16 * 16; i++) q[i] = (i / 16) >= 6 && (i / 16) <= 8 ? 0xFF202020u : 0xFFE2C385u;   /* (rows 6-8: a line) */
+        q[2 * 16 + 5] = 0xFF101010u;
+        ok &= gm_median3(q, 16, 16) && q[2 * 16 + 5] == 0xFFE2C385u && q[7 * 16 + 3] == 0xFF202020u && q[6 * 16] == 0xFF202020u
+              && q[5 * 16 + 9] == 0xFFE2C385u;
+        printf("%s the dither taken out: each texel the median of its 3 by 3, a lone dark texel gone, a line three texels wide kept\n", ok ? "ok  " : "FAIL");
+        if (!ok) fails++;
+    }
     /* (the heartbeat: unheard for ORPHAN frames, the hooks pass through; never before it is first heard) */
     {
         int before = ORPHANED();

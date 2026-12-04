@@ -167,10 +167,87 @@ static int gm_path(int fid, char *out, int n) {
     }
     return 0;
 }
+/* the picture's see-through texels as the paper seen through them, then all of it opaque: Remapster's maps (every
+ * 8-bit one, some DXT3 ones) have about 2% of their texels dark and see-through (alpha 0 to 0x6E against the paper's
+ * 0x80: measured on its files), dirt meant to show faintly over the paper. Drawn opaque as they were, they were dark
+ * specks all over the map. Each one is mixed with the opaque texels round it (7 by 7), by its alpha; one with none
+ * round it (a wide see-through part) keeps its own colour. "Opaque" is the picture's most common alpha and a step under
+ * it (DXT3's 0x77 and 0x88 are both the game's 0x80). Returns that lowest opaque alpha (texels under it were mixed) */
+static int gm_flatten(uint32_t *px, int W, int H) {
+    size_t n = (size_t)W * H, hist[256] = { 0 };
+    for (size_t i = 0; i < n; i++) hist[px[i] >> 24]++;
+    int full = 1;
+    for (int a = 2; a < 256; a++) if (hist[a] > hist[full]) full = a;
+    int lo = full > 17 ? full - 17 : full;
+    for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
+        uint32_t c = px[(size_t)y * W + x]; int a = (int)(c >> 24);
+        if (a >= lo) continue;
+        int s[3] = { 0, 0, 0 }, k = 0;
+        for (int v = y - 3; v <= y + 3; v++) for (int u = x - 3; u <= x + 3; u++) {
+            if (v < 0 || v >= H || u < 0 || u >= W) continue;
+            uint32_t o = px[(size_t)v * W + u];
+            if ((int)(o >> 24) < lo) continue;   /* (the opaque ones only: those mixed here keep their alpha till the end) */
+            s[0] += (o >> 16) & 255; s[1] += (o >> 8) & 255; s[2] += o & 255; k++;
+        }
+        if (!k) continue;
+        uint32_t r = 0;
+        for (int ch = 0; ch < 3; ch++) {
+            int own = (int)(c >> (16 - 8 * ch)) & 255, paper = (s[ch] + k / 2) / k;
+            r |= (uint32_t)((own * a + paper * (full - a) + full / 2) / full) << (16 - 8 * ch);
+        }
+        px[(size_t)y * W + x] = (c & 0xFF000000u) | r;
+    }
+    for (size_t i = 0; i < n; i++) px[i] |= 0xFF000000u;
+    return lo;
+}
+/* an 8-bit picture bigger than the game's own (Remapster's 2048 ones, through Pivot) with its dither taken out: each
+ * channel the median of its 3 by 3 (edges repeated). Their 256 colours were reached by dithering the paper, light and
+ * dark texels side by side (Bastok Markets: three times the texel-to-texel noise of Remapster's DXT3 maps, measured);
+ * shown larger than the game's map screen shows them they were a grain all over the map. The Minimap plugin drew them
+ * shrunk smoothly, so they never showed it. A median keeps the lines and the letters (wider than a texel) where a blur
+ * would soften them; the maintainer chose it from a sheet of four (none, half size, median, blur). 0: memory not had */
+#define MED_SORT(a, b) do { if ((a) > (b)) { int t_ = (a); (a) = (b); (b) = t_; } } while (0)
+static int gm_median3(uint32_t *px, int W, int H) {
+    /* (the usual quick way, the same answer: each column's three texels sorted once (low, middle, high) for the three
+     * texels that share them; a 3 by 3's median is then the median of the largest low, the median middle and the
+     * smallest high of its three columns) */
+    uint8_t *col = malloc((size_t)W * 9);
+    uint32_t *keep = malloc((size_t)W * 4 * 2);   /* (the two rows above as they were, the picture being written over) */
+    if (!col || !keep) { free(col); free(keep); return 0; }
+    for (int y = 0; y < H; y++) {
+        uint32_t *up = y > 0 ? keep + (size_t)((y - 1) & 1) * W : px, *me = px + (size_t)y * W, *dn = px + (size_t)(y + 1 < H ? y + 1 : y) * W;
+        for (int x = 0; x < W; x++) for (int ch = 0; ch < 3; ch++) {
+            int a = (int)(up[x] >> (8 * ch)) & 255, b = (int)(me[x] >> (8 * ch)) & 255, c = (int)(dn[x] >> (8 * ch)) & 255;
+            MED_SORT(a, b); MED_SORT(b, c); MED_SORT(a, b);
+            col[(size_t)x * 9 + ch * 3] = (uint8_t)a; col[(size_t)x * 9 + ch * 3 + 1] = (uint8_t)b; col[(size_t)x * 9 + ch * 3 + 2] = (uint8_t)c;
+        }
+        memcpy(keep + (size_t)(y & 1) * W, me, (size_t)W * 4);
+        for (int x = 0; x < W; x++) {
+            const uint8_t *l = col + (size_t)(x > 0 ? x - 1 : 0) * 9, *m = col + (size_t)x * 9, *r = col + (size_t)(x + 1 < W ? x + 1 : x) * 9;
+            uint32_t o = me[x] & 0xFF000000u;
+            for (int ch = 0; ch < 3; ch++) {
+                int k = ch * 3;
+                int lo = l[k] > m[k] ? l[k] : m[k]; lo = lo > r[k] ? lo : r[k];
+                int hi = l[k + 2] < m[k + 2] ? l[k + 2] : m[k + 2]; hi = hi < r[k + 2] ? hi : r[k + 2];
+                int a = l[k + 1], b = m[k + 1], c = r[k + 1];
+                MED_SORT(a, b); MED_SORT(b, c); MED_SORT(a, b);
+                int x0 = lo, x1 = b, x2 = hi;
+                MED_SORT(x0, x1); MED_SORT(x1, x2); MED_SORT(x0, x1);
+                o |= (uint32_t)x1 << (8 * ch);
+            }
+            me[x] = o;
+        }
+    }
+    free(col); free(keep);
+    return 1;
+}
 /* the DAT's first picture (dat.h's chunks) as 32-bit ARGB, opaque (w by h, top row first; malloc'd), and *im its
  * chunk's (where its DXT blocks are: gm_build keeps them); NULL when it is not one read here, or the file is cut short
- * (*w -1: the memory for it not had) */
-static uint32_t *gm_decode(const uint8_t *d, size_t len, int *w, int *h, datimg_t *im) {
+ * (*w -1: the memory for it not had). *lo (if given): gm_flatten's lowest opaque alpha, 0 where nothing was mixed */
+static uint32_t *gm_decode_(const uint8_t *d, size_t len, int *w, int *h, datimg_t *im, int *lo);
+#define gm_decode(d, len, w, h, im) gm_decode_(d, len, w, h, im, NULL)
+static uint32_t *gm_decode_(const uint8_t *d, size_t len, int *w, int *h, datimg_t *im, int *lo) {
+    if (lo) *lo = 0;
     size_t o = 0; datchunk_t c; datimg_t m;
     while (dat_next(d, len, &o, &c)) {
         if (c.kind != 0x20) continue;
@@ -180,14 +257,18 @@ static uint32_t *gm_decode(const uint8_t *d, size_t len, int *w, int *h, datimg_
         if (!px) { *w = -1; return NULL; }
         if (m.dxt) {                             /* (textures.c's decoder: DXT1's 3-colour blocks too) */
             dxt_decode(m.data, W, H, m.dxt, px);
-            /* (opaque, as the plugin draws it: DXT3's alpha is the game's half, 0x80 its full; a DXT1 hole black) */
-            for (size_t i = 0; i < (size_t)W * H; i++) px[i] |= 0xFF000000u;
-        } else {                                 /* (a BGRA palette, then the pixels, rows bottom up) */
+            /* (opaque, as the plugin draws it: DXT3's alpha is the game's half, 0x80 its full, its see-through texels
+             * mixed with the paper; a DXT1 hole black) */
+            if (m.dxt == 3) { int l = gm_flatten(px, W, H); if (lo) *lo = l; }
+            else for (size_t i = 0; i < (size_t)W * H; i++) px[i] |= 0xFF000000u;
+        } else {                                 /* (a BGRA palette, then the pixels, rows bottom up; its alpha kept for gm_flatten) */
             const uint8_t *pal = m.data, *ix = pal + 1024;
             for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
                 const uint8_t *q = pal + 4 * ix[(size_t)(H - 1 - y) * W + x];
-                px[y * W + x] = 0xFF000000u | (uint32_t)q[2] << 16 | (uint32_t)q[1] << 8 | q[0];
+                px[y * W + x] = (uint32_t)q[3] << 24 | (uint32_t)q[2] << 16 | (uint32_t)q[1] << 8 | q[0];
             }
+            int l = gm_flatten(px, W, H); if (lo) *lo = l;
+            if (W > 512 && !gm_median3(px, W, H)) { free(px); *w = -1; return NULL; }   /* (an overlay's: its dither out) */
         }
         *w = W; *h = H; if (im) *im = m;
         return px;
@@ -240,8 +321,8 @@ static int gm_build(gm_job_t *j) {
     int ok = d && fread(d, 1, len, f) == (size_t)len;
     fclose(f);
     if (!ok) { free(d); return len > 0 && len < (64 << 20) ? -2 : 0; }
-    int w = 0, h = 0; datimg_t im;
-    uint32_t *px = gm_decode(d, len, &w, &h, &im);
+    int w = 0, h = 0, lo = 0; datimg_t im;
+    uint32_t *px = gm_decode_(d, len, &w, &h, &im, &lo);
     /* (the picture's own blocks, where it is DXT: the image chunk as gm_decode found it) */
     const uint8_t *blk = px && im.dxt ? im.data : NULL; int fmt = px ? im.dxt : 0;
     if (!px || (w & (w - 1)) || (h & (h - 1)) || w < 4 || h < 4) { free(d); free(px); return w < 0 ? -2 : 0; }
@@ -277,6 +358,14 @@ static int gm_build(gm_job_t *j) {
                 int hole = 0;
                 for (int k = 0; k < 16; k++) hole |= ((bits >> (2 * k)) & 3) == 3;
                 if (c0 <= c1 && hole) gm_block(px, W, H, bx, (int)by, q);
+            }
+            /* (DXT3's blocks holding a see-through texel: encoded again from the picture as gm_flatten mixed it, else
+             * their dark specks stayed in the top level, the one seen when the map is zoomed in) */
+            for (size_t by = 0; fmt == 3 && lo && by < j->rows[0]; by++) for (int bx = 0; bx < W / 4; bx++) {
+                uint8_t *q = o + by * j->pitch[0] + (size_t)bx * 16;
+                int thin = 0;
+                for (int k = 0; k < 8 && !thin; k++) thin = (q[k] & 15) * 17 < lo || (q[k] >> 4) * 17 < lo;
+                if (thin) gm_block(px, W, H, bx, (int)by, q + 8);
             }
         }
         else for (size_t by = 0; by < j->rows[l]; by++) for (int bx = 0; bx < (W + 3) / 4; bx++) {

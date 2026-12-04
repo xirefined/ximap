@@ -318,7 +318,11 @@ FFXiMain by pattern):
   read nothing past a chunk cut short). XIPivot's overlays are read first (Ashita's `pivot.ini`, Windower's `addons\XIPivot\data\settings.xml`), so
   Remapster's 2048-pixel maps.
   A thread of ours reads and decodes it and makes every level; DXT stays DXT, made opaque (its alpha is the game's
-  half; a DXT1 block of three colours and a hole is made again without the hole).
+  half; a DXT1 block of three colours and a hole is made again without the hole). See-through texels (DXT3's and an
+  8-bit palette's alpha under the picture's usual one: about 2% of Remapster's, dark) are mixed with the opaque ones
+  round them by their alpha, and DXT3 blocks holding one encoded again (`gm_flatten`). An 8-bit picture bigger than
+  512 (Remapster's are dithered to their 256 colours) has the dither taken out by a 3 by 3 median (`gm_median3`,
+  about 170 ms on that thread for a 2048 one).
 - **Putting it in:** at every Present (`hk_Present`, drawn or not), on the thread that draws: a frame makes its
   texture, then 512 KB a frame are copied in; it is drawn once all of it is in. One the addon no longer asks for is
   dropped. The addon asks for the picture as soon as you are in a zone (`xm_gm_load`), before the window shows, so it
