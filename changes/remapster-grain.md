@@ -1,0 +1,1 @@
+- Remapster's maps no longer look grainy: the dither in its 8-bit maps (Bastok's among them) is smoothed out, keeping the lines and the names sharp, and the dark specks meant to be see-through are drawn faintly as intended.
