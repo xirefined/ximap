@@ -1,0 +1,1 @@
+- No dots in the Mog Garden or the Mog House: the garden's plants and furrows filled the map with green dots, and the game's compass shows none there.
