@@ -1,0 +1,1 @@
+- With the map in the compass's place, it shows in battle whenever the game shows its compass (choosing an item's or a spell's target, the cursor on the chat log): the whole window with its dots, where before only the map's picture showed, without its window or dots.

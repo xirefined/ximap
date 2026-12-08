@@ -227,11 +227,5 @@ end
 
 -- in a cutscene or event
 function control.in_event() return in_event(); end
--- engaged (weapon drawn): the game's battle commands sit where the compass is, the compass shown only while they step
--- aside (the cursor on the chat log, a spell's target being chosen)
-function control.engaged()
-    local me = game.me();
-    return me ~= nil and game.status(me) == 1;
-end
 
 return control;
