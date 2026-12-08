@@ -267,6 +267,10 @@ local function empty_find(me)
     end
     ed_cursor = ed_cursor + n; if (ed_cursor >= 2304) then ed_cursor = 0; end
 end
+-- (none in the Mog House or the Mog Garden: the game's compass there has no dots, and the garden's plants and furrows are
+-- named entities, so its map was thick with green dots; the maintainer's capture 20261208_093144)
+local MOG_GARDEN = 280;
+local function no_dots() return track.mog or zone == MOG_GARDEN; end
 -- the party: its members and the alliance's (trusts and players alike), here in my zone; the plugin draws them as NPCs
 -- (trusts) or players, ximap in a colour of their own (the game's map screen draws none of them: only me). Their places
 -- sent as map points (the tracking's mapping) each frame: a plugin's dot where one stands is theirs. (The settings and
@@ -279,7 +283,7 @@ local function trusts_update()
     local trust_uv = B.trust_uv;
     for i = 1, 17 do
         local m = game.party(i);
-        local idx = (m ~= nil and m.active and m.zone == here) and m.index or 0;
+        local idx = (m ~= nil and m.active and m.zone == here and not no_dots()) and m.index or 0;
         if (idx ~= nil and idx > 0 and idx < 2304) then
             trust_set[idx] = true;
             local x, y = game.pos(idx);
@@ -291,6 +295,11 @@ local function trusts_update()
     lib.xm_trusts(s.trust_dots ~= false and 1 or 0, bit.band(rgb, 0xffffff), (s.opacity and s.opacity.trusts) or 1, n, trust_uv);
 end
 local function empty_dots()
+    if (no_dots()) then
+        if (ed_at ~= -2) then ed_known, ed_at = {}, -2; lib.xm_empty_dots(0, B.ed_uv, B.ed_kind, 0, 0, 0); end
+        return;
+    end
+    if (ed_at == -2) then ed_at = -1; end
     empty_find(game.me());
     if (os.clock() - ed_at < 0.05) then return; end   -- (twenty times a second: the dots stay on the map between)
     ed_at = os.clock();

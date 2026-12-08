@@ -661,6 +661,11 @@ do   -- no map from the plugin (a zone whose map you have not found): the empty 
     t = os.clock(); repeat tick() until (edots_sent.party[0.5] and edots_sent.party[1]) or os.clock() - t > 5
     check('... the party (a trust at 10, 0 and a player at 20, 0): dots of their own kind (3) where they stand', edots_sent.party[0.5] and edots_sent.party[1])
     check('... their places, colour and opacity sent (the pale blue of their names)', trusts_sent and trusts_sent[1] == 1 and trusts_sent[2] == 0xB4F0F0 and trusts_sent[4] == 2 and trusts_sent[5] == 0.5)
+    package.loaded['xm_track'].mog = true; tick()   -- (the Mog House, as the Mog Garden: no dots of ximap's own)
+    check('... in the Mog House: no dots, not even the party\'s', edots_sent[1] == 0 and trusts_sent[4] == 0)
+    package.loaded['xm_track'].mog = false
+    t = os.clock(); repeat tick() until (edots_sent[1] or 0) > 0 or os.clock() - t > 5
+    check('... out of it: the dots again', edots_sent[1] > 0 and trusts_sent[4] == 2)
     events.command({ command = '/xm party 40c0ff', blocked = false }); events.command({ command = '/xm trusts off', blocked = false }); tick()
     check('/xm party <colour>, /xm trusts off: sent', trusts_sent[1] == 0 and trusts_sent[2] == 0x40C0FF)
     events.command({ command = '/xm party on', blocked = false }); trust_test = false; tick()
