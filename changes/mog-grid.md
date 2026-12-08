@@ -1,0 +1,1 @@
+- In the Mog House the map is the grid again, as the game shows its compass there with no map of its own; the town's map came up there since ximap draws the game's maps itself.
