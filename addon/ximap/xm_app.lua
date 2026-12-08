@@ -847,9 +847,10 @@ present = function ()
     local m = motion();
     local by = nil;
     if (s.replace_compass) then                 -- (fading: as much as the compass shows; else the DLL decides, in the same
-        -- (nor in battle: the compass then shows only while the battle's commands step aside, and the map, larger, came
-        -- up in their place)
-        local off = control.in_event() or control.engaged();
+        -- (in battle too: the compass then shows only while the battle's commands step aside (an item's or a spell's
+        -- target being chosen, the cursor on the chat log), and the map with it, all of it. Hidden in battle from 0.21.6,
+        -- only the window and the dots went: the map's picture, which follows the compass in the DLL, stayed alone)
+        local off = control.in_event();
         by = off and 0 or lib.xm_compass_seen();   -- frame as the compass, and the map is not faded here)
         if (m ~= 'fade') then by = off and 0 or 1; end
     end
@@ -872,14 +873,13 @@ present = function ()
     map_shown = s.on and not logged_out() and (st.map or st.empty) and fade > 0.01;
     -- (why it last went, for /xm status: what hid it, and for how long)
     local ev = control.in_event();
-    local fight = s.replace_compass and not ev and control.engaged();
-    local up = s.replace_compass and (not ev and not fight and lib.xm_compass_seen() > 0.5) or (not s.replace_compass and fade > 0.5);
+    local up = s.replace_compass and (not ev and lib.xm_compass_seen() > 0.5) or (not s.replace_compass and fade > 0.5);
     if (not up and hidden.since == nil) then
         hidden.since = os.clock();
-        hidden.why = ev and 'the game\'s event flag (a cutscene or other event)' or fight and 'in battle (the battle\'s commands are in the compass\'s place)'
+        hidden.why = ev and 'the game\'s event flag (a cutscene or other event)'
             or (s.replace_compass and 'the game\'s compass went' or ('its rules' .. ((control.menu_name() or '') ~= '' and (' (menu ' .. control.menu_name() .. ')') or '')));
         -- (and in a player's words, for /xm status: no menu's internal name)
-        hidden.short = ev and 'in a cutscene or event' or fight and 'in battle' or s.replace_compass and "the game's compass is hidden"
+        hidden.short = ev and 'in a cutscene or event' or s.replace_compass and "the game's compass is hidden"
             or ((control.menu_name() or '') ~= '' and 'by its rules, a game window is open' or 'by its rules');
         hidden.long = nil;
     elseif (up and hidden.since ~= nil) then
