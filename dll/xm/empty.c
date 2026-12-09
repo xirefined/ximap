@@ -14,6 +14,12 @@
 static IDirect3DTexture8 *g_gtex;            /* (the parchment cell: a square, its edge the grid's line; all its levels) */
 static float g_emp[4];                       /* my place (yalms: east, north), my facing (radians: 0 east, clockwise), turned with me */
 /* the empty map's own opacity (the map opacity setting: the plugin applies it to its own map, ximap to this one) */
+/* the grid's place (see g_ef): map 0, ximap's own squares (EMP_CELL yalms); 1, the game's map's squares, u = a x + b,
+ * v = c y + d in squares (a 512-texel map's 32 texels, its lines where the map's are) */
+EXPORT void xm_empty_fit(int map, float a, float b, float c, float d) {
+    if (!map || !(fabsf(a) > 1e-6f) || !(fabsf(c) > 1e-6f)) { g_ef[0] = 1 / EMP_CELL; g_ef[1] = 0; g_ef[2] = -1 / EMP_CELL; g_ef[3] = 0; g_ef_map = 0; return; }
+    g_ef[0] = a; g_ef[1] = b; g_ef[2] = c; g_ef[3] = d; g_ef_map = 1;
+}
 EXPORT void xm_empty_alpha(float a, float arrow) { g_emp_alpha = a < 0 ? 0 : a > 1 ? 1 : a; g_emp_arrow = arrow < 0 ? 0 : arrow > 1 ? 1 : arrow; }
 /* on: the plugin draws no map; x, y: my place (yalms, x east, y north); heading: my facing (the game's: radians from
  * east, clockwise as seen from above); turn: the map turned with me (up my facing) */
@@ -95,8 +101,10 @@ static const frame_t *empty_frame(void) {
     }
     float sx = g_bbw / (float)g_cw, sy = g_bbh / (float)g_ch, S = fmaxf(g_lsize, g_lheight);
     float x0 = g_lx * sx, y0 = g_ly * sy, w = S * sx, h = S * sy;
-    float hs = 0.5f * EMP_CELLS / (g_zp > 0.01f ? g_zp : 1), cu = g_emp[0] / EMP_CELL, cv = -g_emp[1] / EMP_CELL;
-    if (gt) { hs *= EMP_CELL * g_gm_k; cu = g_gm_uv[0]; cv = g_gm_uv[1]; }   /* (the game's map: the same yalms across, in its texels) */
+    /* (the same yalms across whatever is drawn, EMP_CELLS squares of EMP_CELL at zoom 1: in the game's map's texels, or
+     * in the grid's squares) */
+    float hs = 0.5f * EMP_CELLS * EMP_CELL / (g_zp > 0.01f ? g_zp : 1), cu = g_ef[0] * g_emp[0] + g_ef[1], cv = g_ef[2] * g_emp[1] + g_ef[3];
+    if (gt) { hs *= g_gm_k; cu = g_gm_uv[0]; cv = g_gm_uv[1]; } else hs *= fabsf(g_ef[0]);
     float ph = g_emp[3] != 0 ? g_emp[2] + 1.5707963f : 0, c = cosf(ph), s = sinf(ph);
     uint32_t emp_c = (uint32_t)(g_emp_alpha * 255 + 0.5f) << 24 | 0xffffffu;   /* (its opacity: the map opacity set) */
     mvtx_t *v = (mvtx_t *)f->v;

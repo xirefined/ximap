@@ -148,6 +148,7 @@ ffi.load = function () return {
     xm_gm = function (on, u, v, k, fid) gm_sent = { on, u, v, k, fid } end,
     xm_zoom_c = function () return 0.25 end,
     xm_empty_alpha = function (a, arrow) empty_alpha = a; empty_arrow = arrow end,
+    xm_empty_fit = function (m, a, b, c, d) efit_sent = { m, a, b, c, d } end,
     xm_gm_overlays = function (l) overlays_sent = l end,
     xm_game_config = function () return -1 end,
     xm_alive = function () alive_n = (alive_n or 0) + 1 end,
@@ -443,8 +444,8 @@ events.command({ command = '/xm moon off', blocked = false }); events.d3d_presen
 do                                               -- the big map: /xm big, open and closed; the small map stays
     local was = cfg.layout and cfg.layout[3]
     events.command({ command = '/xm big', blocked = false }); events.d3d_present()
-    check('/xm big: a large square in the middle (70% of 568: 397) over everything, the small map where it was',
-          big_sent and big_sent[1] == 1 and big_sent[4] == 397 and big_sent[2] == 306 and big_sent[3] == 85 and cfg.layout[3] == was and grid_sent == 1 and bigturn_sent == 0 and bigstyle_sent and bigstyle_sent[1] == 1 and bigstyle_sent[2] == 1)
+    check('/xm big: a large square in the middle (70% of 568: 397) over everything, the small map where it was (its band of squares too where you lack the map: 3)',
+          big_sent and big_sent[1] == 1 and big_sent[4] == 397 and big_sent[2] == 306 and big_sent[3] == 85 and cfg.layout[3] == was and grid_sent == 3 and bigturn_sent == 0 and bigstyle_sent and bigstyle_sent[1] == 1 and bigstyle_sent[2] == 1)
     check("... its own dots' and arrow's sizes sent (outlined by default: on, the plugin's dots' outline 0.6)", bigmarks_sent and bigmarks_sent[1] == 1 and math.abs(bigmarks_sent[2] - 0.6) < 1e-6 and bigmarks_sent[3] == 1)
     local zc = nil; for _, c in ipairs(commands) do if c:match('^/minimap zoom') then zc = c end end
     check('... its own zoom (half the small map\'s at first): the plugin at the one showing more, the small map at its own',
@@ -676,7 +677,14 @@ do   -- no map from the plugin (a zone whose map you have not found): the empty 
     check('... turned with me if the map is', empty_sent[5] == 1)
     -- (the game's own map here, and its key item: drawn in the grid's place, fitted as the game fits it)
     gm_test = true; tick()
-    check('the game has a map here but you lack its key item: still the grid', gm_sent[1] == 0 and package.loaded['xm_track'].exact.a == 1 / 20)
+    do   -- (its squares: 32 of the 512-texel map's texels, a line half a texel past each, as the band has the map's)
+        local k = 0.2 * 50 / 512
+        local ex = package.loaded['xm_track'].exact
+        check("the game has a map here but you lack its key item: the grid, its squares the map's (16 to the map, a line at u = 16.5 / 512)",
+              gm_sent[1] == 0 and efit_sent and efit_sent[1] == 1 and math.abs(ex.a - 16 * k) < 1e-9 and math.abs(ex.c + 16 * k) < 1e-9
+              and math.abs(ex.b - (16 * (0.5 - 100) / 512 - 16.5 / 32)) < 1e-9 and math.abs(ex.d - (16 * (-0.5 + 200) / 512 - 16.5 / 32)) < 1e-9
+              and efit_sent[2] == ex.a)
+    end
     keys_held[0x181] = true; tick()
     local k = 0.2 * 50 / 512
     local ex = package.loaded['xm_track'].exact

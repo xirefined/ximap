@@ -101,7 +101,9 @@ Direct3D 8 device, on Ashita and on Windower alike (the same DLL; each loader's 
 
 1. The map is the game's own by default: the picture its map screen shows for the zone's map you hold (read from the
    game's files, made off the game's thread and kept DXT), placed by the game's own mapping from the world to it, or a
-   plain grid where you hold none (`empty_frame`, `g_gm_*`); the dots are ximap's own, from the game's entity list.
+   plain grid where you hold none (`empty_frame`, `g_gm_*`); the dots are ximap's own, from the game's entity list. In a
+   zone whose map you lack, the grid is that map's squares from its record (`xm_empty_fit`: 32 of a 512-texel map's
+   texels a square, the lines where the map's are), so the big map's band names them; with no map record, 20-yalm squares.
    With `map_source plugin` on Ashita, the Minimap plugin's map is drawn instead (the plugin is optional): its draws
    (from its map, a strip of two textures, to the end of that scene) are held instead of reaching the screen, and from
    its map draw ximap knows which part of the map the plugin shows (a mapping from the screen to the map texture,

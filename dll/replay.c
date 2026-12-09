@@ -26,6 +26,7 @@
  *            empty=<x>,<y>,<facing>[,turn] (the plugin's map not drawn, as where you have not found it: ximap's empty
  *            map, me at x, y yalms facing that many degrees from east, clockwise; turn: the map turned with me),
  *            edot=<x>,<y>,<kind> (an entity on it: yalms, 0 monster, 1 NPC, 2 player),
+ *            squares=<a>,<b>,<c>,<d> (its grid the squares of a map you lack: u = a x + b, v = c y + d in squares),
  *            cover=<x0>,<y0>,<x1>,<y1> (a game's window there, canvas texels: over the compass's place, the map not shown)
  * The frame is played three times (the map is held from one frame and drawn in the next); the third is saved. A line
  * "LAYOUT window ... map ... buttons ..." reports where things went (tests\test_layout.py reads it). */
@@ -303,7 +304,7 @@ int main(int argc, char **argv) {
             void (*bigf)(int, float, float, float, float, float, float) = (void *)GetProcAddress(m, "xm_big");
             float bv[5]; if (bigf && sscanf(argv[a], "bigview=%f,%f,%f,%f,%f", &bv[0], &bv[1], &bv[2], &bv[3], &bv[4]) == 5) {
                 bigf(1, bv[0], bv[1], bv[2], bv[3], bv[4], 0);
-                void (*gridf)(int) = (void *)GetProcAddress(m, "xm_big_grid"); if (gridf) gridf(1);   /* (with its grid) */
+                void (*gridf)(int) = (void *)GetProcAddress(m, "xm_big_grid"); if (gridf) gridf(3);   /* (with its grid, round a map's squares too) */
                 void (*turnf)(int) = (void *)GetProcAddress(m, "xm_big_turn");
                 for (int b = 4; b < argc; b++) if (!strcmp(argv[b], "bigturn") && turnf) turnf(1);   /* (turned with the camera) */
                 void (*stf)(int, int, float) = (void *)GetProcAddress(m, "xm_big_style");
@@ -467,6 +468,10 @@ int main(int argc, char **argv) {
     void (*emptyf)(int, float, float, float, int) = mm ? (void *)GetProcAddress(mm, "xm_empty") : NULL;
     for (int a = 4; a < argc; a++) { float ex, ey, eh; char et[8] = "";
         if (sscanf(argv[a], "empty=%f,%f,%f,%7s", &ex, &ey, &eh, et) >= 3) { empty = 1; if (emptyf) emptyf(1, ex, ey, eh * 0.01745329f, !strcmp(et, "turn")); } }
+    /* squares=<a>,<b>,<c>,<d>: the empty map's grid the squares of a map you lack (u = a x + b, v = c y + d, in squares) */
+    void (*fitf)(int, float, float, float, float) = mm ? (void *)GetProcAddress(mm, "xm_empty_fit") : NULL;
+    for (int a = 4; a < argc; a++) { float f[4];
+        if (sscanf(argv[a], "squares=%f,%f,%f,%f", &f[0], &f[1], &f[2], &f[3]) == 4 && fitf) fitf(1, f[0], f[1], f[2], f[3]); }
     /* edot=<x>,<y>,<kind>: an entity on the empty map at x, y yalms (kind 0 monster, 1 NPC, 2 player); up to 16 (its map
      * point as the addon gives it: x / 20, -y / 20, the DLL's EMP_CELL) */
     void (*edotsf)(int, const float *, const int *, float, float, float) = mm ? (void *)GetProcAddress(mm, "xm_empty_dots") : NULL;

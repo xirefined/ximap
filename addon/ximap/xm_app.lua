@@ -56,6 +56,7 @@ local defaults = {
     big_opacity = 0.85,                       -- the big map (/xm big, or its key): how see-through
     big_zoom = {},                           -- ... its zoom in each zone, apart from the small map's
     big_grid = true,                          -- ... the map's squares (A-O, 1-15) in a band round it
+    big_grid_nomap = true,                    -- ... and round the grid where you lack the zone's map (its squares)
     big_turn = 'north',                       -- ... 'north' up, or turned with the 'camera'
     big_band = 'parchment',                   -- ... the squares band's look: 'parchment' (the map's) or 'dark' (the game's windows')
     big_band_border = true,                   -- ... a border round the band and at each square
@@ -341,6 +342,10 @@ local function logged_out() return is_out; end
 local function look_login() local ok, n = pcall(login_status); if (ok and n == 0 and not is_out) then lib.xm_zoning(0); end is_out = ok and n == 0; loading = ok and n == 1; lib.xm_black((is_out or loading) and 1 or 0); end
 -- (B.gm: the game's map's answers from the DLL)
 local GRID_FIT = { a = 1 / EMPTY_CELL, b = 0, c = -1 / EMPTY_CELL, d = 0 };   -- (the grid's: u = x / it, v = -y / it)
+-- in a zone whose map you lack (or whose picture could not be read): the grid the game's map's own squares, from its
+-- record, so the squares are the ones the game names (A-O, 1-15): in squares, a line at each (a 512-texel map's 32
+-- texels, its lines half a texel past them, as the band draws the map's)
+local SQUARES = { a = 0, b = 0, c = 0, d = 0 };
 local function has_key(id) return game.key_item(id) == true; end
 -- my facing, steadied: the game's own value jumps for a single frame as you start turning the other way (100 to 170
 -- degrees, back the next frame: logged on the test server, 4 times in 700 frames of turning left and right), and the arrow
@@ -371,7 +376,12 @@ local function empty_update()
     if (st.empty and g == nil and gamemap.state == 'loading' and os.clock() - (gamemap.loading_since or 0) < LOAD_WAIT) then st.empty = false; end
     if (not st.empty) then g = nil; end
     if (g ~= nil) then lib.xm_gm(1, g.u, g.v, g.k, g.file); else lib.xm_gm(0, 0, 0, 0, 0); end
-    track.exact = g and g.fit or st.empty and GRID_FIT or nil;
+    local r = st.empty and g == nil and here and s.game_map ~= false and not track.mog and gamemap.grid or nil;
+    if (r ~= nil) then
+        SQUARES.a, SQUARES.b, SQUARES.c, SQUARES.d = 16 * r.a, 16 * r.b - 16.5 / 32, 16 * r.c, 16 * r.d - 16.5 / 32;
+        lib.xm_empty_fit(1, SQUARES.a, SQUARES.b, SQUARES.c, SQUARES.d);
+    else lib.xm_empty_fit(0, 0, 0, 0, 0); end
+    track.exact = g and g.fit or st.empty and (r and SQUARES or GRID_FIT) or nil;
     if (st.empty) then empty_dots(); end
     local x, y, h = 0, 0, 0;
     if (st.empty) then                           -- (me on it: my place and facing)
@@ -392,7 +402,7 @@ local function sync_zoom()
     lib.xm_view_zoom(zp / zs); lib.xm_zooms(zs, zb, zp);
     if (big_shown() and st.cw > 0) then
         local bx, by, bs = big_box();
-        lib.xm_big(1, bx, by, bs, zp / zb, s.big_opacity or 0.85, 0); lib.xm_big_grid(s.big_grid ~= false and 1 or 0); lib.xm_big_turn(s.big_turn == 'camera' and 1 or 0);
+        lib.xm_big(1, bx, by, bs, zp / zb, s.big_opacity or 0.85, 0); lib.xm_big_grid((s.big_grid ~= false and 1 or 0) + (s.big_grid_nomap ~= false and 2 or 0)); lib.xm_big_turn(s.big_turn == 'camera' and 1 or 0);
         lib.xm_big_style(s.big_band == 'dark' and 0 or 1, s.big_band_border ~= false and 1 or 0, s.big_vignette or 0);
         lib.xm_big_marks(s.big_dot_size or 1, (s.big_dot_outline or 0) > 0 and OUTLINE or 0, s.big_arrow_size or 1);
         lib.xm_big_points(s.big_points_size or 1);

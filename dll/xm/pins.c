@@ -249,6 +249,8 @@ EXPORT void xm_big(int on, float x, float y, float size, float kz, float alpha, 
     g_big.alpha = alpha < 0 ? 0 : alpha > 1 ? 1 : alpha; g_big.radius = radius < 0 ? 0 : radius;
 }
 /* the big map's grid band round it (on) */
+/* on: 1, the band of squares round the big map (the game's map's); 3, also round the grid where it is the squares of a
+ * map you lack (xm_empty_fit) */
 EXPORT void xm_big_grid(int on) { g_big.grid = on; }
 /* (the diagnoses' files (/xm trace, zonetrace, areatrace): asked on the addon's thread, opened and closed at the next
  * Present, on the thread that writes them (diag_present). Closed on the asking thread, the drawing could write into a
@@ -392,6 +394,9 @@ static void band_fan(int e, float p[8][2], int n, float x0, float y0, float x1, 
     for (int i = 0; i < n; i++) { float o[2]; band_pt(e, p[i][0], p[i][1], x0, y0, x1, y1, o); v[i] = (vtx_t){ o[0] * g_okx, o[1] * g_oky, 0, 1, cc, 0, 0 }; }
     IDirect3DDevice8_DrawPrimitiveUP(g_dev, D3DPT_TRIANGLEFAN, n - 2, v, sizeof(vtx_t));
 }
+/* a place on the grid of a map you lack, in squares, as the map's own u, v: its square k's lines are where the band puts
+ * the map's ((1 + 2 k) / 32 + 0.5 / 512, below) */
+static void grid_uv(float o[2]) { for (int i = 0; i < 2; i++) o[i] = o[i] / 16 + 16.5f / 512; }
 static void draw_grid(const maff_t *m, const place_t *p) {
     if (!g_t[T_FONT]) return;
     float x0 = p->cx - p->hx, y0 = p->cy - p->hy, x1 = p->cx + p->hx, y1 = p->cy + p->hy;
@@ -408,6 +413,8 @@ static void draw_grid(const maff_t *m, const place_t *p) {
     grect(x1, y0, x1 + Ws, y1, base);
     float c0[2], cx1[2], cy1[2];                  /* (how the map's u, v change a texel across, a texel down) */
     uv_at(m, p, p->cx, p->cy, c0); uv_at(m, p, p->cx + 1, p->cy, cx1); uv_at(m, p, p->cx, p->cy + 1, cy1);
+    int sq = g_hr.f == &g_efr && !g_gm_drawn && g_ef_map;     /* (the grid of a map you lack: its u, v in squares, made the map's) */
+    if (sq) { grid_uv(c0); grid_uv(cx1); grid_uv(cy1); }
     struct { float pos, off; int has; } div[4][16]; int nd[4] = { 0 };
     /* each edge on its own (top, bottom, left, right): along it, the map's u and v change evenly, at any turn; it is
      * split at the lines of whichever changes more along it (north up: the columns above and below, the rows beside),
@@ -416,6 +423,7 @@ static void draw_grid(const maff_t *m, const place_t *p) {
         int across = e < 2;                       /* (top and bottom run across) */
         float ex0 = e == 3 ? x1 : x0, ey0 = e == 1 ? y1 : y0, ex1 = e == 2 ? x0 : x1, ey1 = e == 0 ? y0 : y1;
         float uv0[2], uv1[2]; uv_at(m, p, ex0, ey0, uv0); uv_at(m, p, ex1, ey1, uv1);
+        if (sq) { grid_uv(uv0); grid_uv(uv1); }
         int axis = fabsf(uv1[0] - uv0[0]) >= fabsf(uv1[1] - uv0[1]) ? 0 : 1;   /* (0: the columns, A-O; 1: the rows, 1-15) */
         float a0 = across ? ex0 : ey0, a1 = across ? ex1 : ey1, t0 = uv0[axis], t1 = uv1[axis];
         if (fabsf(t1 - t0) < 1e-6f) continue;
@@ -512,7 +520,7 @@ static void draw_after(void) {
         draw_points(&g_hr.m, &b);
         g_dot_k = kd; g_dot_ol = ko; g_arrow_k = ka; g_pts_k = kp;
         draw_track(&g_hr.m, &b, 0); draw_track(&g_hr.m, &b, 1); draw_target(&g_hr.m, &b, 0); draw_target(&g_hr.m, &b, 1);
-        if (g_big.grid && (g_hr.f != &g_efr || g_gm_drawn)) draw_grid(&g_hr.m, &b);   /* (the grid alone: no squares to name; the game's map: its own, its texture its picture) */
+        if ((g_big.grid & 1) && (g_hr.f != &g_efr || g_gm_drawn || ((g_big.grid & 2) && g_ef_map))) draw_grid(&g_hr.m, &b);   /* (the grid alone: no squares to name; the game's map: its own, its texture its picture) */
         g_map_alpha = -1; g_marks_alpha = 1;
     }
     g_okx = g_oky = 1; g_alpha = a;

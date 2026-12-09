@@ -1,0 +1,3 @@
+- In a zone whose map you don't hold, the grid is now that map's own squares, the ones the game names (A-O, 1-15), instead of squares of 20 yalms.
+- The big map's band of squares shows round that grid too (`big_grid_nomap`, on by default; "Where you lack the map" in the settings window).
+- For contributors: `dll/replay.exe` takes `squares=<a>,<b>,<c>,<d>` to draw the grid as a map's squares.

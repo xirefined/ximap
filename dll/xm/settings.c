@@ -56,6 +56,9 @@ static gm_slot_t g_gm_s[2]; static int g_gm_on, g_gm_pic, g_gm_drawn; static flo
 static IDirect3DTexture8 *gm_pick(void);
 /* the empty map's own opacity and my arrow's on it (the map and arrow opacity settings: the plugin applies them to its own) */
 static float g_emp_alpha = 1, g_emp_arrow = 1;
+/* the empty map's grid: u = a x + b, v = c y + d, a line at every whole u and v (20 yalms, EMP_CELL, by default, a line
+ * through 0); g_ef_map: the squares of the game's map for the zone, one you lack (its record's fit: the squares the game names) */
+static float g_ef[4] = { 1 / 20.0f, 0, -1 / 20.0f, 0 }; static int g_ef_map;
 static void gm_release(void); static void gm_upload(void);
 static void game_present(void);             /* (the game's code asked at each Present: install.c) */
 /* the entities on it, as the addon finds them (the plugin draws none): each one's map point (u, v, as the empty map's
