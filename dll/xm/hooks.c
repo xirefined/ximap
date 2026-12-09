@@ -78,8 +78,26 @@ static int covers(const void *v, UINT nv, UINT stride) {
 static HRESULT hk_DrawPrimitiveUP_(int inst, IDirect3DDevice8 *self, D3DPRIMITIVETYPE pt, UINT count, const void *v, UINT stride) {
     PASS(DPUP_t, H_DPUP, self, pt, count, v, stride);
     const void *vcall = v;                       /* (what is passed on: as it reached us) */
-    if (g_self || !g_on) return NEXT(DPUP_t, H_DPUP, self, pt, count, vcall, stride);
+    if (g_self) return NEXT(DPUP_t, H_DPUP, self, pt, count, vcall, stride);
     if (g_rt_ask) { g_rt_ask = 0; game_rt(self); }
+    if (!g_on) {
+        /* off: no map. The plugin's, loaded but not chosen (g_own), stays off the screen as it does while on: from its map's
+         * strip to the scene's end, what it draws on and round its map is dropped (turned off, its map came back at the
+         * plugin's own place, over the chat log). Chosen, it draws its map itself */
+        static float om[4];
+        if (!g_own || !g_rt_bb || !(stride == 28 || stride == 36)) return NEXT(DPUP_t, H_DPUP, self, pt, count, vcall, stride);
+        UINT n0 = pt == D3DPT_TRIANGLESTRIP || pt == D3DPT_TRIANGLEFAN ? count + 2 : pt == D3DPT_TRIANGLELIST ? count * 3 : 0;
+        if (!n0) return NEXT(DPUP_t, H_DPUP, self, pt, count, vcall, stride);
+        float x0, y0, x1, y1; bbox(v, n0, stride, 1, &x0, &y0, &x1, &y1);
+        if (!g_plugin && pt == D3DPT_TRIANGLESTRIP && count == 2 && stride == 36) {
+            IDirect3DBaseTexture8 *t1 = NULL;
+            g_self++; IDirect3DDevice8_GetTexture(self, 1, &t1); g_self--;
+            if (t1) { IDirect3DBaseTexture8_Release(t1); g_plugin = 1; om[0] = x0; om[1] = y0; om[2] = x1; om[3] = y1; }
+        }
+        const float m = 24;
+        if (g_plugin && x0 >= om[0] - m && y0 >= om[1] - m && x1 <= om[2] + m && y1 <= om[3] + m) return D3D_OK;
+        return NEXT(DPUP_t, H_DPUP, self, pt, count, vcall, stride);
+    }
     UINT nv = pt == D3DPT_TRIANGLESTRIP || pt == D3DPT_TRIANGLEFAN ? count + 2 : pt == D3DPT_TRIANGLELIST ? count * 3 : 0;
     /* a hook above ours (xihdui) drawing the game's canvas larger has scaled the game's draws to it: what we read of them
      * (its windows, its compass and the line under it) is read in the game's own units, as the game drew them */

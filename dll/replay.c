@@ -27,6 +27,7 @@
  *            map, me at x, y yalms facing that many degrees from east, clockwise; turn: the map turned with me),
  *            edot=<x>,<y>,<kind> (an entity on it: yalms, 0 monster, 1 NPC, 2 player),
  *            squares=<a>,<b>,<c>,<d> (its grid the squares of a map you lack: u = a x + b, v = c y + d in squares),
+ *            off (ximap turned off), own (the plugin loaded, its map not chosen: ximap draws the game's),
  *            cover=<x0>,<y0>,<x1>,<y1> (a game's window there, canvas texels: over the compass's place, the map not shown)
  * The frame is played three times (the map is held from one frame and drawn in the next); the third is saved. A line
  * "LAYOUT window ... map ... buttons ..." reports where things went (tests\test_layout.py reads it). */
@@ -255,7 +256,11 @@ int main(int argc, char **argv) {
             if (!strcmp(k, "alpha")) alpha = (float)atof(v);
             if (!strcmp(k, "title")) snprintf(title, sizeof title, "%s", strcmp(v, "-") ? v : "");
         }
-        config(1, pad, alpha, title);
+        int off = 0, own = 0;                     /* off: ximap turned off (/xm off); own: the plugin loaded, its map not chosen */
+        for (int a = 4; a < argc; a++) { if (!strcmp(argv[a], "off")) off = 1; if (!strcmp(argv[a], "own")) own = 1; }
+        void (*ownf)(int) = (void *)GetProcAddress(m, "xm_own");
+        if (ownf) ownf(own);
+        config(!off, pad, alpha, title);
         void (*layout)(float, float, float) = (void *)GetProcAddress(m, "xm_layout");
         void (*style)(float, DWORD, float, float) = (void *)GetProcAddress(m, "xm_style");
         float lx = 0, ly = 0, ls = 0, lh = 0, rad = 0, bw = 1, vig = 0; DWORD bc = 0;

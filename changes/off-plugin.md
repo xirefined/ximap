@@ -1,0 +1,2 @@
+- `/xm off` with the Minimap plugin loaded (its map not chosen) leaves no map, as it says: the plugin's map no longer comes back at its own place, over the chat log, and the game's compass shows as it does without ximap.
+- For contributors: `dll/replay.exe` takes `off` (ximap turned off) and `own` (the plugin loaded, its map not chosen).
