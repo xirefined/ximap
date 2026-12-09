@@ -1,0 +1,1 @@
+- Past the game's map's edge the window is black, not the edge's colours stretched out to the window's side.
