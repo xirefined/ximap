@@ -80,9 +80,12 @@ static const frame_t *empty_frame(void) {
         states_t keep; states_get(&keep);
         ui_states(0);
         IDirect3DDevice8_SetTexture(d, 0, (IDirect3DBaseTexture8 *)(gt ? gt : g_gtex)); IDirect3DDevice8_SetTexture(d, 1, NULL);
-        DWORD ad = gt ? D3DTADDRESS_CLAMP : D3DTADDRESS_WRAP;   /* (the game's map: its edge, not repeated) */
+        /* (the game's map: black past its edge, not repeated, and not its edge's texels stretched out to the window's; the
+         * grid repeated) */
+        DWORD ad = gt ? D3DTADDRESS_BORDER : D3DTADDRESS_WRAP;
         IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_ADDRESSU, ad);
         IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_ADDRESSV, ad);
+        if (gt) IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_BORDERCOLOR, 0xFF000000);
         IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_COLOROP, D3DTOP_MODULATE);
         IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_ALPHAOP, D3DTOP_MODULATE);
         IDirect3DDevice8_SetTextureStageState(d, 0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
