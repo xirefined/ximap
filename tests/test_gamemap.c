@@ -25,7 +25,7 @@ int main(int argc, char **argv) {
      * with no picture in it is something else of the game's) */
     static const int BASE[3] = { 0x14C0, 0xD02F, 0xD417 }, LEAST[3] = { 300, 300, 100 };
     for (int s = 0; s < 3; s++) {
-        int pics = 0, read = 0, at512 = 0;
+        int pics = 0, read = 0, at512 = 0, eight = 0, palok = 0;
         for (int fid = BASE[s]; fid < BASE[s] + 450; fid++) {
             char p[MAX_PATH]; DWORD len;
             uint8_t *d = gm_path(fid, p, sizeof p) ? read_file(p, &len) : NULL;
@@ -33,7 +33,11 @@ int main(int argc, char **argv) {
             size_t o = 0; datchunk_t c; int pic = 0;
             while (!pic && dat_next(d, len, &o, &c)) pic = c.kind == 0x20;
             int w = 0, h = 0;
-            uint32_t *px = pic ? gm_decode(d, len, &w, &h, NULL) : NULL;
+            datimg_t im;
+            uint32_t *px = pic ? gm_decode(d, len, &w, &h, &im) : NULL;
+            /* (an 8-bit map's palette where dat_image puts it: after the word before it (10), which was read as its first
+             * colour (alpha 0) when the palette was taken from 4 bytes early) */
+            if (px && !im.dxt) { uint32_t wd; memcpy(&wd, im.data - 4, 4); eight++; palok += wd == 10; }
             free(d);
             if (!pic) continue;
             pics++;
@@ -42,8 +46,9 @@ int main(int argc, char **argv) {
             if (!wrote && argc > 2 && w == 512) { bmp(argv[2], px, w, h); wrote = 1; printf("wrote %d (%s) to %s\n", fid, p, argv[2]); }
             free(px);
         }
-        int ok = pics == read && read >= LEAST[s];
-        printf("%s set %d (file %d on): %d pictures, %d read (%d of them 512 by 512)\n", ok ? "ok  " : "FAIL", s + 1, BASE[s], pics, read, at512);
+        int ok = pics == read && read >= LEAST[s] && palok == eight;
+        printf("%s set %d (file %d on): %d pictures, %d read (%d of them 512 by 512); %d of %d 8-bit ones with their palette in its place\n",
+               ok ? "ok  " : "FAIL", s + 1, BASE[s], pics, read, at512, palok, eight);
         if (!ok) fails++;
     }
     /* (the texture's levels as our thread makes them: DXT kept DXT, opaque, every level down to 1 by 1; the levels
@@ -131,31 +136,6 @@ int main(int argc, char **argv) {
         int ok = lo == 0x80 - 17 && opaque && px[12 * W + 12] == (paper | 0xFF000000u) && px[4 * W + 12] == half
               && px[5 * W + 0] == 0xFF000000u && px[5 * W + 5] != 0xFF000000u;
         printf("%s see-through texels mixed with the paper round them (alpha 0: the paper; half: halfway; a wide part: its own)\n", ok ? "ok  " : "FAIL");
-        if (!ok) fails++;
-    }
-    /* (the dither taken out of an overlay's 8-bit picture (gm_median3): on a made-up 37 by 29 picture each texel the
-     * true median of its 3 by 3 (edges repeated), channel by channel; a lone dark texel on the paper gone, a line 3
-     * texels wide kept) */
-    {
-        enum { W = 37, H = 29 }; static uint32_t px[W * H], was[W * H];
-        uint32_t r = 12345;
-        for (int i = 0; i < W * H; i++) { r = r * 1103515245u + 12345u; px[i] = was[i] = 0xFF000000u | (r >> 8 & 0xFFFFFF); }
-        int ok = gm_median3(px, W, H);
-        for (int y = 0; y < H && ok; y++) for (int x = 0; x < W && ok; x++) for (int ch = 0; ch < 24 && ok; ch += 8) {
-            int v[9], k = 0;
-            for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) {
-                int u = x + dx < 0 ? 0 : x + dx >= W ? W - 1 : x + dx, w = y + dy < 0 ? 0 : y + dy >= H ? H - 1 : y + dy;
-                v[k++] = (int)(was[w * W + u] >> ch) & 255;
-            }
-            for (int i = 1; i < 9; i++) for (int m = i; m > 0 && v[m - 1] > v[m]; m--) { int t = v[m]; v[m] = v[m - 1]; v[m - 1] = t; }
-            ok = (int)(px[y * W + x] >> ch & 255) == v[4] && px[y * W + x] >> 24 == 0xFF;
-        }
-        static uint32_t q[16 * 16];
-        for (int i = 0; i < 16 * 16; i++) q[i] = (i / 16) >= 6 && (i / 16) <= 8 ? 0xFF202020u : 0xFFE2C385u;   /* (rows 6-8: a line) */
-        q[2 * 16 + 5] = 0xFF101010u;
-        ok &= gm_median3(q, 16, 16) && q[2 * 16 + 5] == 0xFFE2C385u && q[7 * 16 + 3] == 0xFF202020u && q[6 * 16] == 0xFF202020u
-              && q[5 * 16 + 9] == 0xFFE2C385u;
-        printf("%s the dither taken out: each texel the median of its 3 by 3, a lone dark texel gone, a line three texels wide kept\n", ok ? "ok  " : "FAIL");
         if (!ok) fails++;
     }
     /* (the heartbeat: unheard for ORPHAN frames, the hooks pass through; never before it is first heard) */

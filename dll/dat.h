@@ -71,7 +71,12 @@ static int dat_image(const datchunk_t *c, datimg_t *im) {
     if ((q[0] == '1' || q[0] == '3') && !memcmp(q + 1, "TXD", 3)) {   /* ("DXTn" reversed) */
         im->dxt = q[0] - '0'; memcpy(&im->stated, q + 4, 4);
         im->data = q + 12; im->need = (size_t)(w / 4) * (ah / 4) * (im->dxt == 1 ? 8 : 16);
-    } else if (bpp == 8) { im->dxt = 0; im->stated = 0; im->data = q; im->need = 1024 + (size_t)w * ah; }
+    } else if (bpp == 8) {
+        /* (a palette and the pixels; a picture of flag 0xB1 (every map's, the game's and Remapster's) has a word (10) before
+         * its palette. Read from 4 bytes early, every texel took a neighbouring entry's colour: noise on Remapster's maps,
+         * whose palettes are in no order, and hardly any on the game's own, whose neighbouring entries are alike) */
+        im->dxt = 0; im->stated = 0; im->data = q + (p[0] == 0xB1 ? 4 : 0); im->need = 1024 + (size_t)w * ah;
+    }
     else return 0;
     return im->data + im->need <= p + c->n;
 }
