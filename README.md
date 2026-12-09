@@ -169,7 +169,6 @@ FFXIDB draws range rings and a line to your target, which ximap doesn't.
 | **"Unloaded. A small part stays ..."** after unloading ximap | Nothing to do. An addon loaded after ximap still holds a small part of it, which does no work. |
 | A grid instead of the map | You don't hold that zone's map, so the map screen has none either. If the map screen has one, `/xm status` says why, and `/xm status all` names the map's file. |
 | No home points or survival guides | Open the game's map screen once (Commands > Map). They show from then on. |
-| On Ashita, no cursor over your target, or over the wrong one | Update Ashita. Copies from before 11 November 2026 read the target from the wrong place after that month's game update. |
 
 To report a problem, type `/xm report` and open a [new issue](https://github.com/xirefined/ximap/issues/new/choose).
 On Ashita the report is on your clipboard, so paste it in. On Windower, attach `addons\ximap\report.txt`. The report
