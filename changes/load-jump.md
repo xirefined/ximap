@@ -1,0 +1,1 @@
+- Replacing the compass, the map no longer shows for a moment at its own place (the right side by default) as you log in, then jumps to the compass: it waits for the compass.

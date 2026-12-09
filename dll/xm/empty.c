@@ -247,6 +247,9 @@ static void draw_ours_(void) {
             if (i < 0 && !(g_cover[2] > g_cover[0])) continue;
             if (w[0] < X1 - 2 && w[2] > X0 + 2 && w[1] < Y1 - 2 && w[3] > Y0 + 2) { g_alpha = 0; covered = 1; break; }
         }
+    } else if (g_replace) {                      /* (replacing the compass, none seen since loading: not shown till it is,
+        * rather than at the place set (the right side by default) first, then jumping to the compass's) */
+        g_alpha = 0; covered = 1;
     } else if (g_cw > 0 && g_ch > 0) {           /* (where it was set: kept inside the interface, whole (a place saved at
         * another UI scale, or the window grown by its rows, put it partly off its right edge); the title's letters
         * reach above its top) */
