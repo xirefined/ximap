@@ -83,6 +83,7 @@ cdef.text = [[
     void xm_empty(int on, float x, float y, float heading, int turn);
     void xm_empty_dots(int n, const float* uv, const int* kind, float am, float an, float ap);
     void xm_empty_alpha(float a, float arrow);
+    void xm_empty_fit(int map, float a, float b, float c, float d);
     int xm_gm_player(double* out, int n);
     int xm_gm_load(const char* ffxi, int fid);
     void xm_gm(int on, float u, float v, float k, int fid);

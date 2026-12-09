@@ -338,6 +338,8 @@ local function tab_big(env, s)
     ch, v = check('Shown##xm_biggrid', s.big_grid ~= false, "A band round the big map split at the map's squares, each with its letter (A to O) or number (1 to 15), so you can read a place's square at a glance. Turned, the squares lean as the map's lines do.");
     if (ch) then s.big_grid = v; env.save(); end
     if (s.big_grid ~= false) then
+        ch, v = check("Where you lack the map##xm_biggridnomap", s.big_grid_nomap ~= false, "In a zone whose map you don't have, the band round the grid too: the grid is then the game's own squares for the zone, so their letters and numbers are the ones the game names.");
+        if (ch) then s.big_grid_nomap = v; env.save(); end
         local bl = radios('xm_bigband_', s.big_band or 'parchment', { { 'parchment', 'Parchment' }, { 'dark', 'Dark' } },
             "The band's colours: the map's own parchment, or dark as the game's windows.");
         if (bl ~= nil) then s.big_band = bl; env.save(); end

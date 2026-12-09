@@ -12,7 +12,7 @@ version
 - **A real game window.** The map sits in the window type you chose in the game's config, with its background,
   silver lines and title letters.
 - **The game's maps.** The same maps as the game's map screen, for the maps you hold, and a plain grid where you hold
-  none. With Remapster installed (a fan redraw of the game's maps, loaded through Pivot on Ashita or XIPivot on
+  none. Where the zone has a map you don't hold, the grid is that map's own squares, the ones the game names (A-O, 1-15). With Remapster installed (a fan redraw of the game's maps, loaded through Pivot on Ashita or XIPivot on
   Windower), ximap shows its sharper maps.
 - **Out of the way when it should be.** Menus and game windows open over the map. It can hide in menus, fights,
   cutscenes and more, as you choose, and it remembers your zoom in each zone.
@@ -23,7 +23,7 @@ version
 - **Your target and Wide Scan.** Your target gets the cursor the game shows over it, and Wide Scan's tracking arrow
   shows too. When either is off the map, it waits on the map's edge.
 - **Zoom and a big map.** Zoom buttons with the game's click, compass letters, and a big map with its grid squares
-  (A-O, 1-15) for a quick look.
+  (A-O, 1-15) for a quick look, also round the grid of a map you don't hold.
 - **Your marker on the game's map screen**, moving while the screen is open.
 - **HD with [xihdui](https://github.com/xirefined/xihdui)**, like the rest of the interface.
 

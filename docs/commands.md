@@ -110,6 +110,7 @@ The settings, their defaults, and what each takes (`/xm list` shows them all wit
 | `shift_drag` | off | the map moved by Shift + drag with the settings window closed |
 | `big_opacity`, `big_turn`, `big_vignette` | 0.85, `north`, 0 | the big map (`/xm big`): its opacity (0.1 to 1), `north` up or turned with the `camera`, its vignette |
 | `big_grid`, `big_band`, `big_band_border` | on, `parchment`, on | the squares (A-O, 1-15) in a band round it, the band's look (`parchment` or `dark`), its border |
+| `big_grid_nomap` | on | the band round the grid too, in a zone whose map you don't have (the grid is then the game's squares for the zone) |
 | `big_dot_size`, `big_dot_outline`, `big_arrow_size`, `big_points_size` | 1 | its dots, their outline, its arrow and its map points' size |
 | `big_bind`, `big_key`, `big_pad` | on, 0, 4 | (Ashita) opened and closed by a key (a virtual-key code; 0: none) or a controller button (XInput's; 4: Start; -1: none) |
 
