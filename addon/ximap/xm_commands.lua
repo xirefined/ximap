@@ -22,7 +22,7 @@ function commands.run(e, x)
     local function help()
         say(H.no_window and ('%s status | report | on | off | big | size <n> | zoom <n> | in | out | list'):format(H.cmd)
             or ('%s: settings. %s status | report | on | off | big | size <n> | zoom <n> | in | out'):format(H.cmd, H.cmd));
-        say(("Every command: the README's Commands. Every setting: %s list."):format(H.cmd));
+        say(("Every setting: %s list. Every command is in the README's Commands."):format(H.cmd));
     end
     if (update.command({ c, v and v:lower() }, say)) then return; end   -- (/xm update [on | off | now])
     -- (the settings a command sets, each said back once set; a value it does not take says what it takes, nothing set)
@@ -42,10 +42,10 @@ function commands.run(e, x)
                     target = { 'target_mark', "The current target's cursor on the maps" },
                     follow = { 'map_follow', "Your marker on the game's map screen" }, time = { 'label_time', 'The time' },
                     place = { 'label_place', 'The place' }, moon = { 'label_moon', "The moon's phase" } };
-    if (c == '' and H.no_window) then say(('No settings window on Windower. Type %s help for commands.'):format(H.cmd));
+    if (c == '' and H.no_window) then for _, l in ipairs(status_lines(false)) do say(l); end   -- (no settings window: the status)
     elseif (c == '') then ui.open[1] = not ui.open[1];
     elseif (c == 'status') then   -- (the build and at most 5 short lines; all: every line for a diagnosis too)
-        if (v ~= nil and v ~= 'all') then takes('/xm status takes nothing, or all.'); return; end
+        if (v ~= nil and v ~= 'all') then takes('/xm status takes all, or nothing.'); return; end
         for _, l in ipairs(status_lines(v == 'all')) do say(l); end
     elseif (c == 'report') then
         local lines = status_lines(true);

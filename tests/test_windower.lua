@@ -129,21 +129,21 @@ check('//xm zoom 2', cmd('zoom', '2'):find('2.00', 1, true) ~= nil)
 check("... what a command takes, said with Windower's //xm", cmd('zoom', 'x'):find('//xm zoom takes', 1, true) ~= nil, chat[#chat])
 check('... an unknown one: the main commands with //xm in a line, then where the rest are; no update check offered', (function ()
     cmd('nope'); local m = table.concat(chat, '\n')
-    return #chat == 2 and chat[1]:find('^%[ximap%] //xm status | report') ~= nil and chat[2] == "[ximap] Every command: the README's Commands. Every setting: //xm list."
+    return #chat == 2 and chat[1]:find('^%[ximap%] //xm status | report') ~= nil and chat[2] == "[ximap] Every setting: //xm list. Every command is in the README's Commands."
         and not m:find('update', 1, true) and not m:find('[^/]/xm ') end)(), table.concat(chat, ' | '))
-check('//xm alone: there is no settings window on Windower, said so', cmd():find('No settings window', 1, true) ~= nil, chat[#chat])
+check('//xm alone: no settings window on Windower, so the status', (function () cmd(); return #chat >= 2 and chat[1]:find('^%[ximap%] .+, loaded at %d%d:%d%d%.$') ~= nil end)(), table.concat(chat, ' | '))
 check('//xm dots monsters ff8000 0.5', cmd('dots', 'monsters', 'ff8000', '0.5'):find('FF8000', 1, true) ~= nil)
 check('//xm status: the build line and at most 5 more, each "[ximap] "', (function () cmd('status')
     for _, l in ipairs(chat) do if (l:sub(1, 8) ~= '[ximap] ') then return false end end
-    return #chat >= 2 and #chat <= 6 and chat[1]:find('^%[ximap%] ximap .+ running, loaded at') ~= nil end)(), table.concat(chat, ' | '))
+    return #chat >= 2 and #chat <= 6 and chat[1]:find('^%[ximap%] .+, loaded at %d%d:%d%d%.$') ~= nil end)(), table.concat(chat, ' | '))
 check("... the game's sound off in its config (the registry's 0007): said, and the buttons make none", table.concat(chat, ' '):find("sound is off", 1, true) ~= nil)
 check('//xm status all: every line too (the Window Effect, the map upload)', (function () cmd('status', 'all'); local m = table.concat(chat, ' ')
-    return #chat > 8 and m:find('Window Effect length', 1, true) ~= nil and m:find('No map picture made into its texture yet', 1, true) ~= nil end)(), #chat)
+    return #chat > 8 and m:find('window effect: ', 1, true) ~= nil and m:find('map textures: none made yet', 1, true) ~= nil end)(), #chat)
 -- the report holds no path: the game's folder in a status line (its window pieces unread here), a caught error's file
 check('//xm report: report.txt written', cmd('report'):find('report.txt', 1, true) ~= nil)
 local rf = io.open(dir .. '\\report.txt', 'r'); local rep = rf and rf:read('*a') or ''; if rf then rf:close() end
-check("... with /xm status all's lines, and no path (the game's folder cut to its last part)", rep:find('Window Effect length', 1, true) ~= nil
-    and rep:find('John', 1, true) == nil and rep:find('in ROM (window pieces', 1, true) ~= nil, rep)
+check("... with /xm status all's lines, and no path (the game's folder cut to its last part)", rep:find('window effect: ', 1, true) ~= nil
+    and rep:find('John', 1, true) == nil and rep:find(', from ROM', 1, true) ~= nil, rep)
 local scrub = require('xm_host_windower').scrub
 for _, c in ipairs({
     { [[...ers\John Smith\Windower\addons\ximap\xm_app.lua:51: boom]], 'xm_app.lua:51: boom' },   -- (Lua 5.1's cut-down path)

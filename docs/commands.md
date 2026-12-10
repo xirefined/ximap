@@ -23,7 +23,7 @@ cycle, and Start opens the big map.
 
 | Command | What it does |
 |---|---|
-| `/xm` | Open or close the settings window (Ashita) |
+| `/xm` | Open or close the settings window (Ashita). On Windower, `//xm` alone gives the status, as `//xm status` |
 | `/xm status` | What ximap is doing, in a few lines: on or off, the map here, and what isn't working and why |
 | `/xm status all` | The same, then every detail for a bug report or a diagnosis: the map's pictures' upload times, the game's frame orders, the Window Effect, the buttons' sounds, why the map last hid. `/xm report` has these too |
 | `/xm report` | A bug report (versions, your graphics setup, ximap's state and settings; no paths or names): on Ashita copied to the clipboard and saved to report.txt, on Windower saved to `addons\ximap\report.txt` |

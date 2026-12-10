@@ -45,8 +45,8 @@ yet: 16:10 and 32:9, full screen at other shapes, Linux or Wine, and the Japanes
 3. Add `/addon load ximap` to your Ashita script, so it loads every time. That's the `.txt` file in Ashita's `scripts`
    folder that your launcher profile runs (often `default.txt`). If the game is already running, also type
    `/addon load ximap`.
-4. Check it works: `/xm status` says **"ximap <version> running"** and which map it draws. If it says nothing, or
-   **"ximap is not running."**, see [Troubleshooting](#troubleshooting).
+4. Check it works: `/xm status` says **"<version>, loaded at <time>."** and which map it draws. If it says nothing, or
+   **"Not running."**, see [Troubleshooting](#troubleshooting).
 
 If you use the minimapcontrol addon, take its line out of your Ashita script. ximap does what it did, and takes its
 settings the first time it loads. The Minimap plugin isn't needed. Keep it only if you want its map in ximap's window:
@@ -58,8 +58,8 @@ settings the first time it loads. The Minimap plugin isn't needed. Keep it only 
 2. Extract it into your Windower folder, the one with `Windower.exe` in it. The files land in `addons\ximap`.
 3. Add `lua load ximap` to `Windower\scripts\init.txt`, so it loads every time. If the game is already running, also
    type `//lua load ximap`.
-4. Check it works: `//xm status` says **"ximap <version> running"** and which map it draws. If it says nothing, or
-   **"ximap is not running."**, see [Troubleshooting](#troubleshooting).
+4. Check it works: `//xm status` says **"<version>, loaded at <time>."** and which map it draws. If it says nothing, or
+   **"Not running."**, see [Troubleshooting](#troubleshooting).
 
 ## Update
 
@@ -77,7 +77,7 @@ Type `/ximap` or `/xm` on Ashita, `//ximap` or `//xm` on Windower.
 
 | Command | What it does |
 |---|---|
-| `/xm` | Opens or closes the settings window. Hover over a setting to see what it does. Ashita only |
+| `/xm` | Opens or closes the settings window. Hover over a setting to see what it does. On Windower, `//xm` alone gives the status |
 | `/xm compass replace` / `keep` | Puts the map in the compass's place, or keeps the compass |
 | `/xm big` | Opens or closes the big map. On Ashita, the controller's Start button does too |
 | `/xm zoom <n>` / `in` / `out` | Sets the zoom in this zone. The mouse wheel over the map zooms too |

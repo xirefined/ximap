@@ -494,17 +494,24 @@ replace_snap = function () return motion() ~= 'fade'; end
 local function game_sound() return H.game_sound(); end
 
 local hidden = {};                               -- (the last time it went: since, why, how long, when it came back)
+-- a number as the status writes it: to its places, no trailing zeros (2, 1.5, 0.0625)
+local function num(x, places)
+    local t = ('%.' .. (places or 1) .. 'f'):format(x);
+    return t:find('.', 1, true) and (t:gsub('0+$', ''):gsub('%.$', '')) or t;
+end
 -- (the DLL's profile read: [5] to [7], the game's map's pictures made into textures since loaded, each over a few frames:
 -- the longest of those frames, and the last picture's longest; [8] to [10] the longest frame's parts)
-local function uploads(o)
-    if (o[5] <= 0) then return 'No map picture made into its texture yet.'; end
-    return ('The game\'s map\'s pictures made into textures since loaded: %d, the longest %.1f ms, the last %.1f ms (the longest frame of it; each goes in over a few frames). The longest: making the texture %.1f ms, copying %.1f ms, swapping it in %.1f ms.'):format(o[5], o[6] / 1000, o[7] / 1000, o[8] / 1000, o[9] / 1000, o[10] / 1000);
+local function uploads(out, o)
+    if (o[5] <= 0) then out[#out + 1] = 'map textures: none made yet'; return; end
+    out[#out + 1] = ('map textures: %d made since loaded, longest frame %s ms, last %s ms'):format(o[5], num(o[6] / 1000), num(o[7] / 1000));
+    out[#out + 1] = ('longest frame: making the texture %s ms, copying %s ms, swapping it in %s ms'):format(num(o[8] / 1000), num(o[9] / 1000), num(o[10] / 1000));
 end
 -- what /xm status says after its build line: at most 5 short lines a player needs (on or off, the map here, what isn't
--- working and why), one fact a line
+-- working and why), one fact a line; a hint only when something is off or wrong
 local function short_lines(out)
     if (not s.on) then
-        out[#out + 1] = (use_plugin() and 'Off: the Minimap plugin draws its map itself. Type %s on to switch it on.' or 'Off: no map. Type %s on to switch it on.'):format(H.cmd);
+        out[#out + 1] = ('Off. Type %s on to switch it on.'):format(H.cmd);
+        if (use_plugin()) then out[#out + 1] = "Map: the Minimap plugin's."; end   -- (off, the plugin draws its map itself)
         return;
     end
     local g, f = gamemap.cur, gamemap.failed;
@@ -512,100 +519,103 @@ local function short_lines(out)
     out[#out + 1] = st.map and "Map: the Minimap plugin's."
         or (st.empty and g ~= nil) and "Map: the game's own."
         or gamemap.state == 'loading' and 'Map: being read.'
-        or not st.empty and (use_plugin() and 'Map: none from the Minimap plugin yet; it may be hidden, loading or off.' or 'Map: not shown here yet.')
-        or s.game_map == false and "Map: a grid, as the game's own map is off."
-        or (f ~= nil and f.why == -2) and "Map: a grid for now, as the game's map couldn't be read; ximap tries again every 10 s."
-        or f ~= nil and "Map: a grid, as the game's map here is a picture ximap can't read."
-        or "Map: a grid, as you don't hold this zone's map or it has none.";
+        or not st.empty and (use_plugin() and 'Map: none from the Minimap plugin yet. It may be hidden, loading or off.' or 'Map: not shown here yet.')
+        or s.game_map == false and ("Map: a grid. The game's map is off. Type %s gamemap on to switch it on."):format(H.cmd)
+        or (f ~= nil and f.why == -2) and "Map: a grid for now. The game's map couldn't be read. Retried every 10 s."
+        or f ~= nil and "Map: a grid. This zone's map is a picture ximap can't read."
+        or "Map: a grid. You don't have this zone's map, or it has none.";
     if (st.dat ~= 0xffffffff or bit.band(st.sheets or 0, 0xfff) ~= 0xfff) then
-        out[#out + 1] = "Window: not drawn, as some of its pieces couldn't be read from the game's files.";
+        out[#out + 1] = "Window: not drawn. Some of its pieces couldn't be read from the game's files.";
     end
-    if (hidden.since ~= nil) then out[#out + 1] = ('Hidden now: %s.'):format(hidden.short or 'by its rules'); end
-    if (not game_sound()) then out[#out + 1] = "Button sounds: none, as the game's sound is off in its config."; end
+    if (hidden.since ~= nil) then out[#out + 1] = ('Hidden: %s.'):format(hidden.short or 'by its rules'); end
+    if (not game_sound()) then out[#out + 1] = "Button sounds: off. The game's sound is off in its config."; end
 end
 -- the status: the build line and the short lines; all (/xm status all, and the report): then every line for a diagnosis,
--- in the words the maintainer's tests read (the map upload timings, fresh hooks, the frame orders, the Window Effect)
+-- each a lowercase "label: values" (the map upload timings, fresh hooks, the frame orders, the Window Effect)
 local function status_lines(all)
     local out = {};
-    if (lib == nil) then return { 'ximap is not running.', all and st.failed or nil }; end
+    if (lib == nil) then return { 'Not running. The message from when it loaded says why.', all and st.failed or nil }; end
     -- (the build running, and since when: a screenshot or video checked against a change is of the build that has it)
-    out[#out + 1] = ('ximap %s running, loaded at %s.'):format(H.version, st.loaded_at or '?');
+    out[#out + 1] = ('%s, loaded at %s.'):format(H.version, st.loaded_at or '?');
     short_lines(out);
     if (not all) then return out; end
     if (not use_plugin()) then
-        out[#out + 1] = plugin.loaded() and "ximap draws the game's own maps (those you hold); the Minimap plugin is loaded, not used (/xm set map_source plugin: its map)."
-            or "ximap draws the game's own maps (those you hold).";
+        out[#out + 1] = plugin.loaded() and "map source: the game's own maps you hold, the Minimap plugin loaded but not used"
+            or "map source: the game's own maps you hold";
     end
     if (st.dat ~= 0xffffffff or bit.band(st.sheets or 0, 0xfff) ~= 0xfff) then   -- (the window's sheets; the points' icons are extra)
-        out[#out + 1] = ('Some of the game\'s window pieces could not be read from its files in %s\\ROM (window pieces %08x, sheets %x): the window is not drawn without them.'):format(st.ffxi or '?', st.dat or 0, st.sheets or 0);
+        -- (the short line above says the window isn't drawn; the game's folder last: the report cuts a path to its last part, or <path>)
+        out[#out + 1] = ('window pieces: %08x, sheets %x, from %s\\ROM'):format(st.dat or 0, st.sheets or 0, st.ffxi or '?');
     end
-    out[#out + 1] = st.map and ('The map is in the game\'s interface (%dx%d interface units, %d x %d on screen).'):format(st.cw, st.ch, st.bw, st.bh)
-        or st.empty and not use_plugin() and "ximap's own map: the game's where you hold it, else a grid."
-        or st.empty and 'No map from the plugin here (you have not found this zone\'s map, or it has none): an empty map in its place.'
-        or 'No map drawn by the plugin yet (hidden, loading, or the plugin is off).';
-    if (st.map) then out[#out + 1] = ('The plugin\'s map: %.4f of its picture across at zoom 1.'):format(lib.xm_zoom_c()); end
+    out[#out + 1] = st.map and ("map: in the game's interface, %dx%d interface units, %d x %d on screen"):format(st.cw, st.ch, st.bw, st.bh)
+        or st.empty and not use_plugin() and "map: ximap's own, the game's where you hold it, else a grid"
+        or st.empty and "map: none from the plugin here, an empty map instead (this zone's map not found, or none)"
+        or 'map: none drawn by the plugin yet (hidden, loading, or the plugin is off)';
+    if (st.map) then out[#out + 1] = ("plugin's map: %s of its picture across at zoom 1"):format(num(lib.xm_zoom_c(), 4)); end
     local g = gamemap.cur;
     if (st.empty and g ~= nil) then
-        out[#out + 1] = ('The game\'s own map drawn: zone %d map %d (scale %d, offsets %d, %d; file %d), you at %d, %d (%s).'):format(
-            g.zone, g.map, g.scale, g.offx, g.offy, g.file, g.px, g.py, gamemap.square(g.px, g.py) or '?');
+        out[#out + 1] = ("game's map: zone %d, map %d, scale %d, offsets %d, %d, file %d"):format(g.zone, g.map, g.scale, g.offx, g.offy, g.file);
+        out[#out + 1] = ('you: at %d, %d, square %s'):format(g.px, g.py, gamemap.square(g.px, g.py) or '?');
     elseif (st.empty) then
         local f = gamemap.failed;
-        out[#out + 1] = s.game_map == false and 'The game\'s own map: off.'
-            or (f ~= nil and f.why == -2) and ('The game\'s map for this zone could not be read now (file %d: the file locked, or the memory for it not had): the grid instead, and it is tried again every 10 seconds.'):format(f.file)
-            or f ~= nil and ('The game\'s map for this zone could not be read: file %d is not a picture ximap reads (or not there): the grid instead.'):format(f.file)
-            or 'The game\'s own map: none here, or you do not hold it: the grid instead.';
+        out[#out + 1] = s.game_map == false and "game's map: off"
+            or (f ~= nil and f.why == -2) and ("game's map: file %d unread now (locked, or no memory for it), the grid instead, tried every 10 s"):format(f.file)
+            or f ~= nil and ("game's map: file %d not a picture ximap reads (or not there), the grid instead"):format(f.file)
+            or "game's map: none here, or you don't hold it, the grid instead";
     end
     if (st.empty and gamemap.state == 'loading') then
-        out[#out + 1] = ('The game\'s map\'s picture for where you are is being read (%.1f s).'):format(os.clock() - (gamemap.loading_since or os.clock()));
+        out[#out + 1] = ("game's map picture: being read, %s s"):format(num(os.clock() - (gamemap.loading_since or os.clock())));
     end
-    if (B.prof ~= nil) then lib.xm_prof_read(B.prof, 11); out[#out + 1] = uploads(B.prof); end
+    if (B.prof ~= nil) then lib.xm_prof_read(B.prof, 11); uploads(out, B.prof); end
     local okf, fresh = pcall(function () return lib.xm_render_fresh(); end);
     if (okf and fresh ~= nil and fresh > 0) then
-        out[#out + 1] = ('Calls made on the drawing thread: %d needed a fresh hook (one was cut out of the chain, or another hook stopped passing frames on).'):format(fresh);
+        out[#out + 1] = ('fresh hooks: %d drawing-thread calls needed one (one cut out of the chain, or frames not passed on)'):format(fresh);
     end
-    out[#out + 1] = ('Window type %d (the one the game\'s windows are drawn in).'):format(st.type or 1);
+    out[#out + 1] = ("window type: %d, the one the game's windows use"):format(st.type or 1);
     local mn = control.menu_name() or '';          -- (the game's window in front, by its name: what a rule would follow)
-    out[#out + 1] = mn ~= '' and ('The game\'s window in front: %s.'):format(mn) or 'No game window in front.';
+    out[#out + 1] = ("game window in front: %s"):format(mn ~= '' and mn or 'none');
     -- (the game's two animations as learned from its draws: their frames in the order it shows them, a frame's time)
-    for a, name in ipairs({ 'The menu cursor', 'The tracking arrow' }) do
+    for a, name in ipairs({ 'menu cursor', 'tracking arrow' }) do
         local o = B.anim;
         if (o ~= nil and lib.xm_anim_read ~= nil) then
             lib.xm_anim_read(a - 1, o, 26);
             local fr = {};
             for i = 0, o[0] - 1 do fr[#fr + 1] = ('%d,%d-%d,%d'):format(o[2 + i * 4], o[3 + i * 4], o[4 + i * 4], o[5 + i * 4]); end
-            out[#out + 1] = ('%s: %d of its 6 frames seen, in the order shown%s%s.'):format(name, o[0], #fr > 0 and (': ' .. table.concat(fr, ' ')) or '',
-                o[1] > 0 and ('; %.0f ms a frame'):format(o[1]) or '; its frame time not learned yet');
+            out[#out + 1] = ('%s: %d of its 6 frames seen, %s'):format(name, o[0], o[1] > 0 and ('%s ms a frame'):format(num(o[1], 0)) or 'frame time not learned yet');
+            if (#fr > 0) then out[#out + 1] = ('%s frames, in the order shown: %s'):format(name, table.concat(fr, ' ')); end
         end
     end
     if (hidden.why ~= nil) then
-        out[#out + 1] = hidden.since ~= nil and ('Hidden now (%.1f s) by %s.'):format(os.clock() - hidden.since, hidden.why)
-            or ('Last hidden %d s ago, for %.1f s, by %s.'):format(os.time() - (hidden.at or os.time()), hidden.long or 0, hidden.why);
+        out[#out + 1] = hidden.since ~= nil and ('hidden now: %s s, by %s'):format(num(os.clock() - hidden.since), hidden.why)
+            or ('last hidden: %d s ago, for %s s, by %s'):format(os.time() - (hidden.at or os.time()), num(hidden.long or 0), hidden.why);
     end
     local ei = B.effect; lib.xm_effect_info(ei, 10);
     local gp = B.gdip; lib.xm_gdip_stats(gp);
-    out[#out + 1] = gp[0] ~= 0 and ('The Minimap plugin\'s map built faster (its pixels set directly): %d pixels so far, %d left to GDI+.'):format(gp[1], gp[2])
-        or 'The Minimap plugin\'s map building is as the plugin does it (minimap.dll not loaded, or not as known).';
+    out[#out + 1] = gp[0] ~= 0 and ("plugin's map building: faster, pixels set directly, %d so far, %d left to GDI+"):format(gp[1], gp[2])
+        or "plugin's map building: the plugin's own (minimap.dll not loaded, or not as known)";
     local hv = B.xihdui; lib.xm_xh_version(hv, 24);
-    out[#out + 1] = ei[5] == -1 and 'xihdui\'s shared state: none (xihdui not loaded).'
-        or ('xihdui %s\'s shared state: %s.'):format(H.str(hv), ei[5] == 2 and ('live, timing the Window Effect (%d steps, %d a second): used') :format(ei[0], ei[6])
-            or ei[5] == 1 and 'live, the Window Effect the game\'s' or 'not live (off or unloaded)');
-    if (ei[5] >= 0) then out[#out + 1] = ('  (its length %d, the game\'s %d; its frame %d)'):format(ei[8], ei[7], ei[9]); end
-    out[#out + 1] = ('Window Effect length %d steps (%s); its length %s, the opening\'s call %s%s.'):format(ei[0],
-        ei[1] == 1 and 'xihdui\'s speed: by real time, 240 steps a second' or 'the game\'s pace: 60 steps a second',
+    out[#out + 1] = ei[5] == -1 and "xihdui's shared state: none, xihdui not loaded"
+        or ("xihdui's shared state: %s%s"):format(H.str(hv) ~= '' and (H.str(hv) .. ', ') or '', ei[5] == 2 and ('live, timing the Window Effect, %d steps, %d a second, used'):format(ei[0], ei[6])
+            or ei[5] == 1 and "live, the Window Effect the game's" or 'not live (off or unloaded)');
+    if (ei[5] >= 0) then out[#out + 1] = ("xihdui's Window Effect: its length %d, the game's %d, its frame %d"):format(ei[8], ei[7], ei[9]); end
+    out[#out + 1] = ('window effect: %d steps, %s'):format(ei[0],
+        ei[1] == 1 and "xihdui's speed, by real time, 240 steps a second" or "the game's pace, 60 steps a second");
+    out[#out + 1] = ("window effect code: its length %s, the opening's call %s%s"):format(
         ei[2] == 1 and 'found' or 'NOT found', ei[3] == 1 and 'found' or 'NOT found',
         ei[3] == 1 and (ei[4] == 1 and ', calling xihdui' or ei[4] == 0 and ', calling the game' or ei[4] == -2 and ', not a call' or '') or '');
     local rs = lib.xm_restacks();
-    if (rs > 0) then out[#out + 1] = ('Hooked in again above an addon loaded after it (xihdui reloaded): %d time%s.'):format(rs, rs == 1 and '' or 's'); end
-    out[#out + 1] = s.sound_vol <= 0 and ('The buttons\' sounds follow the game\'s sound-effect volume (%.1f dB).'):format(s.sound_vol / 100)
-        or 'The buttons\' sounds will follow the game\'s sound-effect volume once the game plays its button click (quieter till then).';
-    if (not game_sound()) then out[#out + 1] = 'The game\'s sound is off (in its configuration), so the buttons make none.'; end
+    if (rs > 0) then out[#out + 1] = ('hooked in again: %d time%s, above an addon loaded after it (xihdui reloaded)'):format(rs, rs == 1 and '' or 's'); end
+    out[#out + 1] = s.sound_vol <= 0 and ("button sounds: the game's sound-effect volume, %s dB"):format(num(s.sound_vol / 100))
+        or "button sounds: quieter until the game plays its button click, then its sound-effect volume";
+    if (not game_sound()) then out[#out + 1] = "game's sound: off in its config, so the buttons make none"; end
     local sl = B.sound; lib.xm_sound_last(sl, 7);
-    out[#out + 1] = ('Last button sound: result %d, device %08x, volume %.1f dB, status %x, focus %s, game in front %s, click %s.'):format(
-        sl[0], sl[1], sl[2] / 100, sl[3], sl[4] == 1 and 'global' or 'game only', sl[5] == 1 and 'yes' or 'no', sl[6] == 1 and 'game\'s' or 'click.wav');
+    out[#out + 1] = ('last button sound: result %d, device %08x, volume %s dB, status %x'):format(sl[0], sl[1], num(sl[2] / 100), sl[3]);
+    out[#out + 1] = ("last button sound: focus %s, game in front %s, click %s"):format(
+        sl[4] == 1 and 'global' or 'game only', sl[5] == 1 and 'yes' or 'no', sl[6] == 1 and "game's" or 'click.wav');
     local we = game_config(164);
-    local how = ({ game = 'opens and closes as the game\'s windows do', fade = 'fades in and out', instant = 'shows and hides at once' })[motion()];
-    out[#out + 1] = we == nil and ('The game\'s Window Effect could not be read (taken as on): the map %s.'):format(how)
-        or ('The game\'s Window Effect is %s (config 164 = %d): the map %s.'):format(we == 1 and 'off' or 'on', we, how);
+    local how = ({ game = "opens and closes as the game's windows do", fade = 'fades in and out', instant = 'shows and hides at once' })[motion()];
+    out[#out + 1] = we == nil and ("game's Window Effect: unread, taken as on, the map %s"):format(how)
+        or ("game's Window Effect: %s, config 164 = %d, the map %s"):format(we == 1 and 'off' or 'on', we, how);
     return out;
 end
 
@@ -778,7 +788,7 @@ function app.load()
     trip, trip_at = 'in', os.clock() - 22;       -- (loaded while a zone is: the compass waited for here too, 8 seconds at most)
     zone = game.zone();                          -- (its zoom sent with the first frame)
     if (H.minimapcontrol_loaded()) then warn('minimapcontrol is loaded too, and both hide and show the map. Type /addon unload minimapcontrol.'); end
-    st.loaded_at = os.date('%H:%M:%S');
+    st.loaded_at = os.date('%H:%M');
     -- (one line: the build and where the settings are (Windower: the commands); switched off, how to switch it on;
     -- minimapcontrol's settings taken just now, that too)
     say((s.on and ('%s on. %s for %s.'):format(H.version, H.no_window and (H.cmd .. ' help') or H.cmd, H.no_window and 'commands' or 'settings')

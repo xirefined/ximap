@@ -1,0 +1,4 @@
+- `/xm status` is shorter: one line for each part, and a hint only when something needs doing.
+- `/xm status` gives the load time without seconds, and `/xm status all` writes each detail as a short `label: values` line.
+- On Windower, `//xm` alone gives the status.
+- `/xm help` and `/xm status <word>` are worded as in the other addons of the suite.
