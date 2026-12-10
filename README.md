@@ -1,6 +1,22 @@
-# ximap
+<div align="center">
 
-A minimap for FINAL FANTASY XI, drawn as one of the game's windows, with the game's maps.
+# <img src="https://raw.githubusercontent.com/xirefined/xirefined-site/main/site/art/readme/name-ximap.png" alt="ximap" height="84">
+
+**A minimap for FINAL FANTASY XI, drawn as one of the game's windows, with the game's maps.**
+
+<a href="https://www.playonline.com/ff11us/"><img src="https://raw.githubusercontent.com/xirefined/xirefined-site/main/site/art/readme/badge-ffxi.svg" alt="FINAL FANTASY XI"></a>
+<a href="https://www.ashitaxi.com/"><img src="https://raw.githubusercontent.com/xirefined/xirefined-site/main/site/art/readme/badge-ashita.svg" alt="Ashita v4"></a>
+<a href="https://www.windower.net/"><img src="https://raw.githubusercontent.com/xirefined/xirefined-site/main/site/art/readme/badge-windower.svg" alt="Windower 4"></a>
+<a href="LICENSE"><img src="https://raw.githubusercontent.com/xirefined/xirefined-site/main/site/art/readme/badge-mit.svg" alt="License: MIT"></a>
+
+<a href="https://github.com/xirefined/ximap/releases/latest"><img src="https://raw.githubusercontent.com/xirefined/xirefined-site/main/site/art/readme/button-download.svg" alt="Download"></a>
+<a href="https://xirefined.com/#mod-ximap"><img src="https://raw.githubusercontent.com/xirefined/xirefined-site/main/site/art/readme/button-website.svg" alt="Website"></a>
+<a href="CHANGELOG.md"><img src="https://raw.githubusercontent.com/xirefined/xirefined-site/main/site/art/readme/button-changelog.svg" alt="Changelog"></a>
+<a href="https://github.com/xirefined/ximap/issues/new/choose"><img src="https://raw.githubusercontent.com/xirefined/xirefined-site/main/site/art/readme/button-bug.svg" alt="Report a bug"></a>
+
+</div>
+
+---
 
 <!-- screenshots: the maintainer adds them here (taken by hand; none generated) -->
 
