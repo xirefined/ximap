@@ -1,0 +1,2 @@
+- On Windower, ximap now starts under VanaCore's D3D11 and D3D12 renderers. It said the game's graphics device was not found there.
+- For contributors: `dll/xi_find.h` synced from xihdui (the device's methods may be code made at run time).
