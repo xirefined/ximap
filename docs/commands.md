@@ -1,23 +1,17 @@
 # ximap: settings and commands
 
-On Ashita, `/xm` (or `/ximap`) opens the settings window; hover over any setting to see what it does. On Windower,
-which has no settings window, type the same commands with `//xm`: every setting can be changed by command (see
-[Every setting by name](#every-setting-by-name)). Every setting is kept for each character, in
-`ashita\config\addons\ximap` (Ashita) or `Windower\addons\ximap\data` (Windower).
+On Ashita, `/xm` (or `/ximap`) opens the settings window; hover over any setting to see what it does. On Windower, which has no settings window, type the same commands with `//xm`: every setting can be changed by command (see [Every setting by name](#every-setting-by-name)). Every setting is kept for each character, in `ashita\config\addons\ximap` (Ashita) or `Windower\addons\ximap\data` (Windower).
 
 ## The settings window
 
-- **Window**: replace the compass, where the map sits (drag it while the settings are open), its size and shape,
-  the padding, the title and the window's opacity.
+- **Window**: replace the compass, where the map sits (drag it while the settings are open), its size and shape, the padding, the title and the window's opacity.
 - **Contents**: the day, time, moon and place, the zoom buttons and their sounds, the zone's name, the text's size.
-- **Map**: zoom, turning the map, rounded corners, the border and edge shading, compass letters, the tracking
-  marker, the dots, the game's map points and their opacity, the live marker on the game's map screen.
+- **Map**: zoom, turning the map, rounded corners, the border and edge shading, compass letters, the tracking marker, the dots, the game's map points and their opacity, the live marker on the game's map screen.
 - **Showing**: how the window opens and closes, and when the map is shown (menus, fights, cutscenes and more).
 - **Big map**: a large map in the middle of the screen, its size, zoom, opacity and grid.
 - **Status**: what ximap is doing right now.
 
-The mouse wheel over the map zooms it. With a controller (Ashita), the zoom buttons are part of the game's own Y-button
-cycle, and Start opens the big map.
+The mouse wheel over the map zooms it. With a controller (Ashita), the zoom buttons are part of the game's own Y-button cycle, and Start opens the big map.
 
 ## Commands
 
