@@ -70,16 +70,98 @@ static void draw_target(const maff_t *m, const place_t *p, int when) {
     float uv[4][2] = { { r[0], r[3] }, { r[0], r[1] }, { r[2], r[3] }, { r[2], r[1] } };
     draw_pin(m, p, when, g_tgt.u, g_tgt.v, (r[3] - r[1]) * 0.5f * g_tgt.k, (r[2] - r[0]) * 0.5f * g_tgt.k, T_CURSOR, uv, 0xff808080);
 }
-/* The game's map points (home points, survival guides, waypoints, ...) as its map screen shows them: each its icon
- * (the map screen's own: 0 maphp, 1 mapsg, 2 mapat, 3 sndgls), centred on its map point (u, v; from the addon, which
- * reads them from the game's list and places them as the tracked target), inside the crop (none past its edge) */
+/* The game's map points (home points, survival guides, zone changes, waypoints, ...) as its map screen shows them:
+ * each with its icon, centred on its map point (u, v; from the addon, which reads them from the game's list and places
+ * them as the tracked target), inside the crop (none past its edge). An icon is the game's own number for it (its
+ * point kinds' table: 0x0C home point and telepoint, 0x0D survival guide, 0x0E zone change, 0x0F Atmos, 0x10 beginner,
+ * 0x11 up, 0x12 down, 0x13 waypoint, Eschan portal and Ethereal ingress), drawn as the map screen draws it: the cells of
+ * its sprite in the game's keytops3 list (icon to sprite: the game's table; the cells read from ROM\119\51, 2026-12-13),
+ * each a piece of a sheet, its corners and its tint. Seen on the test server, the map screen's own: Southern San
+ * d'Oria's home points and beginners' points, Phomiuna Aqueducts' up arrow (both its cells), the Garden of Ru'Hmet's and
+ * Western Adoulin's zone changes and waypoints (photobut). */
 #define MAXPTS 64
 static struct { int n; float uv[MAXPTS][2]; int icon[MAXPTS]; } g_pts;
 static float g_pts_k = 1, g_pts_a = 1;
 EXPORT void xm_points_alpha(float a) { g_pts_a = a < 0 ? 0 : a > 1 ? 1 : a; }
+/* a cell: its texture (T_), its piece of it (texels of the game's sheet, tw by th), its corners (the sprite's own units,
+ * in the order of the piece's: top left, top right, bottom left, bottom right; y down) and its tint (RGB as the cell has
+ * it, 0x80 a channel's own under the game's x2; a: the cell's alpha, 0x80 solid, doubled as drawn) */
+typedef struct { int t, tw, th; float u0, v0, u1, v1; float q[4][2]; DWORD rgb; int a; } ptcell_t;
+typedef struct { int n; ptcell_t c[2]; } pticon_t;
+static const pticon_t PT_ICON[8] = {
+    /* 0x0C home point (maphp: the crystal leans in its picture; the cell turns it upright) */
+    { 1, { { T_PHP, 32, 32, 0, 0, 32, 32, { { 0, 5 }, { 9, -2 }, { 7, 14 }, { 16, 7 } }, 0x808080, 0x7f } } },
+    /* 0x0D survival guide */
+    { 1, { { T_PSG, 32, 32, 0, 0, 32, 32, { { 2, 2 }, { 14, 2 }, { 2, 14 }, { 14, 14 } }, 0x808080, 0x7f } } },
+    /* 0x0E zone change: photobut's lower left piece, tinted blue and blended */
+    { 1, { { T_PPHOTO, 64, 64, 0, 22, 21, 43, { { 2, 1 }, { 13, 1 }, { 2, 12 }, { 13, 12 } }, 0x205070, 0x70 } } },
+    /* 0x0F Atmos */
+    { 1, { { T_PAT, 32, 32, 0, 0, 32, 32, { { 0, -3 }, { 18, -3 }, { 0, 15 }, { 18, 15 } }, 0x808080, 0x7f } } },
+    /* 0x10 beginners' point: a piece of ustats */
+    { 1, { { T_PSTATS, 128, 64, 16, 48, 32, 64, { { 2, 0 }, { 14, 0 }, { 2, 12 }, { 14, 12 } }, 0x808080, 0x7f } } },
+    /* 0x11 up: two of the menu cursor's (anc) pieces, one over the other, turned to point up, tinted */
+    { 2, { { T_CURSOR, 64, 64, 32, 1, 64, 22, { { 4, 13 }, { 4, -1 }, { 12, 13 }, { 12, -1 } }, 0x00507f, 0x7f },
+           { T_CURSOR, 64, 64, 32, 43, 64, 64, { { 4, 13 }, { 4, -1 }, { 12, 13 }, { 12, -1 } }, 0x00507f, 0x7f } } },
+    /* 0x12 down: the same two, the other way */
+    { 2, { { T_CURSOR, 64, 64, 32, 43, 64, 64, { { 12, -1 }, { 12, 13 }, { 4, -1 }, { 4, 13 } }, 0x00507f, 0x7f },
+           { T_CURSOR, 64, 64, 32, 1, 64, 22, { { 12, -1 }, { 12, 13 }, { 4, -1 }, { 4, 13 } }, 0x00507f, 0x7f } } },
+    /* 0x13 waypoint, Eschan portal, Ethereal ingress: as the zone change */
+    { 1, { { T_PPHOTO, 64, 64, 0, 22, 21, 43, { { 2, 1 }, { 13, 1 }, { 2, 12 }, { 13, 12 } }, 0x205070, 0x70 } } },
+};
+static const pticon_t *pt_icon(int icon) { return icon >= 0x0C && icon <= 0x13 ? &PT_ICON[icon - 0x0C] : NULL; }
+/* the icon can be drawn: each of its cells' textures had */
+static int pt_ready(int icon) {
+    const pticon_t *ic = pt_icon(icon);
+    if (!ic) return 0;
+    for (int j = 0; j < ic->n; j++) if (!g_t[ic->c[j].t]) return 0;
+    return 1;
+}
 /* (a diagnosis) the last drawing of them: calls, drawn, past the crop, no icon; the first one's place (canvas texels),
  * the map's middle there, and the frame */
 static struct { int calls, drawn, crop, notex; float tx, ty, cx, cy; unsigned at; } g_ptsd;
+/* one icon at (tx, ty) (our canvas texels, placed and turned), s: its size (a survival guide's width) */
+static void draw_point_icon(int icon, float tx, float ty, float s) {
+    const pticon_t *ic = pt_icon(icon);
+    float k = s / 12;                            /* (the survival guide's cell is 12 of the sprite's units across) */
+    /* (the home point as before: its crystal turned upright, a little smaller, so that its length is the icon's size) */
+    if (icon == 0x0C) {
+        DWORD cc = col((DWORD)(g_pts_a * 255 + 0.5f) << 24 | 0x808080u);
+        float h = s * 0.38f, c = 0.70710678f, sn = -0.70710678f;
+        static const float CU[4][2] = { { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } };
+        IDirect3DBaseTexture8 *pt = tex_hd(T_PHP);
+        float e = cell_inset(pt, 1, 2 * h * g_okx);
+        vtx_t q[4];
+        for (int j = 0; j < 4; j++) {
+            float ux = CU[j][0] * h, uy = CU[j][1] * h;
+            q[j] = (vtx_t){ (tx + ux * c - uy * sn) * g_okx, (ty + ux * sn + uy * c) * g_oky, 0, 1, cc, CU[j][0] > 0 ? 1.0f - e : e, CU[j][1] > 0 ? 1.0f - e : e };
+        }
+        IDirect3DDevice8_SetTexture(g_dev, 0, pt);
+        strip(q, 4);
+        return;
+    }
+    /* (centred on the point: the middle of its cells' corners) */
+    float lo[2] = { 1e9f, 1e9f }, hi[2] = { -1e9f, -1e9f };
+    for (int j = 0; j < ic->n; j++) for (int v = 0; v < 4; v++) for (int a = 0; a < 2; a++) {
+        if (ic->c[j].q[v][a] < lo[a]) lo[a] = ic->c[j].q[v][a];
+        if (ic->c[j].q[v][a] > hi[a]) hi[a] = ic->c[j].q[v][a];
+    }
+    float mx = (lo[0] + hi[0]) / 2, my = (lo[1] + hi[1]) / 2;
+    for (int j = 0; j < ic->n; j++) {
+        const ptcell_t *c = &ic->c[j];
+        IDirect3DBaseTexture8 *pt = tex_hd(c->t);
+        /* (sampled clear of its piece's edge: a neighbouring piece's texels showed as a line along it) */
+        float wpx = hypotf(c->q[1][0] - c->q[0][0], c->q[1][1] - c->q[0][1]) * k * g_okx;
+        float eu = cell_inset(pt, (c->u1 - c->u0) / c->tw, wpx), ev = eu * c->tw / c->th;
+        float U[2] = { c->u0 / c->tw + eu, c->u1 / c->tw - eu }, V[2] = { c->v0 / c->th + ev, c->v1 / c->th - ev };
+        int a = (int)(2 * c->a * g_pts_a + 0.5f);
+        DWORD cc = col((DWORD)(a > 255 ? 255 : a) << 24 | c->rgb);
+        vtx_t q[4];
+        for (int v = 0; v < 4; v++)
+            q[v] = (vtx_t){ (tx + (c->q[v][0] - mx) * k) * g_okx, (ty + (c->q[v][1] - my) * k) * g_oky, 0, 1, cc, U[v & 1], V[v >> 1] };
+        IDirect3DDevice8_SetTexture(g_dev, 0, pt);
+        strip(q, 4);
+    }
+}
 static void draw_points(const maff_t *m, const place_t *p) {
     g_ptsd.calls++; g_ptsd.at = g_presents;
     if (!g_pts.n) return;
@@ -89,9 +171,10 @@ static void draw_points(const maff_t *m, const place_t *p) {
     float s = 10 * g_pts_k;                     /* (its size: the game's 32-texel icon at about a third) */
     ui_states(0);
     IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
+    IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
+    IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
     for (int i = 0; i < g_pts.n; i++) {
-        int ti = T_PHP + (g_pts.icon[i] & 3);
-        if (!g_t[ti]) { g_ptsd.notex++; continue; }
+        if (!pt_ready(g_pts.icon[i])) { g_ptsd.notex++; continue; }
         float du = g_pts.uv[i][0] - m->g[0][0], dv = g_pts.uv[i][1] - m->g[1][0];
         float x = m->px + (d * du - b * dv) / det, y = m->py + (-c * du + a * dv) / det;
         float ox = (x - p->pcx) / p->k, oy = (y - p->pcy) / p->k;
@@ -99,33 +182,13 @@ static void draw_points(const maff_t *m, const place_t *p) {
         if (i == 0) { g_ptsd.tx = tx; g_ptsd.ty = ty; g_ptsd.cx = p->cx; g_ptsd.cy = p->cy; }
         if (crop_dist(tx, ty, p->cx, p->cy, p->hx, p->hy, p->rr) > 0) { g_ptsd.crop++; continue; }
         g_ptsd.drawn++;
-        /* (the game's icons hold their alpha as it does, 8 of 15 for solid, doubled as drawn: solid at 0xff here (at
-         * 0x80, the first version's, they were half see-through); xihdui's HD copies keep the game's alpha too) */
-        DWORD cc = col((DWORD)(g_pts_a * 255 + 0.5f) << 24 | 0x808080u);
-        /* (the home point's crystal leans 45 degrees in its picture, top to the right: turned upright, a little smaller
-         * so that its length is the icon's size) */
-        float h = s / 2, c = 1, sn = 0;
-        if ((g_pts.icon[i] & 3) == 0) { h = s * 0.38f; c = 0.70710678f; sn = -0.70710678f; }
-        static const float CU[4][2] = { { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } };
-        /* (sampled clear of its edge, not wrapped: the far edge's texels showed as a thin line along the near one,
-         * beside the turned crystal, once no dot was under it) */
-        IDirect3DBaseTexture8 *pt = tex_hd(ti);
-        float e = cell_inset(pt, 1, 2 * h * g_okx);
-        vtx_t q[4];
-        for (int j = 0; j < 4; j++) {
-            float ux = CU[j][0] * h, uy = CU[j][1] * h;
-            q[j] = (vtx_t){ (tx + ux * c - uy * sn) * g_okx, (ty + ux * sn + uy * c) * g_oky, 0, 1, cc, CU[j][0] > 0 ? 1.0f - e : e, CU[j][1] > 0 ? 1.0f - e : e };
-        }
-        IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
-        IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
-        IDirect3DDevice8_SetTexture(g_dev, 0, pt);
-        strip(q, 4);
+        draw_point_icon(g_pts.icon[i], tx, ty, s);
     }
     IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_ADDRESSU, D3DTADDRESS_WRAP);
     IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_ADDRESSV, D3DTADDRESS_WRAP);
 }
-/* the map points to show: n of them (no more than 64), their map points (u, v pairs) and icons; their size (1: the
- * game's map screen's, a little smaller) */
+/* the map points to show: n of them (no more than 64), their map points (u, v pairs) and icons (the game's numbers,
+ * 0x0C to 0x13); their size (1: the game's map screen's, a little smaller) */
 /* a dot at (x, y) (our canvas texels, placed and turned) under one of the map points' icons, shown: not drawn, the
  * icon is its place's (the home point's crystal, a survival guide's book: NPCs, the plugin draws them as dots too,
  * and the dot showed under the icon) */
@@ -134,7 +197,7 @@ static int under_point(float x, float y, const maff_t *m, const place_t *p) {
     float a = m->g[0][1], b = m->g[0][2], c = m->g[1][1], d = m->g[1][2], det = a * d - b * c, r = 10 * g_pts_k * 0.4f;
     if (fabsf(det) < 1e-12f) return 0;
     for (int i = 0; i < g_pts.n; i++) {
-        if (!g_t[T_PHP + (g_pts.icon[i] & 3)]) continue;
+        if (!pt_ready(g_pts.icon[i])) continue;
         float du = g_pts.uv[i][0] - m->g[0][0], dv = g_pts.uv[i][1] - m->g[1][0];
         float px = m->px + (d * du - b * dv) / det, py = m->py + (-c * du + a * dv) / det;
         float ox = (px - p->pcx) / p->k, oy = (py - p->pcy) / p->k;
@@ -147,11 +210,13 @@ EXPORT void xm_points(int n, const float *uv, const int *icon, float k) {
     for (int i = 0; i < n; i++) { g_pts.uv[i][0] = uv[2 * i]; g_pts.uv[i][1] = uv[2 * i + 1]; g_pts.icon[i] = icon[i]; }
     g_pts.n = n; g_pts_k = k < 0.25f ? 0.25f : k > 4 ? 4 : k;
 }
-/* (a diagnosis) the points held, times 16, plus which of their four icons are loaded (bits 0..3) */
+/* (a diagnosis) the points held, times 64, plus which of their sheets are loaded (bits 0..5: maphp, mapsg, mapat,
+ * photobut, ustats, the menu cursor's anc) */
 EXPORT int xm_points_state(void) {
+    static const int T[6] = { T_PHP, T_PSG, T_PAT, T_PPHOTO, T_PSTATS, T_CURSOR };
     int b = 0;
-    for (int i = 0; i < 4; i++) if (g_t[T_PHP + i]) b |= 1 << i;
-    return g_pts.n * 16 + b;
+    for (int i = 0; i < 6; i++) if (g_t[T[i]]) b |= 1 << i;
+    return g_pts.n * 64 + b;
 }
 EXPORT void xm_points_debug(double *out) {
     out[0] = g_ptsd.calls; out[1] = g_ptsd.drawn; out[2] = g_ptsd.crop; out[3] = g_ptsd.notex;

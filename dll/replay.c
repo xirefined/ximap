@@ -484,10 +484,14 @@ int main(int argc, char **argv) {
       for (int a = 4; a < argc && ne < 16; a++) { float x, y; int k;
           if (sscanf(argv[a], "edot=%f,%f,%d", &x, &y, &k) == 3) { euv[2 * ne] = x / 20; euv[2 * ne + 1] = -y / 20; ek[ne++] = k; } }
       if (ne && edotsf) edotsf(ne, euv, ek, 1, 1, 1); }
-    /* point=<du>,<dv>,<icon>: one of the game's map points (icon 0-3: home point, survival guide, zone change, atmos)
-     * that far from the map point under the player; up to 8 */
+    /* point=<du>,<dv>,<icon>: one of the game's map points that far from the map point under the player; up to 8. icon:
+     * the game's number (0x0C home point, 0x0D survival guide, 0x0E zone change, 0x0F Atmos, 0x10 beginners' point,
+     * 0x11 up, 0x12 down, 0x13 waypoint; given in decimal, 12 to 19), or 0 to 7 for the same in that order */
     float pdu[8], pdv[8]; int picon[8], npt = 0;
-    for (int a = 4; a < argc && npt < 8; a++) if (sscanf(argv[a], "point=%f,%f,%d", &pdu[npt], &pdv[npt], &picon[npt]) == 3) npt++;
+    for (int a = 4; a < argc && npt < 8; a++) if (sscanf(argv[a], "point=%f,%f,%d", &pdu[npt], &pdv[npt], &picon[npt]) == 3) {
+        if (picon[npt] >= 0 && picon[npt] < 8) picon[npt] += 0x0C;
+        npt++;
+    }
     void (*ptsf)(int, const float *, const int *, float) = mm ? (void *)GetProcAddress(mm, "xm_points") : NULL;
     for (int a = 4; a < argc; a++) if (!strncmp(argv[a], "name=", 5) && namef) {   /* the tracked target's name (_ for spaces) */
         static char nm[64]; snprintf(nm, sizeof nm, "%s", argv[a] + 5);

@@ -237,7 +237,7 @@ local function tab_map(env, s, plugin)
         if (ch) then s.target_size = v; env.save(); end
         imgui.Unindent();
     end
-    ch, v = check("The game's map points##xm_points", s.map_points ~= false, 'Home points, survival guides and zone changes, with the icons the game\'s map screen shows them with. Placed once the map\'s scale is learned (walk a few yalms in a new zone).');
+    ch, v = check("The game's map points##xm_points", s.map_points ~= false, 'Home points, survival guides, zone changes, waypoints, beginners\' points and the arrows to other floors, with the icons the game\'s map screen shows them with: those of the map you are on. Placed once the map\'s scale is learned (walk a few yalms in a new zone).');
     if (ch) then s.map_points = v; env.save(); end
     if (s.map_points ~= false) then
         imgui.Indent();
@@ -331,7 +331,7 @@ local function tab_big(env, s)
     if (ch) then s.big_dot_outline = v and 1 or 0; env.save(); end
     ch, v = fslider('My arrow size##xm_bigarrowk', s.big_arrow_size or 1, 0.25, 3, '%.2f', "Your arrow on the big map (the plugin's, or the map screen's: Map, My arrow). 1: as the small map's at 1.");
     if (ch) then s.big_arrow_size = v; env.save(); end
-    ch, v = fslider('Point icon size##xm_bigpsize', s.big_points_size or 1, 0.5, 3, '%.2f', "The game's map points on the big map (home points' crystals, survival guides, maws...). 1: as the small map's at 1.");
+    ch, v = fslider('Point icon size##xm_bigpsize', s.big_points_size or 1, 0.5, 3, '%.2f', "The game's map points on the big map (home points' crystals, survival guides, zone changes...). 1: as the small map's at 1.");
     if (ch) then s.big_points_size = v; env.save(); end
 
     head('Squares round it');

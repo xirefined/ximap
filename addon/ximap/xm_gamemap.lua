@@ -40,8 +40,9 @@ local last = { fit = {} };                       -- (the last picture drawn: its
 function gm.update(lib, out, ffxi, has_key)
     gm.failed = nil;
     local state = 'none';
-    if (lib.xm_gm_player(out, N) == 0 or out[0] == 0) then gm.cur, gm.state, gm.loading_since, gm.grid = nil, state, nil, nil; return nil; end
+    if (lib.xm_gm_player(out, N) == 0 or out[0] == 0) then gm.cur, gm.state, gm.loading_since, gm.grid, gm.map_now = nil, state, nil, nil, nil; return nil; end
     c.map, c.zone, c.scale, c.offx, c.offy, c.file, c.key = out[2], out[3], out[4], out[5], out[6], out[7], out[8];
+    gm.map_now = c.map;                          -- (the map the player is on, its picture held or not: the map points' map)
     c.px, c.py, c.x, c.y = out[9], out[10], out[11], out[12];
     fit(c, c.x, c.y); grid.a, grid.b, grid.c, grid.d = c.fit.a, c.fit.b, c.fit.c, c.fit.d; gm.grid = grid;
     if (c.key ~= 0 and not has_key(c.key)) then gm.cur, gm.state, gm.loading_since = nil, state, nil; return nil; end

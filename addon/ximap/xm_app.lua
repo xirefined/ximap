@@ -372,7 +372,8 @@ local function empty_update()
     -- (not in the Mog House: it keeps its town's zone, so the town's map came up there; the grid, as the game's compass
     -- shows there with no map of its own: 0.26.19)
     local g = here and s.game_map ~= false and not track.mog and gamemap.update(lib, B.gm, st.ffxi, has_key) or nil;
-    if (not here or s.game_map == false or track.mog) then gamemap.cur, gamemap.state, gamemap.failed = nil, 'none', nil; end
+    if (not here or s.game_map == false or track.mog) then gamemap.cur, gamemap.state, gamemap.failed, gamemap.map_now = nil, 'none', nil, nil; end
+    track.points_map = gamemap.map_now;           -- (the map points shown: that map's, as the game's map screen shows them)
     if (st.empty and g == nil and gamemap.state == 'loading' and os.clock() - (gamemap.loading_since or 0) < LOAD_WAIT) then st.empty = false; end
     if (not st.empty) then g = nil; end
     if (g ~= nil) then lib.xm_gm(1, g.u, g.v, g.k, g.file); else lib.xm_gm(0, 0, 0, 0, 0); end
