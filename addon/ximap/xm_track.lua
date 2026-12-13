@@ -143,7 +143,7 @@ function track.points_watch(menu)
     if (not (menu or ''):match('^map%d?$') or os.clock() - watch_at < 0.5) then return false; end
     watch_at = os.clock();
     if (mp_pts.g == nil) then points_read(nil); end
-    if (mp_pts.g == nil or file.ok) then return false; end   -- (read from the game's file: nothing to keep)
+    if (mp_pts.g == nil or file.ok or file_take(dll)) then return false; end   -- (read from the game's file, or now: nothing to keep)
     if (not cache.loaded) then cache_load(); end
     local obj = mem.u32(mp_pts.g);
     mp_pts.seen = ('%s: object %08X, +6B8 %08X, table %08X'):format(menu, obj, obj ~= 0 and mem.u32(obj + 0x6B8) or 0,
