@@ -30,7 +30,7 @@ It has been tested on Windows with Ashita and with Windower, at 16:9, and in a w
 - Where you hold a zone's map, ximap shows the one the map screen shows. Elsewhere it shows a grid of that map's squares (A-O, 1-15). With Remapster, a fan redraw of the maps loaded through Pivot on Ashita or XIPivot on Windower, it shows Remapster's maps.
 - A map can get in the way. ximap can hide in menus, fights, cutscenes and more, as you choose.
 - It can take the compass's place, with the day, time, moon and place under the map.
-- Home points, survival guides, zone exits, waypoints, beginners' points and the arrows to other floors show in the map screen's own icons, from the moment you log in, and only those of the map you're on, as the map screen shows them. Monsters, NPCs and players show as its coloured orbs, and your party in pale blue.
+- Home points, survival guides, zone exits, waypoints, beginners' points and the arrows to other floors show in the map screen's own icons, from the moment you log in, and only those of the map you're on, as the map screen shows them. Those you haven't registered yet (a home point you haven't touched, a survival guide or waypoint you haven't used) flash, as they do there. Monsters, NPCs and players show as its coloured orbs, and your party in pale blue.
 - Your target gets the cursor the game shows over it. A Wide Scan track gets the compass's arrow, with its name and distance. Off the map, they wait at its edge.
 - The zoom buttons and the mouse wheel zoom the map, and each zone keeps its zoom. A big map opens for a quick look.
 - The game's map screen leaves your marker where you were when it opened. ximap keeps it moving.

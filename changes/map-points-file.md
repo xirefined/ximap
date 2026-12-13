@@ -2,3 +2,4 @@
 - Only the points of the map you're on show, as the game's map screen shows them. Points of another floor no longer show over this one.
 - Zone exits, waypoints, Eschan portals, Ethereal ingresses, beginners' points and the arrows to other floors now show too, each with the map screen's own icon and tint. Zone exits had the wrong icon before, and so did Atmos points.
 - For contributors: the icons are drawn from the cells of the game's sprite list keytops3 (`dll/xm/pins.c`), read from the game's files; the replay tool's `point=` takes the game's icon numbers.
+- Home points, survival guides, waypoints and portals you haven't registered yet flash on the map, as on the game's map screen.

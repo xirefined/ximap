@@ -101,7 +101,21 @@ local function cache_take(obj)
     return got;
 end
 local dll = nil;                                     -- (the DLL, as track.update has it)
--- the points of the zone, on its map map (nil: every map of it), each { x, y, icon }
+-- Which points the game's map screen shows unregistered (it makes them flash): the registration bits the server sends,
+-- in a block its code hands out (mov al, [flags]; and al, 8; neg al; sbb eax, eax; and eax, block; ret: the block, or
+-- none until the server has sent it), each kind's bits at its offset and the record's own byte the bit (FFXiMain, the
+-- checks its map screen calls for kinds 0-3, 9 and 10; the other kinds are always registered). With no block yet, every
+-- point of those kinds counts as unregistered, as the game's own check has it.
+local REG_AT = { [0] = 0x00, [1] = 0x30, [2] = 0x10, [3] = 0x20, [9] = 0x34, [10] = 0x38 };
+local function unregistered(t, bit)
+    local at = REG_AT[t];
+    if (at == nil) then return false; end
+    if (mp_pts.reg == nil or mp_pts.regflags == nil) then return false; end   -- (the block's code not found: none flash)
+    if (math.floor(mem.u8(mp_pts.regflags) / 8) % 2 == 0) then return true; end
+    local w = mem.u32(mp_pts.reg + at + math.floor(bit / 32) * 4);
+    return math.floor(w / 2 ^ (bit % 32)) % 2 == 0;
+end
+-- the points of the zone, on its map map (nil: every map of it), each { x, y, icon, unregistered }
 local function points_read(zone, map)
     if (mp_pts.g == nil and mp_pts.tries < 3 and os.clock() - mp_pts.looked > 5 and mem.ready()) then
         mp_pts.looked = os.clock(); mp_pts.tries = mp_pts.tries + 1;
@@ -109,6 +123,8 @@ local function points_read(zone, map)
         if (a ~= 0) then mp_pts.g = mem.u32(a + 1); end
         local l = mem.find('8B3CD5????????EB08', 0);   -- (mov edi, [type * 8 + labels + 4])
         if (l ~= 0) then mp_pts.labels = mem.u32(l + 3) - 4; end
+        local r = mem.find('A0????????2408F6D81BC025????????C3', 0);
+        if (r ~= 0) then mp_pts.regflags, mp_pts.reg = mem.u32(r + 1), mem.u32(r + 12); end
     end
     if (zone == nil) then return {}; end
     local from_file = file_take(dll);
@@ -122,12 +138,12 @@ local function points_read(zone, map)
     -- the zone's records on the map shown (the game's map screen shows those of its map only: another map's lie where
     -- they are in the zone, over this one's picture where they don't belong); every map's when it isn't known
     for i = 0, NBLK * 32 - 1 do
-        local _, t, z, m, _, x, y = record(i);
+        local _, t, z, m, bit, x, y = record(i);
         if (z == zone and (map == nil or m == map)) then
             local icon = TYPE_ICON[t];
             if (mp_pts.labels ~= nil and t < 12) then icon = mem.u8(mp_pts.labels + t * 8); end
             if (icon ~= nil and icon >= 0x0C and icon <= 0x13) then
-                mp_pts.list[#mp_pts.list + 1] = { x * 0.001, y * 0.001, icon };
+                mp_pts.list[#mp_pts.list + 1] = { x * 0.001, y * 0.001, icon, unregistered(t, bit) };
             end
         end
     end
@@ -236,7 +252,8 @@ function track.points_dump(lib, path, zone)
             d[0], d[8], d[1], d[2], d[3], d[4], d[5], d[6], d[7], d[9], d[10]);
     end
     if (mp ~= nil) then w('player map point %.4f %.4f; fit %s', mp[1], mp[2], fit.a and ('%.6f %.4f %.6f %.4f'):format(fit.a, fit.b, fit.c, fit.d) or 'none'); end
-    for i, p in ipairs(mp_pts.list) do w('  point %d: %.1f %.1f icon %d -> %s', i, p[1], p[2], p[3], fit.a and ('%.4f %.4f'):format(fit.a * p[1] + fit.b, fit.c * p[2] + fit.d) or '?'); end
+    w('registration bits: %s', mp_pts.reg and ('%08X (flags %08X: %s)'):format(mp_pts.reg, mp_pts.regflags, math.floor(mem.u8(mp_pts.regflags) / 8) % 2 == 1 and 'from the server' or 'not yet sent') or 'NOT FOUND');
+    for i, p in ipairs(mp_pts.list) do w('  point %d: %.1f %.1f icon %d%s -> %s', i, p[1], p[2], p[3], p[4] and ' unregistered' or '', fit.a and ('%.4f %.4f'):format(fit.a * p[1] + fit.b, fit.c * p[2] + fit.d) or '?'); end
     if (not cache.loaded) then cache_load(); end
     w('kept: blocks %X in %s', cache.mask, tostring(track.points_file));
     w('last on the map screen: %s', mp_pts.seen or 'not seen open this session');
@@ -340,7 +357,7 @@ function track.update(lib, s, zone)
     local n = math.min(#list, 64);
     for i = 1, n do
         local p = list[i];
-        pts_uv[2 * i - 2], pts_uv[2 * i - 1], pts_icon[i - 1] = fit.a * p[1] + fit.b, fit.c * p[2] + fit.d, p[3];
+        pts_uv[2 * i - 2], pts_uv[2 * i - 1], pts_icon[i - 1] = fit.a * p[1] + fit.b, fit.c * p[2] + fit.d, p[3] + (p[4] and 0x100 or 0);
     end
     lib.xm_points(n, pts_uv, pts_icon, s.points_size or 1);
     lib.xm_points_alpha(s.points_opacity or 1);

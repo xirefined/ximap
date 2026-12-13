@@ -108,7 +108,22 @@ static const pticon_t PT_ICON[8] = {
     /* 0x13 waypoint, Eschan portal, Ethereal ingress: as the zone change */
     { 1, { { T_PPHOTO, 64, 64, 0, 22, 21, 43, { { 2, 1 }, { 13, 1 }, { 2, 12 }, { 13, 12 } }, 0x205070, 0x70 } } },
 };
-static const pticon_t *pt_icon(int icon) { return icon >= 0x0C && icon <= 0x13 ? &PT_ICON[icon - 0x0C] : NULL; }
+static const pticon_t *pt_icon(int icon) { icon &= 0xFF; return icon >= 0x0C && icon <= 0x13 ? &PT_ICON[icon - 0x0C] : NULL; }
+/* An unregistered point (its icon's 0x100: a home point, survival guide, waypoint... the server hasn't registered for the
+ * player) flashes, as the game's map screen makes it: each frame its entry's alpha (0 to 0x80) rises by 6 a 60th of a
+ * second to full, then, for these, falls by 1.5 a 60th to nothing, and rises again (FFXiMain's map entries' animation:
+ * the 0x1000 flag its point list sets for an unregistered point picks the slow fall; read from the game's code,
+ * 2026-12-13). The game counts at least one 60th a frame, so its own screen flashes faster above 60 FPS; this keeps the
+ * 60ths of real time. 0..1 */
+#define PT_RISE (128.0f / 6 / 60)               /* (0.356 s) */
+#define PT_FALL (128.0f / 1.5f / 60)            /* (1.422 s) */
+static float pt_flash(void) {
+    static LARGE_INTEGER f; LARGE_INTEGER t;
+    if (!f.QuadPart) QueryPerformanceFrequency(&f);
+    QueryPerformanceCounter(&t);
+    float s = (float)fmod((double)t.QuadPart / (double)f.QuadPart, PT_RISE + PT_FALL);
+    return s < PT_RISE ? s / PT_RISE : 1 - (s - PT_RISE) / PT_FALL;
+}
 /* the icon can be drawn: each of its cells' textures had */
 static int pt_ready(int icon) {
     const pticon_t *ic = pt_icon(icon);
@@ -122,10 +137,12 @@ static struct { int calls, drawn, crop, notex; float tx, ty, cx, cy; unsigned at
 /* one icon at (tx, ty) (our canvas texels, placed and turned), s: its size (a survival guide's width) */
 static void draw_point_icon(int icon, float tx, float ty, float s) {
     const pticon_t *ic = pt_icon(icon);
+    float pa = g_pts_a * (icon & 0x100 ? pt_flash() : 1);   /* (its alpha: an unregistered one flashing) */
+    icon &= 0xFF;
     float k = s / 12;                            /* (the survival guide's cell is 12 of the sprite's units across) */
     /* (the home point as before: its crystal turned upright, a little smaller, so that its length is the icon's size) */
     if (icon == 0x0C) {
-        DWORD cc = col((DWORD)(g_pts_a * 255 + 0.5f) << 24 | 0x808080u);
+        DWORD cc = col((DWORD)(pa * 255 + 0.5f) << 24 | 0x808080u);
         float h = s * 0.38f, c = 0.70710678f, sn = -0.70710678f;
         static const float CU[4][2] = { { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } };
         IDirect3DBaseTexture8 *pt = tex_hd(T_PHP);
@@ -153,7 +170,7 @@ static void draw_point_icon(int icon, float tx, float ty, float s) {
         float wpx = hypotf(c->q[1][0] - c->q[0][0], c->q[1][1] - c->q[0][1]) * k * g_okx;
         float eu = cell_inset(pt, (c->u1 - c->u0) / c->tw, wpx), ev = eu * c->tw / c->th;
         float U[2] = { c->u0 / c->tw + eu, c->u1 / c->tw - eu }, V[2] = { c->v0 / c->th + ev, c->v1 / c->th - ev };
-        int a = (int)(2 * c->a * g_pts_a + 0.5f);
+        int a = (int)(2 * c->a * pa + 0.5f);
         DWORD cc = col((DWORD)(a > 255 ? 255 : a) << 24 | c->rgb);
         vtx_t q[4];
         for (int v = 0; v < 4; v++)
@@ -188,7 +205,8 @@ static void draw_points(const maff_t *m, const place_t *p) {
     IDirect3DDevice8_SetTextureStageState(g_dev, 0, D3DTSS_ADDRESSV, D3DTADDRESS_WRAP);
 }
 /* the map points to show: n of them (no more than 64), their map points (u, v pairs) and icons (the game's numbers,
- * 0x0C to 0x13); their size (1: the game's map screen's, a little smaller) */
+ * 0x0C to 0x13, plus 0x100 for one the player hasn't registered: it flashes); their size (1: the game's map screen's, a
+ * little smaller) */
 /* a dot at (x, y) (our canvas texels, placed and turned) under one of the map points' icons, shown: not drawn, the
  * icon is its place's (the home point's crystal, a survival guide's book: NPCs, the plugin draws them as dots too,
  * and the dot showed under the icon) */
