@@ -5,10 +5,10 @@
  * textures by their bytes (xihdui's HD pack) knows these too. Where the device cannot make a DXT texture (the replay
  * tool under Windows' own d3d8 has no DXT3), the blocks are decoded to A8R8G8B8 instead. */
 #include "../dat.h"
-enum { T_BG, T_LINE, T_CORNER, T_SIDE, T_TITLE, T_ROUND, T_FONT, T_CURSOR, T_ARROW, T_NEWS, T_DIAL, T_DAYS, T_MRED, T_MGREEN, T_MBLUE, T_MARKER, T_PHP, T_PSG, T_PAT, T_PSAND, NT };
+enum { T_BG, T_LINE, T_CORNER, T_SIDE, T_TITLE, T_ROUND, T_FONT, T_CURSOR, T_ARROW, T_NEWS, T_DIAL, T_DAYS, T_MRED, T_MGREEN, T_MBLUE, T_MARKER, T_PHP, T_PSG, T_PAT, T_PPHOTO, T_PSTATS, NT };
 static IDirect3DBaseTexture8 *g_t[NT];       /* drawn with now: the window type's four, then the sheets (not held here) */
 static IDirect3DTexture8 *g_wt[DAT_TYPES][4], *g_st[DAT_SHEETS];   /* made from the DAT (ours) */
-static const int SH_DP[DAT_SHEETS] = { DP_TITLE, DP_ROUND, DP_FONT, DP_CURSOR, DP_ARROW, DP_NEWS, DP_DIAL, DP_DAYS, DP_MRED, DP_MGREEN, DP_MBLUE, DP_MARKER, DP_PHP, DP_PSG, DP_PAT, DP_PSAND };
+static const int SH_DP[DAT_SHEETS] = { DP_TITLE, DP_ROUND, DP_FONT, DP_CURSOR, DP_ARROW, DP_NEWS, DP_DIAL, DP_DAYS, DP_MRED, DP_MGREEN, DP_MBLUE, DP_MARKER, DP_PHP, DP_PSG, DP_PAT, DP_PPHOTO, DP_PSTATS };
 /* xihdui's HD pictures of the sheets drawn on the screen, outside the game's canvas, where xihdui does not swap them in
  * (it looks only at the canvas): read from its pack (xh_textures.bin: 'HDR1' or 'HDR2', u32 count; each entry the
  * game's texture's width, height, format and FNV-1a hash of its level 0 (the DAT's blocks: our datpiece hash), in
@@ -46,7 +46,7 @@ static void hd_release(void) {
 static void hd_load(void) {
     if (g_hd_read) return;
     g_hd_read = 1; hd_release(); hd_stamp(g_hd_stamp);
-    static const int WANT[] = { 3, 4, 7, 8, 9, 10, 11, 12, 13, 14, 15 };   /* (sheets: the menu cursor (the target's), tracking arrow, the days' balls, the three orbs, the markers, the points' icons) */
+    static const int WANT[] = { 3, 4, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 };   /* (sheets: the menu cursor (the target's), tracking arrow, the days' balls, the three orbs, the markers, the points' icons) */
     FILE *f = g_hdpack[0] ? fopen(g_hdpack, "rb") : NULL;
     if (!f) return;
     char magic[4]; uint32_t n;
@@ -182,7 +182,7 @@ static void textures_release(void) {
 static void textures_make(void) {
     if (g_made) { if (!g_hd_read) hd_load(); return; }
     if (!g_dat_read) return;
-    static const int WIN[4] = { DP_BG, DP_LINE, DP_CORNER, DP_SIDE }, SH[DAT_SHEETS] = { DP_TITLE, DP_ROUND, DP_FONT, DP_CURSOR, DP_ARROW, DP_NEWS, DP_DIAL, DP_DAYS, DP_MRED, DP_MGREEN, DP_MBLUE, DP_MARKER, DP_PHP, DP_PSG, DP_PAT, DP_PSAND };
+    static const int WIN[4] = { DP_BG, DP_LINE, DP_CORNER, DP_SIDE }, SH[DAT_SHEETS] = { DP_TITLE, DP_ROUND, DP_FONT, DP_CURSOR, DP_ARROW, DP_NEWS, DP_DIAL, DP_DAYS, DP_MRED, DP_MGREEN, DP_MBLUE, DP_MARKER, DP_PHP, DP_PSG, DP_PAT, DP_PPHOTO, DP_PSTATS };
     for (int t = 0; t < DAT_TYPES; t++) for (int i = 0; i < 4; i++) g_wt[t][i] = make_tex(&g_win_dat[t][i], WIN[i]);
     for (int i = 0; i < DAT_SHEETS; i++) g_st[i] = make_tex(&g_sheet_dat[i], SH[i]);
     for (int t = 0; t < DAT_TYPES; t++) if (g_win_dat[t][0].blocks && (g_bgpx[t] = malloc(128 * 128 * 4)) != NULL)

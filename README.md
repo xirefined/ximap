@@ -30,7 +30,7 @@ It has been tested on Windows with Ashita and with Windower, at 16:9, and in a w
 - Where you hold a zone's map, ximap shows the one the map screen shows. Elsewhere it shows a grid of that map's squares (A-O, 1-15). With Remapster, a fan redraw of the maps loaded through Pivot on Ashita or XIPivot on Windower, it shows Remapster's maps.
 - A map can get in the way. ximap can hide in menus, fights, cutscenes and more, as you choose.
 - It can take the compass's place, with the day, time, moon and place under the map.
-- Home points, survival guides and zone exits show in the map screen's icons, once you have opened that screen. Monsters, NPCs and players show as its coloured orbs, and your party in pale blue.
+- Home points, survival guides, zone exits, waypoints, beginners' points and the arrows to other floors show in the map screen's own icons, from the moment you log in, and only those of the map you're on, as the map screen shows them. Those you haven't registered yet (a home point you haven't touched, a survival guide or waypoint you haven't used) flash, as they do there. Monsters, NPCs and players show as its coloured orbs, and your party in pale blue.
 - Your target gets the cursor the game shows over it. A Wide Scan track gets the compass's arrow, with its name and distance. Off the map, they wait at its edge.
 - The zoom buttons and the mouse wheel zoom the map, and each zone keeps its zoom. A big map opens for a quick look.
 - The game's map screen leaves your marker where you were when it opened. ximap keeps it moving.
@@ -58,6 +58,17 @@ If you use the minimapcontrol addon, take its line out of your Ashita script. xi
 2. Extract it into your Windower folder, the one with `Windower.exe` in it. The files land in `addons\ximap`.
 3. Add `lua load ximap` to `Windower\scripts\init.txt`, so it loads every time. If the game is already running, also type `//lua load ximap`.
 4. Check it works: `//xm status` says **"<version>, loaded at <time>."** and which map it draws. If it says nothing, or **"Not running."**, see [Troubleshooting](#troubleshooting).
+
+### VanaCore
+
+[VanaCore](https://github.com/CatsAndBoats/VanaCore) runs Ashita addons from its own `addons\ashita` folder.
+
+1. Download `ximap-<version>.zip` (the Ashita one) from [Releases](https://github.com/xirefined/ximap/releases).
+2. Extract it anywhere, then move its `addons\ximap` folder into VanaCore's `addons\ashita` folder, so you have `VanaCore\addons\ashita\ximap`.
+3. Add `/addon load ximap` to `VanaCore\scripts\boot.txt`, after xihdui's line if you use it.
+4. Check it works: `/xm status`, as above.
+
+VanaCore keeps addons' settings in its own `config\addons` folder, so settings you made under Ashita start over there (`/xm compass replace` puts the map in the compass's place again). Map overlays (Remapster) come from VanaCore's own Pivot settings (`[pivot]` in `vanacore.ini`).
 
 ## Update
 
@@ -95,7 +106,7 @@ Settings are kept for each character. On Ashita they are in `config\addons\ximap
 | `replace_compass` | off | Puts the map in the compass's place |
 | `show_motion` | `game` | Opens and closes the map the way the game's windows open and close |
 | `target_mark` | on | Marks your target on the map |
-| `map_points` | on | Shows home points, survival guides and zone exits |
+| `map_points` | on | Shows home points, survival guides, zone exits, waypoints and the game's other map points |
 | `zoom_step` | 0.1 | How much one zoom step changes |
 
 ## Works with
@@ -138,7 +149,7 @@ lua load xikeys
 | The map | the game's, for the maps you hold | the game's (unknown maps can be hidden) | its map files |
 | Replaces the compass | yes, optional | no | no |
 | Hides in menus, fights, cutscenes | yes, your choice | with minimapcontrol | no |
-| Home points and survival guides | yes, in the game's icons | no | its markers |
+| Home points, survival guides, zone exits, waypoints | yes, in the game's icons | no | its markers |
 | Your target | the game's cursor | its theme's picture | a line to it |
 | Wide Scan tracking arrow | yes | no | no |
 | Big map with the A-O / 1-15 squares | yes | no | no |
@@ -162,7 +173,7 @@ FFXIDB draws range rings and a line to your target, which ximap doesn't.
 | **"minimapcontrol is loaded too"** | Unload it (`/addon unload minimapcontrol`) and take it out of your Ashita script. ximap does what it did. |
 | **"Unloaded. A small part stays ..."** after unloading ximap | Nothing to do. An addon loaded after ximap still holds a small part of it, which does no work. |
 | A grid instead of the map | You don't hold that zone's map, so the map screen has none either. If the map screen has one, `/xm status` says why, and `/xm status all` names the map's file. |
-| No home points or survival guides | Open the game's map screen once (Commands > Map). They show from then on. |
+| No home points or survival guides | They come from the game's own files. Type `/xm points dump` and look at `pointsdump.txt` in the addon's folder: its "from the game's file" line says whether they were read. |
 
 To report a problem, type `/xm report` and open a [new issue](https://github.com/xirefined/ximap/issues/new/choose). On Ashita the report is on your clipboard, so paste it in. On Windower, attach `addons\ximap\report.txt`. The report holds the versions, your graphics setup and ximap's state, and no paths or names.
 
@@ -170,7 +181,7 @@ To report a problem, type `/xm report` and open a [new issue](https://github.com
 
 1. With the game closed, delete `addons\ximap`. While the game runs, its DLL is in use.
 2. Remove its line from your Ashita script (Windower: `scripts\init.txt`).
-3. Optional, on Ashita: delete `config\addons\ximap` too. It holds your settings and the map points ximap has kept (`mappoints.dat`). On Windower they were in `addons\ximap\data`, so they are already gone.
+3. Optional, on Ashita: delete `config\addons\ximap` too. It holds your settings, and the map points older versions kept (`mappoints.dat`). On Windower they were in `addons\ximap\data`, so they are already gone.
 
 ## Build it yourself
 

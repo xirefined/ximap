@@ -167,6 +167,49 @@ static int gm_path(int fid, char *out, int n) {
     }
     return 0;
 }
+/* --- the game's map points: its map screen's list, read from the game's own file ----------------------------------
+ * File 55504 (found as the pictures are, overlays first) holds them as item records: 0x400 bytes each, every byte
+ * stored rotated (read: rotated right 5), as the game's item files are. Records 0xF600 to 0xF613 (their first 4 bytes,
+ * read so) are its list's 20 blocks: each 32 points of 20 bytes from +4 (u16 id, u16 kind, u16 zone, u8 map, u8 its bit
+ * in the kind's registration mask, i32 x, i32 y, i32 height, in thousandths of a yalm). The game copies block i from
+ * record 0xF600 + i into its list (+0x6BC of its map object) for its map screen; read here, every zone's are there from
+ * the start, map screen or not. Checked 2026-12-13 on the test server: the file's blocks are the game's list. */
+#define PTS_FILE 55504
+#define PTS_BLK 0x280                            /* (a block's bytes: 32 points of 20) */
+static uint32_t g_pts_words[20 * PTS_BLK / 4];
+static int g_pts_mask = -1;                      /* (the blocks read, bit i block i; -1 not read yet, 0 none found) */
+static DWORD g_pts_tried;
+static void pts_read(void) {
+    g_pts_tried = GetTickCount(); g_pts_mask = 0;
+    char path[MAX_PATH]; DWORD n;
+    if (!gm_path(PTS_FILE, path, sizeof path)) return;
+    uint8_t *d = read_file(path, &n);
+    if (!d) return;
+    int mask = 0;
+    for (DWORD o = 0; o + 0x400 <= n; o += 0x400) {
+        uint8_t r[4 + PTS_BLK];
+        for (int k = 0; k < 4 + PTS_BLK; k++) { uint8_t b = d[o + k]; r[k] = (uint8_t)(b >> 5 | b << 3); }
+        uint32_t id; memcpy(&id, r, 4);
+        if (id < 0xF600 || id > 0xF613) continue;
+        int i = (int)(id - 0xF600);
+        memcpy(g_pts_words + i * (PTS_BLK / 4), r + 4, PTS_BLK);
+        mask |= 1 << i;
+    }
+    free(d);
+    g_pts_mask = mask;
+}
+/* n of the points' 32-bit words, from word from (block i starts at i * 160), into out; returns the blocks read (bit i:
+ * block i), 0 when there are none: the game's folder not known yet, or the file not found (looked for again after 10 s) */
+EXPORT int xm_points_words(uint32_t *out, int n, int from) {
+    if (g_pts_mask < 0 || (g_pts_mask == 0 && g_dat_from[0] && GetTickCount() - g_pts_tried > 10000)) {
+        if (!g_dat_from[0]) return 0;
+        pts_read();
+    }
+    if (g_pts_mask <= 0 || !out || from < 0) return g_pts_mask > 0 ? g_pts_mask : 0;
+    int total = (int)(sizeof g_pts_words / 4);
+    for (int i = 0; i < n && from + i < total; i++) out[i] = g_pts_words[from + i];
+    return g_pts_mask;
+}
 /* the picture's see-through texels as the paper seen through them, then all of it opaque: some of Remapster's DXT3
  * maps have texels dark and see-through (alpha 0 to 0x6E against the paper's 0x80: measured on its files), dirt meant
  * to show faintly over the paper (its 8-bit maps have none: their "specks" were dat.h reading their palette 4 bytes early). Drawn opaque as they were, they were dark

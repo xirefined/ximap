@@ -571,7 +571,7 @@ do   -- the game's map points, read from its memory (here a stand-in: its global
     local saved = { find = mem.find, read_uint32 = mem.read_uint32, read_uint8 = mem.read_uint8, read_uint16 = mem.read_uint16, read_int32 = mem.read_int32 }
     mem.find = function (_, _, pat) return pat:sub(1, 2) == 'A1' and 0x1000 or 0x2000 end
     m[0x1001] = 0x3000; m[0x3000] = 0x4000; m[0x2003] = 0x6004
-    for t, icon in pairs({ [0] = 0x0C, [2] = 0x0D, [3] = 0x13, [5] = 0x0E }) do m[0x6000 + t * 8] = icon end
+    for t, icon in pairs({ [0] = 0x0C, [2] = 0x0D, [3] = 0x13, [4] = 0x10, [5] = 0x0E, [7] = 0x11 }) do m[0x6000 + t * 8] = icon end
     rec(0x5000, 0, 230, 1, 12500, -3000)         -- (a home point, here)
     rec(0x5014, 2, 230, 1, 0, 1000)              -- (a survival guide, here)
     rec(0x5028, 3, 230, 1, 5, 5)                 -- (a waypoint: its icon not one of ours)
@@ -585,8 +585,12 @@ do   -- the game's map points, read from its memory (here a stand-in: its global
     check('map points: none before the game has loaded its list (its map screen not opened yet)', #tr._points_read(230) == 0)
     m[0x4000 + 0x6BC] = 0x5000; m[0x4000 + 0x6B8] = 1; tr._mp_pts.key = nil   -- (the map screen opened: block 0 loaded)
     local l = tr._points_read(230)
-    check("map points: this zone's, with our icons (home points, a survival guide; not the waypoint)",
-          #l == 3 and l[1][3] == 0 and l[2][3] == 1 and l[3][3] == 0 and math.abs(l[1][1] - 12.5) < 1e-6 and math.abs(l[1][2] + 3) < 1e-6)
+    check("map points: this zone's, every map's (its map not known), each with the game's icon number (home point 0x0C, survival guide 0x0D, waypoint 0x13)",
+          #l == 4 and l[1][3] == 0x0C and l[2][3] == 0x0D and l[3][3] == 0x13 and l[4][3] == 0x0C and math.abs(l[1][1] - 12.5) < 1e-6 and math.abs(l[1][2] + 3) < 1e-6)
+    l = tr._points_read(230, 1)
+    check("map points: only the map shown's, as the game's map screen shows them (map 1: not map 0's home point)", #l == 3 and l[3][3] == 0x13)
+    l = tr._points_read(230, 0)
+    check("... and another map's", #l == 1 and l[1][3] == 0x0C and math.abs(l[1][1] - 0.001) < 1e-9)
     local o = tr.points_dump(nil, install .. '/pointsdump.txt', 230)
     local txt = o and table.concat(o, '\n') or ''
     check("map points: the diagnosis writes what it found (the global, labels, kept blocks, the zone's records)",
@@ -598,7 +602,7 @@ do   -- the game's map points, read from its memory (here a stand-in: its global
     local c = tr._points_cache; c.mask = 0; c.loaded = false; tr._mp_pts.key = nil
     local f = io.open(file, 'rb'); local size = f and #f:read('*a') or 0; if f then f:close() end
     check('map points: the list kept in a file (4 + 20 * 640 bytes)', size == 4 + 20 * 640)
-    check('... and read back with the game\'s gone', #tr._points_read(230) == 3 and c.mask == 1)
+    check('... and read back with the game\'s gone', #tr._points_read(230) == 4 and c.mask == 1)
     os.remove(file); tr.points_file = nil; c.mask = 0; c.loaded = false; tr._mp_pts.key = nil
     -- kept while the game's map screen is open (the minimap hidden then: its own reading stopped)
     tr.points_file = file
@@ -607,6 +611,28 @@ do   -- the game's map points, read from its memory (here a stand-in: its global
     check('... kept with the map screen open', tr.points_watch('map') == true and c.mask == 1)
     m[0x4000 + 0x6BC] = 0; m[0x4000 + 0x6B8] = 0
     os.remove(file); tr.points_file = nil; c.mask = 0; c.loaded = false; tr._mp_pts.key = nil
+    -- read from the game's own file (the DLL's copy of its blocks): every zone's from the start, the memory not used
+    local words = {}                             -- (block 2: a zone change and an up arrow in zone 35, map 2; a beginners' point on map 3)
+    local function wrec(i, t, z, map, x, y) local o = 2 * 160 + i * 5; words[o] = t * 65536 + i; words[o + 1] = z + map * 65536; words[o + 2] = u32(x); words[o + 3] = u32(y) end
+    wrec(0, 5, 35, 2, 1000, 2000); wrec(1, 7, 35, 2, -500, 0); wrec(2, 4, 35, 3, 0, 0)
+    local asked = 0
+    tr._use_dll({ xm_points_words = function (buf, n, from)
+        asked = asked + 1
+        for i = 0, n - 1 do buf[i] = words[from + i] or 0 end
+        return 4                                 -- (block 2 read)
+    end })
+    tr._points_file.ok, tr._points_file.tried = false, -10; c.mask = 0; c.loaded = false; tr._mp_pts.key = nil
+    m[0x4000 + 0x6BC] = 0; m[0x4000 + 0x6B8] = 0
+    l = tr._points_read(35, 2)
+    check("map points from the game's file: the zone's on the map shown, with the game's icons (zone change 0x0E, up 0x11)",
+          tr._points_file.ok and c.mask == 4 and #l == 2 and l[1][3] == 0x0E and l[2][3] == 0x11 and math.abs(l[1][1] - 1) < 1e-6 and math.abs(l[1][2] - 2) < 1e-6)
+    check("... a beginners' point on its own map (0x10)", #tr._points_read(35, 3) == 1 and tr._points_read(35, 3)[1][3] == 0x10)
+    local n0 = asked
+    tr._points_read(35, 2); tr._mp_pts.key = nil; tr._points_read(35, 2)
+    check("... read once: the file's list kept, not asked for again", asked == n0)
+    check("... and nothing kept from the game's memory meanwhile", tr.points_watch('map') == false)
+    tr._use_dll(nil); tr._points_file.ok = false; c.mask = 0; c.loaded = false; tr._mp_pts.key = nil
+    for i = 0, #c.w do c.w[i] = 0 end
     for k, f2 in pairs(saved) do mem[k] = f2 end
     tr._mp_pts.g = nil
 end
@@ -947,6 +973,13 @@ do   -- Pivot's overlays, for the game's map's pictures: in its order, under its
           gm.pivot_overlays('[settings]\nroot_path=D:\\dats\n[overlays]\n1=b\n0=remapster\n', 'X') == 'D:\\dats\\remapster|D:\\dats\\b')
     check("... no root_path: Ashita's polplugins\\DATs; no file: none",
           gm.pivot_overlays('[overlays]\r\n0=remapster\r\n', 'A\\DATs') == 'A\\DATs\\remapster' and gm.pivot_overlays(nil, 'A') == '')
+    -- (VanaCore's own [pivot]: its order under rootfolder, relative to VanaCore's folder; catseyexi last; off: none)
+    local function cfg(t) return function (sec, key) return t[sec .. '/' .. key]; end end
+    check("VanaCore's overlays: [pivot.order] first first, under rootfolder in VanaCore's folder, catseyexi last",
+          gm.vana_overlays(cfg({ ['pivot/enabled'] = '1', ['pivot.order/1'] = 'D:\\maps', ['pivot.order/0'] = 'ffxi-hd' }), 'V\\') ==
+          'V\\pivot\\ffxi-hd|D:\\maps|V\\pivot\\catseyexi')
+    check("... off (or no [pivot] at all): none",
+          gm.vana_overlays(cfg({ ['pivot.order/0'] = 'ffxi-hd' }), 'V') == '' and gm.vana_overlays(function () error('x') end, 'V') == '')
     check('the grid square of a map pixel, as the compass names it (407, 305: M-10)', gm.square(407, 305) == 'M-10')
 end
 ffi.load = real_load

@@ -45,7 +45,7 @@ The mouse wheel over the map zooms it. With a controller (Ashita), the zoom butt
 | `/xm big` | Open or close the big map |
 | `/xm trackdist on`, `off` | The distance to your Wide Scan target beside its name |
 | `/xm target on`, `off` | Your current target marked on the maps with the cursor the game shows over it (size: `/xm set target_size <0.5..3>`) |
-| `/xm points on`, `off`, `<0..1>` | The game's map points (home points, survival guides, zone changes), and their opacity |
+| `/xm points on`, `off`, `<0..1>` | The game's map points (home points, survival guides, zone changes, waypoints, beginners' points, the arrows to other floors), and their opacity |
 | `/xm points size <0.5..3>`, `bigsize <0.5..3>` | The map points' icons' size on the small map, and on the big map |
 | `/xm follow on`, `off` | Your marker kept moving on the game's map screen while it's open |
 | `/xm party` (or `/xm trusts`) `on`, `off`, `<RRGGBB>` | Your party's and alliance's dots, players and trusts, in a colour of their own (pale blue, as their names), or hidden |
@@ -99,7 +99,7 @@ The settings, their defaults, and what each takes (`/xm list` shows them all wit
 | `player_arrow` | `plugin` | your arrow: the plugin's, or the `game`'s map-screen marker |
 | `dots.monsters` `.npcs` `.players`: `.color` `.alpha` `.shown` | `FF0000`, `00FF00`, `0000FF`; 1; on | each kind of dot's colour, opacity and whether it is shown (`/xm dots`) |
 | `trust_dots`, `trust_color` | on, `B4F0F0` | the party's and alliance's dots, their colour |
-| `map_points`, `points_opacity`, `points_size` | on, 1, 1 | the game's map points (home points, survival guides): shown, their opacity, their size |
+| `map_points`, `points_opacity`, `points_size` | on, 1, 1 | the game's map points (home points, survival guides, zone changes, waypoints, ...): shown, their opacity, their size |
 | `map_follow` | on | your marker on the game's map screen kept where you are |
 | `shift_drag` | off | the map moved by Shift + drag with the settings window closed |
 | `big_opacity`, `big_turn`, `big_vignette` | 0.85, `north`, 0 | the big map (`/xm big`): its opacity (0.1 to 1), `north` up or turned with the `camera`, its vignette |

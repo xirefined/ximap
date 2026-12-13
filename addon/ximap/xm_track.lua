@@ -22,12 +22,15 @@ local bytes = require 'xm_bytes';
 local track = { index = nil, x = nil, y = nil, heard = 0, names = {} };   -- names: from the Wide Scan list, by index
 
 
--- The game's map points (home points, survival guides, zone changes, ...): its map screen's own list, read from the
--- game's memory. Its map object is a single one the game keeps at a global (found by the code that makes it: mov eax,
--- [global]; ...; push 0xA54 (its size)); at +0x6BC, 640 records of 20 bytes (word id, word type (0..11: Home Point,
--- Telepoint, Survival Guide, Waypoint, Beginner, ZoneChange, Atmos, Up, Down, Atmos(S), Eschan Portal, ...), word zone,
--- byte map, byte, int x, int y in thousandths of a yalm); at +0x102 the map of the zone it shows (the player's). The
--- game's label table gives each type its icon number; 0x0C to 0x0F are the menu sheet's maphp, mapsg, mapat, sndgls.
+-- The game's map points (home points, survival guides, zone changes, ...): its map screen's own list, 640 records of
+-- 20 bytes in 20 blocks (word id, word type (0..11: Home Point, Telepoint, Survival Guide, Waypoint, Beginner,
+-- ZoneChange, Atmos, Up, Down, Atmos(S), Eschan Portal, Ethereal Ingress), word zone, byte map (the map of the zone it
+-- is on: the game's map screen shows only the points of the map it shows), byte (its bit in its type's registration
+-- mask), int x, int y in thousandths of a yalm, then its height). Read from the game's own file (the DLL:
+-- xm_points_words, gamemap.h), every zone's from the start. If that can't be read: from the game's memory, where its map
+-- object (a single one the game keeps at a global, found by the code that makes it: mov eax, [global]; ...; push 0xA54
+-- (its size)) holds it at +0x6BC while its map screen is open; at +0x102 the map of the zone it shows. The game's label
+-- table gives each type its icon number, 0x0C to 0x13, which the DLL draws as the map screen does (dll/xm/pins.c).
 -- (its code looked for every 5 s, at most 3 times a session: code a game update changed is not found by more looks)
 local mp_pts = { g = nil, labels = nil, looked = -10, tries = 0, read = -10, key = nil, list = {} };
 local TYPE_ICON = { [0] = 0x0C, 0x0C, 0x0D, 0x13, 0x10, 0x0E, 0x0F, 0x11, 0x12, 0x0F, 0x13, 0x13 };   -- (as the game's table has them)
@@ -39,6 +42,25 @@ local NBLK, BLK = 20, 0x280;
 local NW = NBLK * BLK / 4;
 local cache = { w = {}, mask = 0, loaded = false };
 for i = 0, NW - 1 do cache.w[i] = 0; end
+-- the list from the game's file, through the DLL (once read, the memory's copy is not used); looked for again every 5 s
+-- until it is (the DLL knows the game's folder only once the window's pieces are read)
+local file = { ok = false, tried = -10 };
+local fbuf = nil;
+local function file_take(lib)
+    if (file.ok or lib == nil or lib.xm_points_words == nil or os.clock() - file.tried < 5) then return file.ok; end
+    file.tried = os.clock();
+    fbuf = fbuf or mem.buf('u', 256);
+    local mask = lib.xm_points_words(fbuf, 0, 0);
+    if (mask == 0) then return false; end
+    for o = 0, NW - 1, 256 do
+        local k = math.min(256, NW - o);
+        lib.xm_points_words(fbuf, k, o);
+        for i = 0, k - 1 do cache.w[o + i] = fbuf[i]; end
+    end
+    cache.mask, cache.loaded, file.ok = mask, true, true;
+    mp_pts.key = nil;                                -- (the list made again from it)
+    return true;
+end
 -- record i of the copy: id, type, zone, map, its byte after, x, y (thousandths of a yalm)
 local function s32(v) return v >= 2147483648 and v - 4294967296 or v; end
 local function record(i)
@@ -78,38 +100,58 @@ local function cache_take(obj)
     if (got) then cache_save(); end
     return got;
 end
-local function points_read(zone)
+local dll = nil;                                     -- (the DLL, as track.update has it)
+-- Which points the game's map screen shows unregistered (it makes them flash): the registration bits the server sends,
+-- in a block its code hands out (mov al, [flags]; and al, 8; neg al; sbb eax, eax; and eax, block; ret: the block, or
+-- none until the server has sent it), each kind's bits at its offset and the record's own byte the bit (FFXiMain, the
+-- checks its map screen calls for kinds 0-3, 9 and 10; the other kinds are always registered). With no block yet, every
+-- point of those kinds counts as unregistered, as the game's own check has it.
+local REG_AT = { [0] = 0x00, [1] = 0x30, [2] = 0x10, [3] = 0x20, [9] = 0x34, [10] = 0x38 };
+local function unregistered(t, bit)
+    local at = REG_AT[t];
+    if (at == nil) then return false; end
+    if (mp_pts.reg == nil or mp_pts.regflags == nil) then return false; end   -- (the block's code not found: none flash)
+    if (math.floor(mem.u8(mp_pts.regflags) / 8) % 2 == 0) then return true; end
+    local w = mem.u32(mp_pts.reg + at + math.floor(bit / 32) * 4);
+    return math.floor(w / 2 ^ (bit % 32)) % 2 == 0;
+end
+-- the points of the zone, on its map map (nil: every map of it), each { x, y, icon, unregistered }
+local function points_read(zone, map)
     if (mp_pts.g == nil and mp_pts.tries < 3 and os.clock() - mp_pts.looked > 5 and mem.ready()) then
         mp_pts.looked = os.clock(); mp_pts.tries = mp_pts.tries + 1;
         local a = mem.find('A1????????33DB3BC3752568540A0000', 0);
         if (a ~= 0) then mp_pts.g = mem.u32(a + 1); end
         local l = mem.find('8B3CD5????????EB08', 0);   -- (mov edi, [type * 8 + labels + 4])
         if (l ~= 0) then mp_pts.labels = mem.u32(l + 3) - 4; end
+        local r = mem.find('A0????????2408F6D81BC025????????C3', 0);
+        if (r ~= 0) then mp_pts.regflags, mp_pts.reg = mem.u32(r + 1), mem.u32(r + 12); end
     end
     if (zone == nil) then return {}; end
+    local from_file = file_take(dll);
     if (not cache.loaded) then cache_load(); end
-    local obj = mp_pts.g ~= nil and mem.u32(mp_pts.g) or 0;
-    local key = tostring(zone);
+    local obj = (not from_file and mp_pts.g ~= nil) and mem.u32(mp_pts.g) or 0;
+    local key = ('%s:%s'):format(tostring(zone), tostring(map));
     if (key == mp_pts.key and os.clock() - mp_pts.read < 2) then return mp_pts.list; end
     if (obj ~= 0) then cache_take(obj); end
     mp_pts.key, mp_pts.read, mp_pts.list = key, os.clock(), {};
     if (cache.mask == 0) then return mp_pts.list; end
-    -- the zone's records, of every map of it: the player's map is not known with the map screen closed, and another
-    -- map's points lie where they are in the zone, past this map's edge or off the crop
+    -- the zone's records on the map shown (the game's map screen shows those of its map only: another map's lie where
+    -- they are in the zone, over this one's picture where they don't belong); every map's when it isn't known
     for i = 0, NBLK * 32 - 1 do
-        local _, t, z, _, _, x, y = record(i);
-        if (z == zone) then
+        local _, t, z, m, bit, x, y = record(i);
+        if (z == zone and (map == nil or m == map)) then
             local icon = TYPE_ICON[t];
             if (mp_pts.labels ~= nil and t < 12) then icon = mem.u8(mp_pts.labels + t * 8); end
-            if (icon ~= nil and icon >= 0x0C and icon <= 0x0F) then
-                mp_pts.list[#mp_pts.list + 1] = { x * 0.001, y * 0.001, icon - 0x0C };
+            if (icon ~= nil and icon >= 0x0C and icon <= 0x13) then
+                mp_pts.list[#mp_pts.list + 1] = { x * 0.001, y * 0.001, icon, unregistered(t, bit) };
             end
         end
     end
     return mp_pts.list;
 end
 local pts_uv, pts_icon = nil, nil;               -- (the DLL's arrays, made with the first frame)
-track._points_read, track._mp_pts, track._points_cache = points_read, mp_pts, cache   -- (for the test)
+track._points_read, track._mp_pts, track._points_cache, track._points_file = points_read, mp_pts, cache, file   -- (for the test)
+track._use_dll = function (l) dll = l; end                                                                   -- (for the test)
 -- the game's map screen open (menu: the game's window with the cursor, 'map' or 'map' and a digit): the game's list of
 -- map points kept as it has it (the minimap, hidden meanwhile, reads nothing then); true when blocks were added
 local watch_at = -10;
@@ -117,7 +159,7 @@ function track.points_watch(menu)
     if (not (menu or ''):match('^map%d?$') or os.clock() - watch_at < 0.5) then return false; end
     watch_at = os.clock();
     if (mp_pts.g == nil) then points_read(nil); end
-    if (mp_pts.g == nil) then return false; end
+    if (mp_pts.g == nil or file.ok or file_take(dll)) then return false; end   -- (read from the game's file, or now: nothing to keep)
     if (not cache.loaded) then cache_load(); end
     local obj = mem.u32(mp_pts.g);
     mp_pts.seen = ('%s: object %08X, +6B8 %08X, table %08X'):format(menu, obj, obj ~= 0 and mem.u32(obj + 0x6B8) or 0,
@@ -201,14 +243,17 @@ function track.points_dump(lib, path, zone)
     w('zone %s  fit %s  player map (dll) %s', tostring(zone), tostring(fit.a ~= nil), tostring(mp ~= nil and mp[0] ~= 0 and mp[3] or nil));
     local x, y = player(); w('player %s %s', tostring(x), tostring(y));
     w('global %s  labels %s', mp_pts.g and ('%08X'):format(mp_pts.g) or 'NOT FOUND', mp_pts.labels and ('%08X'):format(mp_pts.labels) or 'NOT FOUND');
-    if (lib ~= nil) then local st = lib.xm_points_state(); w('dll: %d points, icons loaded %X', math.floor(st / 16), st % 16); end
+    if (lib ~= nil) then local st = lib.xm_points_state(); w('dll: %d points, sheets loaded %X', math.floor(st / 64), st % 64); end
+    w('from the game\'s file: %s; map shown %s', file.ok and ('yes, blocks %X'):format(cache.mask) or 'no', tostring(track.points_map));
+    w('list: %d points for %s, made %.1f s ago; Mog House %s, map_points %s', #mp_pts.list, tostring(mp_pts.key), os.clock() - (mp_pts.read or 0), tostring(track.mog), tostring(track.points_on));
     if (lib ~= nil and lib.xm_points_debug ~= nil) then
         local d = mem.buf('d', 12); lib.xm_points_debug(d);
         w('dll drawing: %d calls (last %d frames ago), last drew %d, past the crop %d, no icon %d; first at %.1f %.1f (map middle %.1f %.1f), its map point %.4f %.4f',
             d[0], d[8], d[1], d[2], d[3], d[4], d[5], d[6], d[7], d[9], d[10]);
     end
     if (mp ~= nil) then w('player map point %.4f %.4f; fit %s', mp[1], mp[2], fit.a and ('%.6f %.4f %.6f %.4f'):format(fit.a, fit.b, fit.c, fit.d) or 'none'); end
-    for i, p in ipairs(mp_pts.list) do w('  point %d: %.1f %.1f icon %d -> %s', i, p[1], p[2], p[3], fit.a and ('%.4f %.4f'):format(fit.a * p[1] + fit.b, fit.c * p[2] + fit.d) or '?'); end
+    w('registration bits: %s', mp_pts.reg and ('%08X (flags %08X: %s)'):format(mp_pts.reg, mp_pts.regflags, math.floor(mem.u8(mp_pts.regflags) / 8) % 2 == 1 and 'from the server' or 'not yet sent') or 'NOT FOUND');
+    for i, p in ipairs(mp_pts.list) do w('  point %d: %.1f %.1f icon %d%s -> %s', i, p[1], p[2], p[3], p[4] and ' unregistered' or '', fit.a and ('%.4f %.4f'):format(fit.a * p[1] + fit.b, fit.c * p[2] + fit.d) or '?'); end
     if (not cache.loaded) then cache_load(); end
     w('kept: blocks %X in %s', cache.mask, tostring(track.points_file));
     w('last on the map screen: %s', mp_pts.seen or 'not seen open this session');
@@ -252,6 +297,7 @@ function track.map_uv(x, y)
 end
 -- once a frame: the fit fed and checked; s: settings (the fits kept per zone), zone
 function track.update(lib, s, zone)
+    dll = lib;
     if (mp == nil) then mp = mem.buf('d', 4); pts_uv, pts_icon = mem.buf('f', 128), mem.buf('i', 64); end
     lib.xm_map_point(mp, 4);
     if (mp[0] == 0) then return; end
@@ -306,11 +352,12 @@ function track.update(lib, s, zone)
     end
     -- the game's map points, placed as the target is; none in the Mog House (its zone is the town's, and so were the points:
     -- the town's home points and guides, scattered over the empty map where the compass has only the Moogle)
-    local list = (s.map_points ~= false and fit.a ~= nil and not track.mog) and points_read(zone) or {};
+    track.points_on = s.map_points;
+    local list = (s.map_points ~= false and fit.a ~= nil and not track.mog) and points_read(zone, track.points_map) or {};
     local n = math.min(#list, 64);
     for i = 1, n do
         local p = list[i];
-        pts_uv[2 * i - 2], pts_uv[2 * i - 1], pts_icon[i - 1] = fit.a * p[1] + fit.b, fit.c * p[2] + fit.d, p[3];
+        pts_uv[2 * i - 2], pts_uv[2 * i - 1], pts_icon[i - 1] = fit.a * p[1] + fit.b, fit.c * p[2] + fit.d, p[3] + (p[4] and 0x100 or 0);
     end
     lib.xm_points(n, pts_uv, pts_icon, s.points_size or 1);
     lib.xm_points_alpha(s.points_opacity or 1);

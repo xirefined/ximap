@@ -74,6 +74,7 @@ cdef.text = [[
     void xm_track(int on, float u, float v, uint32_t colour);
     void xm_target(int on, float u, float v, float size);
     void xm_points(int n, const float* uv, const int* icon, float k);
+    int xm_points_words(uint32_t* out, int n, int from);
     void xm_big_points(float k);
     int xm_points_state(void);
     void xm_points_alpha(float a);

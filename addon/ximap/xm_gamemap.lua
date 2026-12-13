@@ -40,8 +40,9 @@ local last = { fit = {} };                       -- (the last picture drawn: its
 function gm.update(lib, out, ffxi, has_key)
     gm.failed = nil;
     local state = 'none';
-    if (lib.xm_gm_player(out, N) == 0 or out[0] == 0) then gm.cur, gm.state, gm.loading_since, gm.grid = nil, state, nil, nil; return nil; end
+    if (lib.xm_gm_player(out, N) == 0 or out[0] == 0) then gm.cur, gm.state, gm.loading_since, gm.grid, gm.map_now = nil, state, nil, nil, nil; return nil; end
     c.map, c.zone, c.scale, c.offx, c.offy, c.file, c.key = out[2], out[3], out[4], out[5], out[6], out[7], out[8];
+    gm.map_now = c.map;                          -- (the map the player is on, its picture held or not: the map points' map)
     c.px, c.py, c.x, c.y = out[9], out[10], out[11], out[12];
     fit(c, c.x, c.y); grid.a, grid.b, grid.c, grid.d = c.fit.a, c.fit.b, c.fit.c, c.fit.d; gm.grid = grid;
     if (c.key ~= 0 and not has_key(c.key)) then gm.cur, gm.state, gm.loading_since = nil, state, nil; return nil; end
@@ -92,6 +93,27 @@ function gm.pivot_overlays(text, default_root)
     table.sort(over, function (a, b) return a[1] < b[1]; end);
     local out = {};
     for _, o in ipairs(over) do out[#out + 1] = (root or '') .. '\\' .. o[2]; end
+    return table.concat(out, '|');
+end
+
+-- VanaCore's own overlays ([pivot] enabled, rootfolder, [pivot.order] 0, 1, ...: folders under rootfolder, or absolute
+-- paths; catseyexi last when rootfolder has it), as pivot_overlays gives them; get: vana.config.get, base: VanaCore's
+-- folder (rootfolder's is relative to it). '' when it is off
+function gm.vana_overlays(get, base)
+    local function val(sec, key) local ok, v = pcall(get, sec, key); return ok and v ~= nil and tostring(v) or nil; end
+    if (val('pivot', 'enabled') ~= '1' and val('pivot', 'enabled') ~= 'true') then return ''; end
+    local root = val('pivot', 'rootfolder') or 'pivot';
+    local function abs(p) return (p:match('^%a:[\\/]') or p:match('^[\\/][\\/]')) and p or nil; end
+    root = abs(root) or (base:gsub('[\\/]$', '') .. '\\' .. root);
+    local out, cats = {}, false;
+    for i = 0, 63 do
+        local o = val('pivot.order', tostring(i));
+        if (o ~= nil and o ~= '') then
+            out[#out + 1] = abs(o) or (root .. '\\' .. o);
+            if (o:lower() == 'catseyexi') then cats = true; end
+        end
+    end
+    if (not cats) then out[#out + 1] = root .. '\\catseyexi'; end   -- (a folder the DLL doesn't find is passed over)
     return table.concat(out, '|');
 end
 

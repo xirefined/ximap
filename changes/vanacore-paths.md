@@ -1,0 +1,2 @@
+- Under VanaCore, ximap finds the game's files (it drew no window there: it looked for them beside VanaCore's folder), xihdui's HD pictures, and the map overlays VanaCore's own Pivot settings name.
+- The README says how to install under VanaCore.

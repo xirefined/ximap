@@ -28,7 +28,7 @@ Every picture ximap puts on screen, how it is made, and who or what made each pa
 | The big map's squares band | game's, drawn | a band of plain shapes round the big map, split at the map's squares, with the game's menu font's letters and numbers |
 | Compass letters | game's | the game's N, E, S, W from its compass sheet, on the map's edge as the camera turns |
 | Tracking marker | game's | the game's Wide Scan tracking arrow, animated as the game animates it |
-| Map points' icons | game's | the game's map screen icons (maphp, mapsg, mapat, sndgls, from its menu sheet), drawn where the game's own list puts each point |
+| Map points' icons | game's | the game's map screen icons, as its sprite list keytops3 makes them: maphp, mapsg, mapat, a piece of photobut (zone changes, waypoints), a piece of ustats (beginners' points, from ROM\0\13) and two pieces of the menu cursor's anc (the arrows to other floors), with the game's tints, drawn where the game's own list puts each point |
 | Controller cursor | game's | the game's menu cursor (its hand), animated as the game animates it, at the highlighted zoom button |
 | Zoom buttons | game's | the game's round buttons and its menu font's minus and plus, placed and coloured as the game draws its config pages' round buttons (measured from a capture) |
 | The buttons' click | game's | a copy of the game's own click, taken from its sound buffer when the game plays it, played at the game's volume (DirectSound); until then click.wav, if there is one in the addon's folder on the player's PC |
