@@ -59,6 +59,17 @@ If you use the minimapcontrol addon, take its line out of your Ashita script. xi
 3. Add `lua load ximap` to `Windower\scripts\init.txt`, so it loads every time. If the game is already running, also type `//lua load ximap`.
 4. Check it works: `//xm status` says **"<version>, loaded at <time>."** and which map it draws. If it says nothing, or **"Not running."**, see [Troubleshooting](#troubleshooting).
 
+### VanaCore
+
+[VanaCore](https://github.com/CatsAndBoats/VanaCore) runs Ashita addons from its own `addons\ashita` folder.
+
+1. Download `ximap-<version>.zip` (the Ashita one) from [Releases](https://github.com/xirefined/ximap/releases).
+2. Extract it anywhere, then move its `addons\ximap` folder into VanaCore's `addons\ashita` folder, so you have `VanaCore\addons\ashita\ximap`.
+3. Add `/addon load ximap` to `VanaCore\scripts\boot.txt`, after xihdui's line if you use it.
+4. Check it works: `/xm status`, as above.
+
+VanaCore keeps addons' settings in its own `config\addons` folder, so settings you made under Ashita start over there (`/xm compass replace` puts the map in the compass's place again). Map overlays (Remapster) come from VanaCore's own Pivot settings (`[pivot]` in `vanacore.ini`).
+
 ## Update
 
 1. Download the new zip.
