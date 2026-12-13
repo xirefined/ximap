@@ -229,6 +229,7 @@ function track.points_dump(lib, path, zone)
     w('global %s  labels %s', mp_pts.g and ('%08X'):format(mp_pts.g) or 'NOT FOUND', mp_pts.labels and ('%08X'):format(mp_pts.labels) or 'NOT FOUND');
     if (lib ~= nil) then local st = lib.xm_points_state(); w('dll: %d points, sheets loaded %X', math.floor(st / 64), st % 64); end
     w('from the game\'s file: %s; map shown %s', file.ok and ('yes, blocks %X'):format(cache.mask) or 'no', tostring(track.points_map));
+    w('list: %d points for %s, made %.1f s ago; Mog House %s, map_points %s', #mp_pts.list, tostring(mp_pts.key), os.clock() - (mp_pts.read or 0), tostring(track.mog), tostring(track.points_on));
     if (lib ~= nil and lib.xm_points_debug ~= nil) then
         local d = mem.buf('d', 12); lib.xm_points_debug(d);
         w('dll drawing: %d calls (last %d frames ago), last drew %d, past the crop %d, no icon %d; first at %.1f %.1f (map middle %.1f %.1f), its map point %.4f %.4f',
@@ -334,6 +335,7 @@ function track.update(lib, s, zone)
     end
     -- the game's map points, placed as the target is; none in the Mog House (its zone is the town's, and so were the points:
     -- the town's home points and guides, scattered over the empty map where the compass has only the Moogle)
+    track.points_on = s.map_points;
     local list = (s.map_points ~= false and fit.a ~= nil and not track.mog) and points_read(zone, track.points_map) or {};
     local n = math.min(#list, 64);
     for i = 1, n do
