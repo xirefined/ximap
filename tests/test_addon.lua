@@ -973,6 +973,13 @@ do   -- Pivot's overlays, for the game's map's pictures: in its order, under its
           gm.pivot_overlays('[settings]\nroot_path=D:\\dats\n[overlays]\n1=b\n0=remapster\n', 'X') == 'D:\\dats\\remapster|D:\\dats\\b')
     check("... no root_path: Ashita's polplugins\\DATs; no file: none",
           gm.pivot_overlays('[overlays]\r\n0=remapster\r\n', 'A\\DATs') == 'A\\DATs\\remapster' and gm.pivot_overlays(nil, 'A') == '')
+    -- (VanaCore's own [pivot]: its order under rootfolder, relative to VanaCore's folder; catseyexi last; off: none)
+    local function cfg(t) return function (sec, key) return t[sec .. '/' .. key]; end end
+    check("VanaCore's overlays: [pivot.order] first first, under rootfolder in VanaCore's folder, catseyexi last",
+          gm.vana_overlays(cfg({ ['pivot/enabled'] = '1', ['pivot.order/1'] = 'D:\\maps', ['pivot.order/0'] = 'ffxi-hd' }), 'V\\') ==
+          'V\\pivot\\ffxi-hd|D:\\maps|V\\pivot\\catseyexi')
+    check("... off (or no [pivot] at all): none",
+          gm.vana_overlays(cfg({ ['pivot.order/0'] = 'ffxi-hd' }), 'V') == '' and gm.vana_overlays(function () error('x') end, 'V') == '')
     check('the grid square of a map pixel, as the compass names it (407, 305: M-10)', gm.square(407, 305) == 'M-10')
 end
 ffi.load = real_load

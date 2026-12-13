@@ -96,6 +96,27 @@ function gm.pivot_overlays(text, default_root)
     return table.concat(out, '|');
 end
 
+-- VanaCore's own overlays ([pivot] enabled, rootfolder, [pivot.order] 0, 1, ...: folders under rootfolder, or absolute
+-- paths; catseyexi last when rootfolder has it), as pivot_overlays gives them; get: vana.config.get, base: VanaCore's
+-- folder (rootfolder's is relative to it). '' when it is off
+function gm.vana_overlays(get, base)
+    local function val(sec, key) local ok, v = pcall(get, sec, key); return ok and v ~= nil and tostring(v) or nil; end
+    if (val('pivot', 'enabled') ~= '1' and val('pivot', 'enabled') ~= 'true') then return ''; end
+    local root = val('pivot', 'rootfolder') or 'pivot';
+    local function abs(p) return (p:match('^%a:[\\/]') or p:match('^[\\/][\\/]')) and p or nil; end
+    root = abs(root) or (base:gsub('[\\/]$', '') .. '\\' .. root);
+    local out, cats = {}, false;
+    for i = 0, 63 do
+        local o = val('pivot.order', tostring(i));
+        if (o ~= nil and o ~= '') then
+            out[#out + 1] = abs(o) or (root .. '\\' .. o);
+            if (o:lower() == 'catseyexi') then cats = true; end
+        end
+    end
+    if (not cats) then out[#out + 1] = root .. '\\catseyexi'; end   -- (a folder the DLL doesn't find is passed over)
+    return table.concat(out, '|');
+end
+
 -- the grid square the game names for a map pixel ("M-5"), as its compass line does
 function gm.square(px, py)
     local col, row = math.floor((px - 16) / 32), math.floor((py - 16) / 32) + 1;

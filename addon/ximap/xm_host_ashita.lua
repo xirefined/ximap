@@ -146,20 +146,38 @@ function host.make(addon, cdef_text)
     -- for the frame there would never end: the frame runs this addon's d3d_present first). Nothing said back: nil
     function H.uninstall(l) return l.xm_uninstall_later(); end   -- (1 asked; 2 could not be: ximap stays hooked)
 
-    -- the game's folder: from Ashita, or beside Ashita's own folder
+    -- the game's folder: from Ashita, else the folder of the game's FFXiMain.dll (VanaCore's Ashita layer has no install
+    -- folders: ximap looked beside VanaCore's folder, where there is no game), else beside Ashita's own folder
     function H.game_dir()
         for lang = 0, 4 do
             local ok, d = pcall(ashita.fs.get_install_directory, lang, 1);
             if (ok and d ~= nil and ashita.fs.exists(d .. 'sound')) then return (d:gsub('[\\/]$', '')); end
         end
+        local ok, d = pcall(function ()
+            pcall(ffi.cdef, 'void* GetModuleHandleA(const char* name); uint32_t GetModuleFileNameA(void* mod, char* out, uint32_t n);');
+            local h = ffi.C.GetModuleHandleA('FFXiMain.dll');
+            if (h == nil) then return nil; end
+            local buf = ffi.new('char[520]');
+            local n = ffi.C.GetModuleFileNameA(h, buf, 520);
+            return n > 0 and (ffi.string(buf, n):gsub('[\\/][^\\/]+$', '')) or nil;
+        end);
+        if (ok and d ~= nil and d ~= '') then return d; end
         return install():gsub('[\\/][^\\/]+$', '') .. '\\SquareEnix\\FINAL FANTASY XI';
     end
-    function H.hd_packs()                        -- (xihdui's pack)
-        local a = install() .. '\\addons\\';
-        return { a .. 'xihdui\\xh_textures.bin' };
+    -- xihdui's pack: beside this addon's own folder (VanaCore keeps Ashita's addons in addons\ashita), else Ashita's addons
+    function H.hd_packs()
+        local list = { install() .. '\\addons\\xihdui\\xh_textures.bin' };
+        local beside = H.dir:gsub('[\\/][^\\/]+$', '') .. '\\xihdui\\xh_textures.bin';
+        if (beside:lower() ~= list[1]:lower()) then table.insert(list, 1, beside); end
+        return list;
     end
-    -- the folders laid over the game's files (Pivot's overlays: Remapster's maps), for the DLL ('|' between)
+    -- the folders laid over the game's files (Pivot's overlays: Remapster's maps), for the DLL ('|' between); under
+    -- VanaCore its own [pivot] (Ashita's Pivot plugin doesn't load there)
     function H.overlays()
+        local V = rawget(_G, 'vana');
+        if (V ~= nil and type(V.config) == 'table' and V.config.get ~= nil) then
+            return require('xm_gamemap').vana_overlays(V.config.get, install());
+        end
         local f = io.open(install() .. '\\config\\pivot\\pivot.ini', 'r');
         local text = f and f:read('*a'); if (f) then f:close(); end
         return require('xm_gamemap').pivot_overlays(text, install() .. '\\polplugins\\DATs');
