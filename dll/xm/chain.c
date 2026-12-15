@@ -129,7 +129,7 @@ static void release_all(void) {
 }
 static HRESULT hk_Reset_(int inst, IDirect3DDevice8 *self, D3DPRESENT_PARAMETERS *pp) {
     PASS(Reset_t, H_RESET, self, pp);
-    release_all(); g_cw = g_ch = 0; g_drawn = 0; g_copies = g_two_copies = g_not_canvas = g_canvas_miss = 0; g_plugin = 0; g_ntseen = 0; g_hr.on = g_hr.after = 0;
+    release_all(); g_cw = g_ch = 0; g_drawn = 0; g_copies = g_two_copies = g_not_canvas = g_canvas_miss = 0; g_plugin = 0; g_tex_forget = 1; g_hr.on = g_hr.after = 0;
     HRESULT r = NEXT(Reset_t, H_RESET, self, pp);
     read_bb(); g_rt_bb = 1; g_rtw = g_bbw; g_rth = g_bbh;   /* (Reset leaves the back buffer the target) */
     return r;

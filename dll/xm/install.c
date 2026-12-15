@@ -151,7 +151,10 @@ EXPORT int xm_map_follow(uintptr_t obj, int want, uintptr_t at) { return map_fol
 static void mf_present(void) {}
 #endif
 /* the game's code asked at each Present, on the game's thread (Windower's: see each) */
-static void game_present(void) { gm_present(); gc_present(); mf_present(); }
+/* the game's window type, its option 18 (the type less one; found by changing it in Config, every option read before and
+ * after): when it changes, the textures known are looked at afresh */
+static void type_present(void) { static int last = -1; int v = gc_get(18); if (v != last) { last = v; tex_again(); } }
+static void game_present(void) { gm_present(); gc_present(); mf_present(); type_present(); }
 /* N, as last read: 0 with the game's option off */
 EXPORT int xm_effect_length(void) { return g_eff_N; }
 /* xihdui's state read (g_hs_ok: a whole, current copy in g_hsc); the block opened when xihdui has made it */

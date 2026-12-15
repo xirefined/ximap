@@ -1,0 +1,1 @@
+- ximap reads the game's interface textures again two a second at most, not all of them several times a second: under VanaCore with its renderer on a thread of its own, each read held the game up.
