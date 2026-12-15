@@ -1,0 +1,1 @@
+- Less work for the processor on Macs: ximap's own maths no longer uses the old x87 instructions, which run very slowly there.
