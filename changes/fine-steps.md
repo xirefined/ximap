@@ -1,0 +1,1 @@
+- Under VanaCore, the map's window opens as fast as the game's windows: it stayed empty for up to 17 seconds each time it opened. With xihdui's finer steps it no longer opens faster than they do.

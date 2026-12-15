@@ -118,6 +118,9 @@ static HRESULT hk_Present_(int inst, IDirect3DDevice8 *self, const RECT *a, cons
     g_cur ^= 1; frame_clear(&g_fr[g_cur]);       /* this frame's held draws are drawn in the next */
     g_presents++;
     label_frame();
+    g_canvas_miss = g_not_canvas && !g_drawn ? g_canvas_miss + 1 : 0;
+    if (g_canvas_miss >= 120) g_two_copies = g_canvas_miss = 0;
+    g_copies = g_not_canvas = 0;
     g_drawn = 0; g_plugin = 0; g_view_seen = 0; g_hr.on = g_hr.after = 0;
     return NEXT(Present_t, H_PRESENT, self, a, b, w, r);
 }
@@ -126,7 +129,7 @@ static void release_all(void) {
 }
 static HRESULT hk_Reset_(int inst, IDirect3DDevice8 *self, D3DPRESENT_PARAMETERS *pp) {
     PASS(Reset_t, H_RESET, self, pp);
-    release_all(); g_cw = g_ch = 0; g_drawn = 0; g_plugin = 0; g_ntseen = 0; g_hr.on = g_hr.after = 0;
+    release_all(); g_cw = g_ch = 0; g_drawn = 0; g_copies = g_two_copies = g_not_canvas = g_canvas_miss = 0; g_plugin = 0; g_ntseen = 0; g_hr.on = g_hr.after = 0;
     HRESULT r = NEXT(Reset_t, H_RESET, self, pp);
     read_bb(); g_rt_bb = 1; g_rtw = g_bbw; g_rth = g_bbh;   /* (Reset leaves the back buffer the target) */
     return r;

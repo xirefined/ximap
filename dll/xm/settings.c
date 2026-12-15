@@ -19,6 +19,12 @@ static int g_eff_on, g_eff_want = 1, g_eff_frozen; static float g_eff_n = 25; st
  * function in the game's place it runs at xihdui's pace, 240 steps a second; else at the game's, 60 a second. Only read: the game's int and the call at the opening's site, found by the addon) */
 static const volatile int *g_eff_np; static const uint8_t *g_eff_site; static int g_eff_N = 25, g_eff_timed;
 static float g_eff_rate = 240;               /* (steps a second, timed) */
+/* (a length this long is of finer steps, 320 to the game's one, whoever set it: xihdui's and VanaCore's alike (8000 at
+ * the game's speed; VanaCore's windowfx fine_steps, read in its 0.9.57). At a step a tick it would take seconds: under
+ * VanaCore, whose steps xihdui leaves to it, the window opened empty over 17 seconds, then held its map) */
+#define EFF_FINE 200
+#define EFF_FINE_RATE (60.0f * 320)
+#define EFF_MAX 32767                        /* (the game's count is 16-bit) */
 /* xihdui's state, as xihdui shares it ("Local\xh_state_<pid>", read only; a seqlock: seq odd while it writes) */
 /* (hdart, at 52: 1 while xihdui is live with its HD art on; a block of 52 bytes, an older xihdui's, has none) */
 typedef struct { uint32_t abi, size, seq, live, frame; float winspeed; int32_t wfx_xihdui, wfx_n, wfx_steps_per_tick; char version[16]; uint32_t hdart; } xh_state_t;
@@ -106,6 +112,14 @@ static UINT g_rtw, g_rth;                    /* the render target's size */
 static UINT g_call_w, g_call_h;              /* the render target as the call that set it had it (0: the back buffer) */
 static UINT g_cw, g_ch;                      /* the canvas (the render target the scene is copied into) */
 static int g_drawn;                          /* this frame's canvas has had our draws */
+/* The scene's own targets are no canvas. The game draws the scene into one (its background resolution's size), copies
+ * that onto the screen, copies it into the canvas, draws its interface there and copies the canvas onto the screen. A
+ * background smaller than the screen (1024x1024, say) passes for a canvas by its size, and its draws (the snow's, a
+ * surface's) come first: the window went into the scene, stretched, or into a target then drawn over, and was gone while
+ * it snowed. So where a frame has both copies onto the screen, the canvas is only looked for after the first. */
+static int g_copies;                         /* this frame's copies of a render target over the whole screen so far */
+static int g_two_copies;                     /* frames come with both (a frame had; 120 without our draws: no more) */
+static int g_not_canvas, g_canvas_miss;      /* a target passed over this frame; frames in a row with one and no canvas */
 static int g_plugin;                         /* inside the plugin's draws (from its map to the end of its scene) */
 static int g_self;                           /* our own calls, going down the chain */
 static double g_stats[4];                    /* frames drawn, draws replayed, draws held, window drawn */
