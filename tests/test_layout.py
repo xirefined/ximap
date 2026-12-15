@@ -287,6 +287,9 @@ def main():
         r, good = reads(['bench=83', 'texclock=250'])
         check('... over 20 seconds: read again, one a frame at most, two a second', r and 3 <= r[0] <= 42 and r[1] <= 1, str(r))
         _, bad = reads(['bench=8', 'texclock=17', 'texwrong=4'])
+        # (the type changed at pass 4, its texture there only from pass 6: what was read in between is wrong)
+        _, quick = reads(['bench=16', 'texclock=50', 'texagain=4', 'texwrong=6'])
+        check('... the window type changed: what is there by then known in a quarter of a second', quick == good, str((quick, good)))
         _, healed = reads(['bench=83', 'texclock=250', 'texwrong=4'])
         check('... others at their addresses: the compass not known at first, then found again', bad != good and healed == good, str((bad, healed, good)))
 

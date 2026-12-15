@@ -1,6 +1,6 @@
 /* --- the game's own options (its Config menu), read through its function for them, as Ashita's config addon does
  * (found by its code: mov ecx, [the config object]; test ecx, ecx; ...; call <get>; ret): 164 is Windows > Shared >
- * Window Effect (0 on, the game's default; 1 off). The game's code, so called on the game's thread only: on Ashita the
+ * Window Effect (0 on, the game's default; 1 off); 18 is Window Type (0 to 7: the type less one). The game's code, so called on the game's thread only: on Ashita the
  * addon asks on it; on Windower (its Lua on a thread of its own) each id asked is read at a Present, once a second, and
  * the addon gets the value last read (-1 until the first).
  *   xm_game_config(id)  the option's value; -1 when the function is not found or the game has no config yet */

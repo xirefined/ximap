@@ -20,7 +20,7 @@
  *            label=<text>,<orb> (_ for spaces), name=<text>, track=<du>,<dv>, target=<du>,<dv>[,<size>], replace, compass=<x>,<y>,
  * timing:    bench=<n> (the frame played n times), prof (ximap's own time a frame, from the third),
  *            texclock=<ms> (its clock for the textures it knows the replay's, that much a pass), texwrong=<n> (at pass n each
- *            taken for nothing, as if its address held another by now): "READS n most m passes p", the textures read
+ *            taken for nothing, as if its address held another by now), texagain=<n> (at pass n, the window type changed): "READS n most m passes p", the textures read
  *            from the third pass on, the most in one
  * xihdui:      xihduistate=<n>,<steps a tick>[,<hdart>] (xihdui's shared state, live and timing the Window Effect;
  *              with hdart, the block as xihdui's with that field: 1 its HD art on, 0 off)
@@ -522,10 +522,12 @@ int main(int argc, char **argv) {
     void (*tclock)(int) = strcmp(argv[3], "-") ? (void *)GetProcAddress(GetModuleHandleA(argv[3]), "xm_test_tex_clock") : NULL;
     void (*twrong)(void) = strcmp(argv[3], "-") ? (void *)GetProcAddress(GetModuleHandleA(argv[3]), "xm_test_tex_wrong") : NULL;
     unsigned (*treads)(void) = strcmp(argv[3], "-") ? (void *)GetProcAddress(GetModuleHandleA(argv[3]), "xm_tex_reads") : NULL;
-    int tms = 0, twr = -1; unsigned tr0 = 0, trl = 0, trm = 0;
-    for (int a = 4; a < argc; a++) { if (!strncmp(argv[a], "texclock=", 9)) tms = atoi(argv[a] + 9); if (!strncmp(argv[a], "texwrong=", 9)) twr = atoi(argv[a] + 9); }
+    void (*tagain)(void) = strcmp(argv[3], "-") ? (void *)GetProcAddress(GetModuleHandleA(argv[3]), "xm_test_tex_again") : NULL;
+    int tms = 0, twr = -1, tag = -1; unsigned tr0 = 0, trl = 0, trm = 0;
+    for (int a = 4; a < argc; a++) { if (!strncmp(argv[a], "texclock=", 9)) tms = atoi(argv[a] + 9); if (!strncmp(argv[a], "texwrong=", 9)) twr = atoi(argv[a] + 9); if (!strncmp(argv[a], "texagain=", 9)) tag = atoi(argv[a] + 9); }
     for (int pass = 0; pass < passes; pass++) {
         if (tms && tclock) tclock(tms);
+        if (pass == tag && tagain) tagain();
         if (pass == twr && twrong) twrong();
         if (treads) { unsigned n = treads(); if (pass == 2) tr0 = n; if (pass > 2 && n - trl > trm) trm = n - trl; trl = n; }
         if (pass == 2) { QueryPerformanceCounter(&q0); if (prof && proff) proff(1); }   /* (from the third: textures made, the map held) */

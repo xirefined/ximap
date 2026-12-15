@@ -111,16 +111,21 @@ static uint32_t *g_dialpx;                   /* the compass's dial, decoded */
 typedef struct { void *t; UINT w, h, levels; D3DFORMAT fmt; } texkey_t;
 static struct { texkey_t k; int type; DWORD at; } g_tseen[NTSEEN]; static int g_ntseen, g_tseen_next;   /* (at: when last read; next: the oldest, once full) */
 /* One of the same size, format and levels made at a freed one's address passes for it, so what is known is read again:
- * all of it after a zone change (the game frees and loads most then), else one texture at a time, in use and last read
- * TEX_OLD ago, TEX_GAP apart. A read locks the texture: with VanaCore's renderer on a thread of its own it waits for all
+ * all of it after a zone change (the game frees and loads most then) or a change of the window type (the new background
+ * takes the old one's place), else one texture at a time, in use and last read TEX_OLD ago, TEX_GAP apart. A read locks the texture: with VanaCore's renderer on a thread of its own it waits for all
  * that thread has to do (the whole list was forgotten every 15000 looks, meant as some seconds: every 9 to 15 frames,
  * 6 to 20 textures read again in one) */
 #define TEX_OLD 5000
 #define TEX_GAP 500
-#define TEX_ZONING 250                       /* (while a zone change goes on, its textures still coming: each read again this often) */
+#define TEX_QUICK 250                        /* (while a zone change goes on, or for TEX_CHANGE after the type's, the new ones still coming: each read again this often) */
+#define TEX_CHANGE 2000
 static int g_zoning;                         /* (compass.c: till the game's compass is drawn again) */
 static volatile int g_tex_forget;            /* (a zone change: the list emptied at the next look) */
 static DWORD g_tex_read_at, g_tex_clock; static int g_tex_own; static unsigned g_tex_reads;   /* (the last reading again; the tests' clock, theirs alone; the reads) */
+static DWORD tex_now(void) { return g_tex_own ? g_tex_clock : GetTickCount(); }
+static DWORD g_tex_change; static int g_tex_changed;   /* (when the window type changed, and that it has) */
+static void tex_again(void) { g_tex_forget = 1; g_tex_change = tex_now(); g_tex_changed = 1; }
+EXPORT void xm_test_tex_again(void) { tex_again(); }
 EXPORT unsigned xm_tex_reads(void) { return g_tex_reads; }
 /* (for replay: a clock of its own, moved on by ms (not the PC's: its frames take as long as it is busy); every texture known taken for nothing, as if each address held another) */
 EXPORT void xm_test_tex_clock(int ms) { g_tex_own = 1; g_tex_clock += ms; }
@@ -323,14 +328,15 @@ static int tex_kind(IDirect3DBaseTexture8 *b) {
     if (SUCCEEDED(IDirect3DTexture8_GetLevelDesc((IDirect3DTexture8 *)b, 0, &kd))) { key.w = kd.Width; key.h = kd.Height; key.fmt = kd.Format; }
     key.levels = IDirect3DBaseTexture8_GetLevelCount(b);
     if (g_tk_last_at == g_presents && !memcmp(&key, &g_tk_last, sizeof key)) { if (g_tk_last_kind >= 0 && g_tk_last_kind < DAT_TYPES && g_tk_last_kind != g_type) use_type(g_tk_last_kind); return g_tk_last_kind; }
-    DWORD now = g_tex_own ? g_tex_clock : GetTickCount();
+    DWORD now = tex_now();
+    if (g_tex_changed && now - g_tex_change > TEX_CHANGE) g_tex_changed = 0;
     int i = 0, kind;
     while (i < g_ntseen && memcmp(&g_tseen[i].k, &key, sizeof key)) i++;
     if (i == g_ntseen) {
         if (g_ntseen < NTSEEN) g_ntseen++;       /* (full: the oldest's place) */
         else { i = g_tseen_next; g_tseen_next = (g_tseen_next + 1) % NTSEEN; }
         g_tseen[i].k = key; g_tseen[i].type = tex_look(b, &key); g_tseen[i].at = now;
-    } else if (tex_shape(&key) && (g_zoning ? now - g_tseen[i].at >= TEX_ZONING : now - g_tseen[i].at >= TEX_OLD && now - g_tex_read_at >= TEX_GAP)) {
+    } else if (tex_shape(&key) && (g_zoning || g_tex_changed ? now - g_tseen[i].at >= TEX_QUICK : now - g_tseen[i].at >= TEX_OLD && now - g_tex_read_at >= TEX_GAP)) {
         g_tseen[i].type = tex_look(b, &key); g_tseen[i].at = g_tex_read_at = now;
     }
     kind = g_tseen[i].type;
