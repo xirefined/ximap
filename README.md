@@ -24,6 +24,8 @@ FFXI shows its maps only on the map screen, a menu you open and close. ximap kee
 
 It has been tested on Windows with Ashita and with Windower, at 16:9, and in a window at 4:3 and 21:9. Its drawing has also been checked on the game's Direct3D 8, DXVK, d3d8to9 and dgVoodoo2, from recorded game frames. Not tested yet: 16:10 and 32:9, full screen at other shapes, Linux or Wine, and the Japanese client.
 
+The code is written by AI (Claude, by Anthropic). The maintainer decides what gets made and what ships. Changes are tested before they ship, and what hasn't been tested yet is listed above. [How AI is used and tested](docs/ai.md)
+
 ## What you get
 
 - The map is drawn in the window type you chose in the game's config, and menus and game windows open over it.
@@ -200,4 +202,4 @@ Bug reports and pull requests go to the [repository](https://github.com/xirefine
 
 ## Credits and licence
 
-MIT ([LICENSE](LICENSE)). The code is written with AI (Claude, by Anthropic) and tested in game. No art is AI-generated. The Minimap plugin is by atom0s. When the map shows, and the game's menu names, come from minimapcontrol by onimitch (MIT, `addons\ximap\LICENSE-minimapcontrol.txt`). Where every picture comes from: [ASSETS.md](ASSETS.md). FINAL FANTASY XI and its art belong to Square Enix. How it works: [TECHNICAL.md](TECHNICAL.md). Changes: [CHANGELOG.md](CHANGELOG.md).
+MIT ([LICENSE](LICENSE)). The code is written by AI (Claude, by Anthropic). No art is AI-generated. The Minimap plugin is by atom0s. When the map shows, and the game's menu names, come from minimapcontrol by onimitch (MIT, `addons\ximap\LICENSE-minimapcontrol.txt`). Where every picture comes from: [ASSETS.md](ASSETS.md). FINAL FANTASY XI and its art belong to Square Enix. How it works: [TECHNICAL.md](TECHNICAL.md). Changes: [CHANGELOG.md](CHANGELOG.md).

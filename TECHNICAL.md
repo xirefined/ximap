@@ -66,7 +66,7 @@ How ximap works, what each feature does in detail, and how to build, test and re
 
 **Invariant:** every build's DLL has its own name (`ximap-<version>.dll`, `ximap-<version>-windower.dll`). A running game keeps a DLL of the same name loaded, so a reused name would run the old code. `tools\install.ps1` names it from `tools\xiver.py build`, and the addon removes the other versions' DLLs when it loads.
 
-**Invariant:** the suite's shared files are changed only in xihdui. Its `tools/suite.py sync` copies them here. They are `dll\xi_find.h`, `dll\xi_chain.c`, `addon\ximap\xiupdate.lua`, `addon\ximap\xireport.lua`, `tests\lua51_check.lua`, `tests\test_xireport.lua`, `tools\xiver.py`, `tools\test_xiver.py` and the three workflows.
+**Invariant:** the suite's shared files are changed only in xihdui. Its `tools/suite.py sync` copies them here. They are `dll\xi_find.h`, `dll\xi_chain.c`, `addon\ximap\xiupdate.lua`, `addon\ximap\xireport.lua`, `tests\lua51_check.lua`, `tests\test_xireport.lua`, `tools\xiver.py`, `tools\test_xiver.py`, `docs/ai.md` and the three workflows.
 
 ## How it works
 
