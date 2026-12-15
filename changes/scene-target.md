@@ -1,0 +1,1 @@
+- With a background resolution below the screen's, the map no longer goes into the 3D scene: its window was stretched and blurred, and gone while it snowed or rained.

@@ -60,6 +60,11 @@ static int tex_is_bb_sized(IDirect3DBaseTexture8 *b) {
     D3DSURFACE_DESC d;
     return SUCCEEDED(IDirect3DTexture8_GetLevelDesc((IDirect3DTexture8 *)b, 0, &d)) && d.Width == g_bbw && d.Height == g_bbh;
 }
+static int tex_is_target(IDirect3DBaseTexture8 *b) {
+    if (!b || IDirect3DBaseTexture8_GetType(b) != D3DRTYPE_TEXTURE) return 0;
+    D3DSURFACE_DESC d;
+    return SUCCEEDED(IDirect3DTexture8_GetLevelDesc((IDirect3DTexture8 *)b, 0, &d)) && (d.Usage & D3DUSAGE_RENDERTARGET);
+}
 /* the box round nv vertices (each its x and y first, stride bytes apart), times k */
 static void bbox(const void *v, UINT nv, UINT stride, float k, float *x0, float *y0, float *x1, float *y1) {
     *x0 = *y0 = 1e9f; *x1 = *y1 = -1e9f;
@@ -164,8 +169,11 @@ static HRESULT hk_DrawPrimitiveUP_(int inst, IDirect3DDevice8 *self, D3DPRIMITIV
             return D3D_OK;
         }
     }
+    /* (the copies onto the screen counted: the scene's, then the canvas's: see g_copies) */
+    if (g_rt_bb && g_copies < 2 && covers(v, nv, stride) && tex_is_target(game_tex0(self)) && ++g_copies == 2) g_two_copies = 1;
     /* the canvas: our draws go in once, right after the game's copy of the scene (or before its first draw) */
-    if (!g_rt_bb && !g_drawn && g_rtw >= 640 && g_rtw < g_bbw) {
+    if (!g_rt_bb && !g_drawn && g_rtw >= 640 && g_rtw < g_bbw && g_two_copies && !g_copies) g_not_canvas = 1;
+    else if (!g_rt_bb && !g_drawn && g_rtw >= 640 && g_rtw < g_bbw) {
         g_cw = g_rtw; g_ch = g_rth; g_drawn = 1;
         if (!g_replace) {                        /* (replacing the compass: drawn where its run ends, below) */
             if (covers(v, nv, stride) || tex_is_bb_sized(game_tex0(self))) { HRESULT r = NEXT(DPUP_t, H_DPUP, self, pt, count, vcall, stride); draw_ours(); return r; }

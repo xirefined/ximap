@@ -600,7 +600,7 @@ local function status_lines(all)
             or ei[5] == 1 and "live, the Window Effect the game's" or 'not live (off or unloaded)');
     if (ei[5] >= 0) then out[#out + 1] = ("xihdui's Window Effect: its length %d, the game's %d, its frame %d"):format(ei[8], ei[7], ei[9]); end
     out[#out + 1] = ('window effect: %d steps, %s'):format(ei[0],
-        ei[1] == 1 and "xihdui's speed, by real time, 240 steps a second" or "the game's pace, 60 steps a second");
+        ei[1] == 1 and ('by real time, %d steps a second'):format(ei[6]) or "the game's pace, 60 steps a second");
     out[#out + 1] = ("window effect code: its length %s, the opening's call %s%s"):format(
         ei[2] == 1 and 'found' or 'NOT found', ei[3] == 1 and 'found' or 'NOT found',
         ei[3] == 1 and (ei[4] == 1 and ', calling xihdui' or ei[4] == 0 and ', calling the game' or ei[4] == -2 and ', not a call' or '') or '');

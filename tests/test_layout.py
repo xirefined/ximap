@@ -269,6 +269,19 @@ def main():
         check('xihdui\'s shared state: its steps a tick followed', e2 and e2[3] == 120, str(e2))
         eg = effect(['xihduistate=50,0'])
         check('xihdui\'s shared state: live but not timing it, the game\'s pace (a step a frame) over its length', eg == [50, 0, 1, 240], str(eg))
+        ev = effect(['xihduistate=8000,0'])
+        check('a length of fine steps not timed by xihdui (VanaCore times it): 320 a tick, as long as the game\'s (0.42 s)', ev and ev[0] == 8000 and ev[1] == 1 and ev[3] == 19200, str(ev))
+        ex = effect(['xihduistate=8000,320'])
+        check('xihdui\'s fine steps: its whole length, at its pace', ex and ex[0] == 8000 and ex[3] == 19200, str(ex))
+
+    def scene_target():
+        # a background resolution below the screen's (1024x1024 on 1920x1080, the interface 960x540, snowing: a capture from
+        # VanaCore), the scene's target no canvas: the window went into it, stretched, and was gone while it snowed
+        c = named_capture('background_1024')
+        if not os.path.exists(c): say('skipped: no capture background_1024 (a background resolution below the screen\'s)'); return
+        L = run(dll, c, ['screen=1920x1080', 'at=3', 'x=300', 'y=150', 'size=107', 'pad=8', 'empty=10,30,-90'], 'scene')
+        check('a background smaller than the screen: the canvas the interface\'s target (960x540), the window and its map in it',
+              L and L['canvas'] == (960, 540) and L['windows'] > 0 and is_paper(pixel(L, 300 + 107 * 0.3, 150 + 107 * 0.3)), L and str((L['canvas'], L['windows'])))
 
     def replace():
         rp = run(dll, cap, PLACE + [LABEL, 'replace', 'compass=1840,600'])
@@ -515,7 +528,7 @@ def main():
         return g
 
     todo = ([plain, title_room, pads, nobuttons, noline, text, zone, zone_pads, rectangle, side_pads, corners, frame, window_effect,
-             effect_replace, xh_state, replace]
+             effect_replace, xh_state, scene_target, replace]
             + ([with_xihdui([HD], 'xihdui loaded first'), with_xihdui([HD, 'xihduiafter'], 'xihdui loaded after'),
                 with_xihdui([HD, 'xihduiafter', 'restack'], 'xihdui loaded after, ximap back above it'), xh_line, xh_first, empty_xihdui, border_even, vignette_xihdui, point_red, hd_art_gate] if hd else [])
             + [empty, empty_effect, empty_reload, onscreen, far_zoom, nobig, zoning, chat, zoomlag] + [churn(o, w) for o, w in (('churn=30', (6, 0)), ('churnstay=20', (26, 20)), ('churnproto=20', (6, 0)))]
