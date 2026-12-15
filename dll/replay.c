@@ -18,7 +18,10 @@
  *            nolabel, camera (the map turned to the camera), turn=<degrees> (the plugin's map turned)
  * the state: forcemap (the plugin's draws opaque), squaremask, hover=<0|1>, press=<0|1>, cursor=<0|1>,
  *            label=<text>,<orb> (_ for spaces), name=<text>, track=<du>,<dv>, target=<du>,<dv>[,<size>], replace, compass=<x>,<y>,
- * timing:    bench=<n> (the frame played n times), prof (ximap's own time a frame, from the third)
+ * timing:    bench=<n> (the frame played n times), prof (ximap's own time a frame, from the third),
+ *            texclock=<ms> (its clock for the textures it knows moved on that much a pass), texwrong=<n> (at pass n each
+ *            taken for nothing, as if its address held another by now): "READS n most m passes p", the textures read
+ *            from the third pass on, the most in one
  * xihdui:      xihduistate=<n>,<steps a tick>[,<hdart>] (xihdui's shared state, live and timing the Window Effect;
  *              with hdart, the block as xihdui's with that field: 1 its HD art on, 0 off)
  *            marks=<dots' size>,<outline>,<arrow's size>, moon=<0..100>,<waxing>, bigview=<x>,<y>,<size>,<zoom ratio>,<opacity> (bigturn: with the camera), effect=<step>,<opening> (the Window Effect held at a step), zone=<text> (the zone's name above the map), zonepad=, zonewrap,
@@ -514,7 +517,17 @@ int main(int argc, char **argv) {
     void (*proff)(int) = strcmp(argv[3], "-") ? (void *)GetProcAddress(GetModuleHandleA(argv[3]), "xm_prof") : NULL;
     int (*profr)(double *, int) = strcmp(argv[3], "-") ? (void *)GetProcAddress(GetModuleHandleA(argv[3]), "xm_prof_read") : NULL;
     LARGE_INTEGER qf, q0, q1; QueryPerformanceFrequency(&qf);
+    /* texclock=<ms>: ximap's clock for its known textures moved on that much a pass; texwrong=<n>: at pass n, every one
+     * taken for nothing. The textures read are counted from the third pass (READS) */
+    void (*tclock)(int) = strcmp(argv[3], "-") ? (void *)GetProcAddress(GetModuleHandleA(argv[3]), "xm_test_tex_clock") : NULL;
+    void (*twrong)(void) = strcmp(argv[3], "-") ? (void *)GetProcAddress(GetModuleHandleA(argv[3]), "xm_test_tex_wrong") : NULL;
+    unsigned (*treads)(void) = strcmp(argv[3], "-") ? (void *)GetProcAddress(GetModuleHandleA(argv[3]), "xm_tex_reads") : NULL;
+    int tms = 0, twr = -1; unsigned tr0 = 0, trl = 0, trm = 0;
+    for (int a = 4; a < argc; a++) { if (!strncmp(argv[a], "texclock=", 9)) tms = atoi(argv[a] + 9); if (!strncmp(argv[a], "texwrong=", 9)) twr = atoi(argv[a] + 9); }
     for (int pass = 0; pass < passes; pass++) {
+        if (tms && tclock) tclock(tms);
+        if (pass == twr && twrong) twrong();
+        if (treads) { unsigned n = treads(); if (pass == 2) tr0 = n; if (pass > 2 && n - trl > trm) trm = n - trl; trl = n; }
         if (pass == 2) { QueryPerformanceCounter(&q0); if (prof && proff) proff(1); }   /* (from the third: textures made, the map held) */
         if (track && trackf && mapptf) { double mp[4]; mapptf(mp, 4); if (mp[0]) trackf(1, (float)mp[1] + tdu, (float)mp[2] + tdv, 0xc02080f0); }
         if (tgt && targetf && mapptf) { double mp[4]; mapptf(mp, 4); if (mp[0]) targetf(1, (float)mp[1] + gdu, (float)mp[2] + gdv, gk); }
@@ -611,6 +624,7 @@ int main(int argc, char **argv) {
         }
     }
     QueryPerformanceCounter(&q1);
+    if (treads) printf("READS %u most %u passes %d\n", trl - tr0, trm, passes - 3);
     if (passes > 3) printf("BENCH %.3f ms/frame\n", (q1.QuadPart - q0.QuadPart) * 1000.0 / qf.QuadPart / (passes - 2));
     if (prof && profr) {
         double pr[5]; profr(pr, 5);

@@ -75,7 +75,7 @@ static int zt_on(void) {
 }
 /* 1: arriving, or (2) leaving, till the arrival: the compass is drawn for half a second more, and does not end it (it did: the line
  * then drawn without it showed on the black screen); 0: logged out */
-EXPORT void xm_zoning(int on) { g_zoning = on; g_zoning_at = GetTickCount(); if (on && g_zt && !g_zt_from) g_zt_from = GetTickCount(); }
+EXPORT void xm_zoning(int on) { g_tex_forget = 1; g_zoning = on; g_zoning_at = GetTickCount(); if (on && g_zt && !g_zt_from) g_zt_from = GetTickCount(); }
 static int g_cmp_last;                       /* the game drew its compass in the last frame */
 /* how much of the compass shows (0..1): the game animates it in and out, shrinking it or fading it; its dial's area
  * against its full area (the largest seen, or one it has kept for a couple of seconds: the interface's size may

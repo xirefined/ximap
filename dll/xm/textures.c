@@ -109,8 +109,22 @@ static uint32_t *g_dialpx;                   /* the compass's dial, decoded */
 /* (by the texture and its shape: a texture freed and another made at its address (the game's, or xiperf's reusing
  * them) is looked at again unless it is the same size, format and levels) */
 typedef struct { void *t; UINT w, h, levels; D3DFORMAT fmt; } texkey_t;
-static struct { texkey_t k; int type; } g_tseen[NTSEEN]; static int g_ntseen;
-static unsigned g_tseen_age;
+static struct { texkey_t k; int type; DWORD at; } g_tseen[NTSEEN]; static int g_ntseen, g_tseen_next;   /* (at: when last read; next: the oldest, once full) */
+/* One of the same size, format and levels made at a freed one's address passes for it, so what is known is read again:
+ * all of it after a zone change (the game frees and loads most then), else one texture at a time, in use and last read
+ * TEX_OLD ago, TEX_GAP apart. A read locks the texture: with VanaCore's renderer on a thread of its own it waits for all
+ * that thread has to do (the whole list was forgotten every 15000 looks, meant as some seconds: every 9 to 15 frames,
+ * 6 to 20 textures read again in one) */
+#define TEX_OLD 5000
+#define TEX_GAP 500
+#define TEX_ZONING 250                       /* (while a zone change goes on, its textures still coming: each read again this often) */
+static int g_zoning;                         /* (compass.c: till the game's compass is drawn again) */
+static volatile int g_tex_forget;            /* (a zone change: the list emptied at the next look) */
+static DWORD g_tex_read_at, g_tex_skew; static unsigned g_tex_reads;   /* (the last reading again; the tests' clock; the reads) */
+EXPORT unsigned xm_tex_reads(void) { return g_tex_reads; }
+/* (for replay: the clock moved on by ms; every texture known taken for nothing, as if each address held another) */
+EXPORT void xm_test_tex_clock(int ms) { g_tex_skew += ms; }
+EXPORT void xm_test_tex_wrong(void) { for (int i = 0; i < g_ntseen; i++) g_tseen[i].type = -1; }
 
 static uint32_t rgb565(unsigned c) {
     unsigned r = c >> 11 & 31, g = c >> 5 & 63, b = c & 31;
@@ -176,7 +190,7 @@ static void textures_release(void) {
     for (int t = 0; t < DAT_TYPES; t++) { free(g_bgpx[t]); g_bgpx[t] = NULL; }
     for (int a = 0; a < 2; a++) { free(g_anpx[a]); g_anpx[a] = NULL; }
     free(g_dialpx); g_dialpx = NULL;
-    g_ntseen = 0; g_made = 0;
+    g_tex_forget = 1; g_made = 0;
 }
 /* (from the first frame after the DAT is read: the device is ready then) */
 static void textures_make(void) {
@@ -264,15 +278,43 @@ static int is_dial(const uint32_t *px) {
         for (int s = 0; s < 24; s += 8) d += abs((int)(px[i] >> s & 255) - (int)(g_dialpx[i] >> s & 255));
     return d < lim;
 }
+/* only textures of these shapes can be anything to us: no other is ever read */
+static int tex_shape(const texkey_t *k) {
+    return k->w == k->h && (k->w == 128 || k->w == 64 || k->w == 32 || (k->w == 16 && k->fmt == D3DFMT_DXT3));
+}
+/* what it is, read from its pixels */
+static int tex_look(IDirect3DBaseTexture8 *b, const texkey_t *k) {
+    int kind = -1;
+    if (!tex_shape(k) || IDirect3DBaseTexture8_GetType(b) != D3DRTYPE_TEXTURE) return -1;
+    g_tex_reads++;
+    if (k->w == 16) {                            /* (a weather icon: its blocks the DAT's) */
+        D3DLOCKED_RECT lr;
+        if (SUCCEEDED(IDirect3DTexture8_LockRect((IDirect3DTexture8 *)b, 0, &lr, NULL, D3DLOCK_READONLY))) {
+            uint8_t bl[256];
+            for (int r = 0; r < 4; r++) memcpy(bl + r * 64, (const uint8_t *)lr.pBits + r * lr.Pitch, 64);
+            IDirect3DTexture8_UnlockRect((IDirect3DTexture8 *)b, 0);
+            for (int i = 0; i < 8; i++) if (g_el_dat[i].blocks && !memcmp(bl, g_el_dat[i].blocks, 256)) kind = 110 + i;
+        }
+        return kind;
+    }
+    uint32_t *px = malloc(k->w * k->w * 4);
+    if (px && tex_pixels((IDirect3DTexture8 *)b, k->fmt, k->w, px)) {
+        if (k->w == 128) kind = bg_type(px);
+        else if (k->w == 64) { int a = anim_sheet(px); if (a >= 0) kind = 100 + a; }
+        else if (is_dial(px)) kind = 102;
+    }
+    free(px);
+    return kind;
+}
 /* what a texture the game draws its interface with is to us: a window type's background (0..7: that type is the one
- * in use), the menu cursor's sheet (100), the tracking arrow's (101), the compass's dial (102), or nothing (-1); each
- * looked at once */
-static texkey_t g_tk_last; static int g_tk_last_kind;   /* (the last one asked about: the game draws runs) */
+ * in use), the menu cursor's sheet (100), the tracking arrow's (101), the compass's dial (102), a weather icon (110 to
+ * 117), or nothing (-1); kept, and read again now and then (see g_tseen) */
+static texkey_t g_tk_last; static int g_tk_last_kind; static unsigned g_tk_last_at;   /* (the last one asked about, this frame: the game draws runs) */
 static int tex_kind(IDirect3DBaseTexture8 *b) {
     if (!g_find_type) return -1;
     textures_make();                             /* (the sheets decoded once the game's files are read) */
     if (!g_made) return -1;
-    if (++g_tseen_age > 60 * 5 * 50) { g_ntseen = 0; g_tseen_age = 0; g_tk_last.t = NULL; }   /* (forgotten now and then) */
+    if (g_tex_forget) { g_tex_forget = 0; g_ntseen = g_tseen_next = 0; g_tk_last.t = NULL; }
     texkey_t key = { b, 0, 0, 0, D3DFMT_UNKNOWN };
     /* (its type not asked here, only below, the first time it is seen: this runs at nearly every draw of the interface,
      * and with VanaCore's renderer on a thread of its own each GetType waits for that thread. The level's size is at the
@@ -280,35 +322,19 @@ static int tex_kind(IDirect3DBaseTexture8 *b) {
     D3DSURFACE_DESC kd;
     if (SUCCEEDED(IDirect3DTexture8_GetLevelDesc((IDirect3DTexture8 *)b, 0, &kd))) { key.w = kd.Width; key.h = kd.Height; key.fmt = kd.Format; }
     key.levels = IDirect3DBaseTexture8_GetLevelCount(b);
-    if (!memcmp(&key, &g_tk_last, sizeof key)) { if (g_tk_last_kind >= 0 && g_tk_last_kind < DAT_TYPES && g_tk_last_kind != g_type) use_type(g_tk_last_kind); return g_tk_last_kind; }
-    int kind = -2;
-    for (int i = 0; i < g_ntseen && kind == -2; i++) if (!memcmp(&g_tseen[i].k, &key, sizeof key)) kind = g_tseen[i].type;
-    if (kind == -2) {
-        kind = -1;
-        D3DSURFACE_DESC d;
-        if (IDirect3DBaseTexture8_GetType(b) == D3DRTYPE_TEXTURE && SUCCEEDED(IDirect3DTexture8_GetLevelDesc((IDirect3DTexture8 *)b, 0, &d)) &&
-            d.Width == 16 && d.Height == 16 && d.Format == D3DFMT_DXT3) {   /* (a weather icon: its blocks the DAT's) */
-            D3DLOCKED_RECT lr;
-            if (SUCCEEDED(IDirect3DTexture8_LockRect((IDirect3DTexture8 *)b, 0, &lr, NULL, D3DLOCK_READONLY))) {
-                uint8_t bl[256];
-                for (int r = 0; r < 4; r++) memcpy(bl + r * 64, (const uint8_t *)lr.pBits + r * lr.Pitch, 64);
-                IDirect3DTexture8_UnlockRect((IDirect3DTexture8 *)b, 0);
-                for (int i = 0; i < 8; i++) if (g_el_dat[i].blocks && !memcmp(bl, g_el_dat[i].blocks, 256)) kind = 110 + i;
-            }
-        } else if (IDirect3DBaseTexture8_GetType(b) == D3DRTYPE_TEXTURE && SUCCEEDED(IDirect3DTexture8_GetLevelDesc((IDirect3DTexture8 *)b, 0, &d)) &&
-            d.Width == d.Height && (d.Width == 128 || d.Width == 64 || d.Width == 32)) {
-            uint32_t *px = malloc(d.Width * d.Width * 4);
-            if (px && tex_pixels((IDirect3DTexture8 *)b, d.Format, d.Width, px)) {
-                if (d.Width == 128) kind = bg_type(px);
-                else if (d.Width == 64) { int a = anim_sheet(px); if (a >= 0) kind = 100 + a; }
-                else if (is_dial(px)) kind = 102;
-            }
-            free(px);
-        }
-        if (g_ntseen >= NTSEEN) g_ntseen = 0;    /* (full: started again, not left uncached) */
-        g_tseen[g_ntseen].k = key; g_tseen[g_ntseen++].type = kind;
+    if (g_tk_last_at == g_presents && !memcmp(&key, &g_tk_last, sizeof key)) { if (g_tk_last_kind >= 0 && g_tk_last_kind < DAT_TYPES && g_tk_last_kind != g_type) use_type(g_tk_last_kind); return g_tk_last_kind; }
+    DWORD now = GetTickCount() + g_tex_skew;
+    int i = 0, kind;
+    while (i < g_ntseen && memcmp(&g_tseen[i].k, &key, sizeof key)) i++;
+    if (i == g_ntseen) {
+        if (g_ntseen < NTSEEN) g_ntseen++;       /* (full: the oldest's place) */
+        else { i = g_tseen_next; g_tseen_next = (g_tseen_next + 1) % NTSEEN; }
+        g_tseen[i].k = key; g_tseen[i].type = tex_look(b, &key); g_tseen[i].at = now;
+    } else if (tex_shape(&key) && (g_zoning ? now - g_tseen[i].at >= TEX_ZONING : now - g_tseen[i].at >= TEX_OLD && now - g_tex_read_at >= TEX_GAP)) {
+        g_tseen[i].type = tex_look(b, &key); g_tseen[i].at = g_tex_read_at = now;
     }
+    kind = g_tseen[i].type;
     if (kind >= 0 && kind < DAT_TYPES) { if (kind != g_type) use_type(kind); }
-    g_tk_last = key; g_tk_last_kind = kind;
+    g_tk_last = key; g_tk_last_kind = kind; g_tk_last_at = g_presents;
     return kind;
 }

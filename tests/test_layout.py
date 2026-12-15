@@ -274,6 +274,22 @@ def main():
         ex = effect(['xihduistate=8000,320'])
         check('xihdui\'s fine steps: its whole length, at its pace', ex and ex[0] == 8000 and ex[3] == 19200, str(ex))
 
+    def texture_reads():
+        # the game's textures ximap knows are read again a few at a time, not all every 9 to 15 frames (15000 looks, 0.31.0):
+        # each read is a lock, a wait under VanaCore with its renderer on a thread of its own
+        base_o = ['x=400', 'y=150', 'size=107', 'pad=8', 'replace']
+        def reads(o):
+            out = replay([cap, dll] + base_o + o, 300)
+            m = re.search(r'READS (\d+) most (\d+) passes (\d+)', out); l = re.search(r'LAYOUT (.*) windows', out)
+            return (tuple(int(x) for x in m.groups()) if m else None), l and l.group(1)
+        r, _ = reads(['bench=60'])
+        check('the textures known, 57 frames in a moment: none read again', r and r[0] == 0, str(r))
+        r, good = reads(['bench=203', 'texclock=100'])
+        check('... over 20 seconds: read again, one a frame at most, two a second', r and 3 <= r[0] <= 42 and r[1] <= 1, str(r))
+        _, bad = reads(['bench=8', 'texwrong=4'])
+        _, healed = reads(['bench=203', 'texclock=100', 'texwrong=4'])
+        check('... others at their addresses: the compass not known at first, then found again', bad != good and healed == good, str((bad, healed, good)))
+
     def scene_target():
         # a background resolution below the screen's (1024x1024 on 1920x1080, the interface 960x540, snowing: a capture from
         # VanaCore), the scene's target no canvas: the window went into it, stretched, and was gone while it snowed
@@ -528,7 +544,7 @@ def main():
         return g
 
     todo = ([plain, title_room, pads, nobuttons, noline, text, zone, zone_pads, rectangle, side_pads, corners, frame, window_effect,
-             effect_replace, xh_state, scene_target, replace]
+             effect_replace, xh_state, scene_target, texture_reads, replace]
             + ([with_xihdui([HD], 'xihdui loaded first'), with_xihdui([HD, 'xihduiafter'], 'xihdui loaded after'),
                 with_xihdui([HD, 'xihduiafter', 'restack'], 'xihdui loaded after, ximap back above it'), xh_line, xh_first, empty_xihdui, border_even, vignette_xihdui, point_red, hd_art_gate] if hd else [])
             + [empty, empty_effect, empty_reload, onscreen, far_zoom, nobig, zoning, chat, zoomlag] + [churn(o, w) for o, w in (('churn=30', (6, 0)), ('churnstay=20', (26, 20)), ('churnproto=20', (6, 0)))]
