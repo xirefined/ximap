@@ -19,7 +19,7 @@
  * the state: forcemap (the plugin's draws opaque), squaremask, hover=<0|1>, press=<0|1>, cursor=<0|1>,
  *            label=<text>,<orb> (_ for spaces), name=<text>, track=<du>,<dv>, target=<du>,<dv>[,<size>], replace, compass=<x>,<y>,
  * timing:    bench=<n> (the frame played n times), prof (ximap's own time a frame, from the third),
- *            texclock=<ms> (its clock for the textures it knows moved on that much a pass), texwrong=<n> (at pass n each
+ *            texclock=<ms> (its clock for the textures it knows the replay's, that much a pass), texwrong=<n> (at pass n each
  *            taken for nothing, as if its address held another by now): "READS n most m passes p", the textures read
  *            from the third pass on, the most in one
  * xihdui:      xihduistate=<n>,<steps a tick>[,<hdart>] (xihdui's shared state, live and timing the Window Effect;

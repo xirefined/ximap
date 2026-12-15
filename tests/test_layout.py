@@ -282,12 +282,12 @@ def main():
             out = replay([cap, dll] + base_o + o, 300)
             m = re.search(r'READS (\d+) most (\d+) passes (\d+)', out); l = re.search(r'LAYOUT (.*) windows', out)
             return (tuple(int(x) for x in m.groups()) if m else None), l and l.group(1)
-        r, _ = reads(['bench=60'])
-        check('the textures known, 57 frames in a moment: none read again', r and r[0] == 0, str(r))
-        r, good = reads(['bench=203', 'texclock=100'])
+        r, _ = reads(['bench=60', 'texclock=17'])
+        check('the textures known, 57 frames, a second: none read again', r and r[0] == 0, str(r))
+        r, good = reads(['bench=83', 'texclock=250'])
         check('... over 20 seconds: read again, one a frame at most, two a second', r and 3 <= r[0] <= 42 and r[1] <= 1, str(r))
-        _, bad = reads(['bench=8', 'texwrong=4'])
-        _, healed = reads(['bench=203', 'texclock=100', 'texwrong=4'])
+        _, bad = reads(['bench=8', 'texclock=17', 'texwrong=4'])
+        _, healed = reads(['bench=83', 'texclock=250', 'texwrong=4'])
         check('... others at their addresses: the compass not known at first, then found again', bad != good and healed == good, str((bad, healed, good)))
 
     def scene_target():

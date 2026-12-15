@@ -120,10 +120,10 @@ static struct { texkey_t k; int type; DWORD at; } g_tseen[NTSEEN]; static int g_
 #define TEX_ZONING 250                       /* (while a zone change goes on, its textures still coming: each read again this often) */
 static int g_zoning;                         /* (compass.c: till the game's compass is drawn again) */
 static volatile int g_tex_forget;            /* (a zone change: the list emptied at the next look) */
-static DWORD g_tex_read_at, g_tex_skew; static unsigned g_tex_reads;   /* (the last reading again; the tests' clock; the reads) */
+static DWORD g_tex_read_at, g_tex_clock; static int g_tex_own; static unsigned g_tex_reads;   /* (the last reading again; the tests' clock, theirs alone; the reads) */
 EXPORT unsigned xm_tex_reads(void) { return g_tex_reads; }
-/* (for replay: the clock moved on by ms; every texture known taken for nothing, as if each address held another) */
-EXPORT void xm_test_tex_clock(int ms) { g_tex_skew += ms; }
+/* (for replay: a clock of its own, moved on by ms (not the PC's: its frames take as long as it is busy); every texture known taken for nothing, as if each address held another) */
+EXPORT void xm_test_tex_clock(int ms) { g_tex_own = 1; g_tex_clock += ms; }
 EXPORT void xm_test_tex_wrong(void) { for (int i = 0; i < g_ntseen; i++) g_tseen[i].type = -1; }
 
 static uint32_t rgb565(unsigned c) {
@@ -323,7 +323,7 @@ static int tex_kind(IDirect3DBaseTexture8 *b) {
     if (SUCCEEDED(IDirect3DTexture8_GetLevelDesc((IDirect3DTexture8 *)b, 0, &kd))) { key.w = kd.Width; key.h = kd.Height; key.fmt = kd.Format; }
     key.levels = IDirect3DBaseTexture8_GetLevelCount(b);
     if (g_tk_last_at == g_presents && !memcmp(&key, &g_tk_last, sizeof key)) { if (g_tk_last_kind >= 0 && g_tk_last_kind < DAT_TYPES && g_tk_last_kind != g_type) use_type(g_tk_last_kind); return g_tk_last_kind; }
-    DWORD now = GetTickCount() + g_tex_skew;
+    DWORD now = g_tex_own ? g_tex_clock : GetTickCount();
     int i = 0, kind;
     while (i < g_ntseen && memcmp(&g_tseen[i].k, &key, sizeof key)) i++;
     if (i == g_ntseen) {
