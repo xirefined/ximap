@@ -279,7 +279,7 @@ def main():
         # VanaCore), the scene's target no canvas: the window went into it, stretched, and was gone while it snowed
         c = named_capture('background_1024')
         if not os.path.exists(c): say('skipped: no capture background_1024 (a background resolution below the screen\'s)'); return
-        L = run(dll, c, ['x=300', 'y=150', 'size=107', 'pad=8', 'empty=10,30,-90'], 'scene')
+        L = run(dll, c, ['screen=1920x1080', 'at=3', 'x=300', 'y=150', 'size=107', 'pad=8', 'empty=10,30,-90'], 'scene')
         check('a background smaller than the screen: the canvas the interface\'s target (960x540), the window and its map in it',
               L and L['canvas'] == (960, 540) and L['windows'] > 0 and is_paper(pixel(L, 300 + 107 * 0.3, 150 + 107 * 0.3)), L and str((L['canvas'], L['windows'])))
 
