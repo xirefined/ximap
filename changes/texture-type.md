@@ -1,0 +1,1 @@
+- Under VanaCore with its renderer on a thread of its own, ximap no longer makes the game wait at nearly every piece of the interface drawn.

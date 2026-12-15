@@ -274,11 +274,12 @@ static int tex_kind(IDirect3DBaseTexture8 *b) {
     if (!g_made) return -1;
     if (++g_tseen_age > 60 * 5 * 50) { g_ntseen = 0; g_tseen_age = 0; g_tk_last.t = NULL; }   /* (forgotten now and then) */
     texkey_t key = { b, 0, 0, 0, D3DFMT_UNKNOWN };
-    if (IDirect3DBaseTexture8_GetType(b) == D3DRTYPE_TEXTURE) {
-        D3DSURFACE_DESC kd;
-        if (SUCCEEDED(IDirect3DTexture8_GetLevelDesc((IDirect3DTexture8 *)b, 0, &kd))) { key.w = kd.Width; key.h = kd.Height; key.fmt = kd.Format; }
-        key.levels = IDirect3DBaseTexture8_GetLevelCount(b);
-    }
+    /* (its type not asked here, only below, the first time it is seen: this runs at nearly every draw of the interface,
+     * and with VanaCore's renderer on a thread of its own each GetType waits for that thread. The level's size is at the
+     * same place in a cube's and a volume's methods, and their answers as long: a key as good) */
+    D3DSURFACE_DESC kd;
+    if (SUCCEEDED(IDirect3DTexture8_GetLevelDesc((IDirect3DTexture8 *)b, 0, &kd))) { key.w = kd.Width; key.h = kd.Height; key.fmt = kd.Format; }
+    key.levels = IDirect3DBaseTexture8_GetLevelCount(b);
     if (!memcmp(&key, &g_tk_last, sizeof key)) { if (g_tk_last_kind >= 0 && g_tk_last_kind < DAT_TYPES && g_tk_last_kind != g_type) use_type(g_tk_last_kind); return g_tk_last_kind; }
     int kind = -2;
     for (int i = 0; i < g_ntseen && kind == -2; i++) if (!memcmp(&g_tseen[i].k, &key, sizeof key)) kind = g_tseen[i].type;
