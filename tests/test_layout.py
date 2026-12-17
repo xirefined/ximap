@@ -7,7 +7,7 @@ README.md; not committed).
 The checks are in groups that need nothing of each other, run at once (their replays are processes of their own, each
 writing its own files), and printed in their order: the same replays and lines as one after another (XM_JOBS: how
 many at once, 8 if not set; 1, one after another)."""
-import glob, itertools, os, re, shutil, struct, subprocess, sys, tempfile, threading
+import glob, itertools, os, re, shutil, struct, subprocess, sys, tempfile, threading, time
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -36,6 +36,11 @@ def named_capture(name):   # (a capture named by its folder, in whichever folder
 # the replay tool: XM_REPLAY (a copy beside another Direct3D 8, tools\wrappers.py), else dll\replay.exe
 REPLAY = os.environ.get('XM_REPLAY') or os.path.join(DLLDIR, 'replay.exe')
 OUT = tempfile.mkdtemp(prefix='xm_layout_')
+def clear_old():   # (a killed run can't delete its folder: the ones a day old go at the next start, a run still going keeps its own)
+    for d in glob.glob(os.path.join(glob.escape(tempfile.gettempdir()), 'xm_layout_*')):
+        try: old = time.time() - os.path.getmtime(d) > 24 * 3600
+        except OSError: continue
+        if old and os.path.isdir(d): shutil.rmtree(d, ignore_errors=True)
 # the map placed by ximap, away from the canvas's edges (canvas texels), as the addon does
 PLACE = ['x=400', 'y=150', 'size=107', 'pad=8', 'forcemap']
 LABEL = 'label=Firesday_12:34_(K-7),2'
@@ -561,6 +566,7 @@ def main():
     return 1 if fails else 0
 
 if __name__ == '__main__':
+    clear_old()
     try:
         r = main()
     finally:

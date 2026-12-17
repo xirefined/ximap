@@ -1,0 +1,1 @@
+- For contributors: `tests/test_layout.py` deletes the folders that killed runs left in the temp folder, once they are a day old.
